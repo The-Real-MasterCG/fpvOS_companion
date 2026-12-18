@@ -172,6 +172,8 @@ export function gistCatalog(gist, catalog, { test = { gist: gist?.id ?? null, ow
     return url.href;
   };
   const releases = [];
+  // whether catalog.json lists any SD card itself (then no gist file is guessed)
+  const listsCards = catalog.releases.some((r) => Array.isArray(r?.cards) && r.cards.length);
   for (const r of catalog.releases) {
     if (!r || typeof r.release !== 'string' || !/^[\w.+-]+$/.test(r.release)) { problems.push(`A release without a valid name (${JSON.stringify(r?.release ?? null)}) was left out.`); continue; }
     const images = [];
@@ -196,10 +198,34 @@ export function gistCatalog(gist, catalog, { test = { gist: gist?.id ?? null, ow
       images.push({ devices, ...(i.unit && { unit: i.unit, unitName: typeof i.unitName === 'string' ? i.unitName : i.unit }),
         file, name: i.name, size: i.size, md5, ...(sha256 && { sha256 }), test });
     }
-    // SD card images (cards) are not linked from a test catalog: the landing's link stays the published one
-    if (Array.isArray(r.cards) && r.cards.length) problems.push(`${r.release}: its SD card images are not linked from a test catalog.`);
-    if (images.length) releases.push({ release: r.release, images });
+    // SD card images (cards, the VRX Pro's): linked by the page in place of the
+    // published one, as make-catalog.mjs lists them ({ device, file, name, size, sha256 })
+    const cards = [];
+    for (const [n, c] of (Array.isArray(r.cards) ? r.cards : []).entries()) {
+      const where = `${r.release}, SD card image ${c?.name ?? n + 1}`;
+      if (!c || typeof c !== 'object' || typeof c.device !== 'string' || !c.device) { problems.push(`${where}: no device.`); continue; }
+      if (typeof c.name !== 'string' || !/^[\w.+-]+$/.test(c.name)) { problems.push(`${where}: no valid file name.`); continue; }
+      if (!Number.isSafeInteger(c.size) || c.size <= 0) { problems.push(`${where}: no size.`); continue; }
+      const sha256 = typeof c.sha256 === 'string' ? c.sha256.toLowerCase() : null;
+      if (sha256 != null && !HEX64.test(sha256)) { problems.push(`${where}: its sha256 is not one.`); continue; }
+      const file = resolve(where, c.file, c.size);
+      if (!file) continue;
+      cards.push({ device: c.device, file, name: c.name, size: c.size, ...(sha256 && { sha256 }), test });
+    }
+    if (images.length || cards.length) releases.push({ release: r.release, images, ...(cards.length && { cards }) });
     else problems.push(`${r.release}: nothing to offer, left out.`);
+  }
+  // A gist whose catalog lists no card but holds the VRX Pro's card image
+  // (fpvos-ascent-vrxpro-<release>.img.xz, as fpvOS's build names it): linked
+  // for the release it names, or for the only release.
+  if (!listsCards) {
+    for (const [name, f] of Object.entries(files)) {
+      const m = /^fpvos-ascent-vrxpro-([\w.+-]+)\.img\.xz$/.exec(name);
+      if (!m || typeof f?.raw_url !== 'string' || !/^https:\/\//.test(f.raw_url) || !Number.isSafeInteger(f.size)) continue;
+      const r = releases.find((x) => x.release === m[1]) ?? (releases.length === 1 ? releases[0] : null);
+      if (!r || r.cards) continue;
+      r.cards = [{ device: 'fpvos-vrx-pro', file: f.raw_url, name, size: f.size, test }];
+    }
   }
   return { releases, problems };
 }

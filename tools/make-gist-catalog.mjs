@@ -6,6 +6,9 @@
 // revision (gist-catalog.js), so the catalog needs no address and can be
 // made before the gist exists.
 //   node tools/make-gist-catalog.mjs [--release NAME] [--out DIR] IMAGE...
+// A VRX Pro card image among them (fpvos-ascent-vrxpro-*.img.xz) is listed as
+// the release's SD card ({ cards: [...] }, as make-catalog.mjs --card does):
+// the page links it in place of the published one.
 // --release: the release's name in the firmware choice (default: the version
 // the images carry, when they agree). --out: where catalog.json goes (default
 // the current folder); a catalog.json already there keeps its other releases,
@@ -17,6 +20,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { prepareFirmware } from '../flasher.js';
+
+// A VRX Pro card image (a whole card, never opened by the page): its entry, or null.
+export function gistCatalogCard(source) {
+  const name = path.basename(source);
+  const m = /^fpvos-ascent-vrxpro-([\w.+-]+)\.img\.xz$/.exec(name);
+  if (!m) return null;
+  const bytes = fs.readFileSync(source);
+  return { device: 'fpvos-vrx-pro', file: name, name, size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'), version: m[1] };
+}
 
 export async function gistCatalogImages(sources) {
   const images = [];
@@ -55,8 +68,10 @@ async function main(argv) {
     console.error('usage: make-gist-catalog.mjs [--release NAME] [--out DIR] IMAGE...');
     return 2;
   }
-  const images = await gistCatalogImages(args);
-  const versions = [...new Set(images.map((i) => i.version))];
+  const cards = args.map(gistCatalogCard).filter(Boolean);
+  const images = await gistCatalogImages(args.filter((a) => !gistCatalogCard(a)));
+  if (cards.length > 1) { console.error('Give one VRX Pro card image (fpvos-ascent-vrxpro-*.img.xz) at most.'); return 2; }
+  const versions = [...new Set([...images, ...cards].map((i) => i.version))];
   if (!release) {
     if (versions.length !== 1 || !versions[0] || !/^[\w.+-]+$/.test(versions[0])) {
       console.error(`The images carry ${versions.length > 1 ? `several versions (${versions.join(', ')})` : 'no version'}: name the release with --release.`);
@@ -68,14 +83,18 @@ async function main(argv) {
     console.log(`${i.file}: ${i.devices.join(', ')}${i.unit ? ` (${i.unitName})` : ''}, ${i.size} bytes, md5 ${i.md5}`);
     delete i.version;
   }
+  for (const c of cards) {
+    console.log(`${c.file}: SD card for ${c.device}, ${c.size} bytes`);
+    delete c.version;
+  }
   fs.mkdirSync(out, { recursive: true });
   const list = path.join(out, 'catalog.json');
   const had = fs.existsSync(list) ? JSON.parse(fs.readFileSync(list, 'utf8')) : null;
   const others = Array.isArray(had?.releases) ? had.releases.filter((r) => r.release !== release) : [];
-  const catalog = { releases: [{ release, images }, ...others] };
+  const catalog = { releases: [{ release, images, ...(cards.length && { cards }) }, ...others] };
   fs.writeFileSync(list, `${JSON.stringify(catalog, null, 2)}\n`);
   console.log(`${list}: ${catalog.releases.map((r) => r.release).join(', ')}`);
-  const files = images.map((i) => i.file);
+  const files = [...images, ...cards].map((i) => i.file);
   console.log(`
 Nothing was published. To share it (gh refuses binary files, so the images go in with git):
   gh gist create ${path.relative(process.cwd(), list) || 'catalog.json'} --desc "fpvOS ${release} test images"   # prints https://gist.github.com/<id>

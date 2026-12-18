@@ -115,13 +115,41 @@ test('a gist\'s catalog offers only what a published one can', () => {
   const mixed = offered(airEntry({ devices: ['ascent-air', 'nope'] }));
   assert.deepEqual(mixed.releases[0].images[0].devices, ['ascent-air']);
   assert.match(mixed.problems[0], /no device "nope"/);
-  // no redirect to another catalog, no cards, no catalog at all
+  // no redirect to another catalog, no catalog at all
   assert.match(gistCatalog(gist, { catalog: 'https://example.com/catalog.json' }).problems[0], /points at another catalog/);
   assert.match(gistCatalog(gist, []).problems[0], /not a catalog/);
   assert.match(gistCatalog(gist, { releases: [{ release: 'bad name', images: [airEntry()] }] }).problems[0], /without a valid name/);
+  // a card that is not a file of the gist is said, not linked
   const card = gistCatalog(gist, { releases: [{ release: 'r', images: [airEntry()], cards: [{ device: 'fpvos-vrx-pro', file: 'x', name: 'x', size: 1, sha256: 'a'.repeat(64) }] }] });
   assert.equal(card.releases[0].cards, undefined);
-  assert.match(card.problems[0], /SD card images are not linked/);
+  assert.match(card.problems[0], /SD card image x: x is not a file of this gist/);
+});
+
+test('a gist\'s VRX Pro card: listed in its catalog, or found among its files', () => {
+  const sd = Buffer.from('a whole microSD card, compressed');
+  const name = 'fpvos-ascent-vrxpro-2026.12.alpha7.img.xz';
+  const gist = apiGist({ 'Ascent_H_Sky_18_21_10.img': air, [name]: sd });
+  const test = { gist: ID, owner: null };
+  // as make-catalog.mjs --card lists it: the gist's file, its raw address
+  const listed = gistCatalog(gist, { releases: [{ release: '2026.12.alpha7', images: [airEntry()],
+    cards: [{ device: 'fpvos-vrx-pro', file: name, name, size: sd.length, sha256: sha256(sd) }] }] });
+  assert.deepEqual(listed.problems, []);
+  assert.deepEqual(listed.releases[0].cards, [{ device: 'fpvos-vrx-pro', file: raw(name), name, size: sd.length, sha256: sha256(sd), test }]);
+  // a size that is not the gist file's is refused
+  const short = gistCatalog(gist, { releases: [{ release: 'r', images: [airEntry()], cards: [{ device: 'fpvos-vrx-pro', file: name, name, size: 3 }] }] });
+  assert.equal(short.releases[0].cards, undefined);
+  assert.match(short.problems[0], /bytes in the gist, but catalog.json says 3/);
+  // a catalog with no card (alpha6's, alpha7's): the image the build names, for the release it names
+  const found = gistCatalog(gist, { releases: [{ release: '2026.12.alpha7', images: [airEntry()] }, { release: 'older', images: [airEntry()] }] });
+  assert.deepEqual(found.releases[0].cards, [{ device: 'fpvos-vrx-pro', file: raw(name), name, size: sd.length, test }]);
+  assert.equal(found.releases[1].cards, undefined);
+  // or for the only release; with several and none named, nothing
+  assert.equal(gistCatalog(gist, { releases: [{ release: 'other', images: [airEntry()] }] }).releases[0].cards[0].file, raw(name));
+  const none = gistCatalog(gist, { releases: [{ release: 'a', images: [airEntry()] }, { release: 'b', images: [airEntry()] }] });
+  assert.ok(none.releases.every((r) => !r.cards));
+  // a release with only a card is offered (the page links it)
+  const only = gistCatalog(gist, { releases: [{ release: 'r', images: [], cards: [{ device: 'fpvos-vrx-pro', file: name, name, size: sd.length }] }] });
+  assert.deepEqual(only.releases.map((r) => [r.images.length, r.cards.length]), [[0, 1]]);
 });
 
 // GitHub, mocked: answers by URL, records what was asked

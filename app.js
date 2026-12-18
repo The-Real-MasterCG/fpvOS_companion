@@ -1043,18 +1043,26 @@ async function loadCatalog() {
 
 // A unit that installs from an SD card (the VRX Pro): the page links the card
 // image of the newest release that lists one ({ cards: [{ device, file, name,
-// size, sha256 }] }, file resolved against the catalog), instead of the one
-// index.html names.
+// size, sha256 }] }, file resolved against the catalog; a test gist's are its
+// own files, gist-catalog.js), instead of the one index.html names, which comes
+// back when the catalog on offer has none.
 function showCards(catalogUrl) {
   const card = (state.catalog ?? []).flatMap((r) => (Array.isArray(r.cards) ? r.cards : [])
     .map((c) => ({ ...c, release: r.release }))).find((c) => c.device === 'fpvos-vrx-pro' && c.file);
-  if (!card) return;
   for (const a of document.querySelectorAll('a.vrxpro-card')) {
-    a.href = new URL(card.file, catalogUrl).href;
-    a.textContent = `its microSD image, fpvOS ${card.release} ↗`;
-    a.title = `${card.name}, ${formatBytes(card.size)}, sha256 ${card.sha256}`;
+    // index.html's link, kept the first time it is replaced
+    if (!('defaultHref' in a.dataset)) Object.assign(a.dataset, { defaultHref: a.getAttribute('href'), defaultText: a.textContent });
+    if (!card) {
+      a.href = a.dataset.defaultHref;
+      a.textContent = a.dataset.defaultText;
+      a.removeAttribute('title');
+      continue;
+    }
+    a.href = catalogUrl ? new URL(card.file, catalogUrl).href : card.file;
+    a.textContent = `its microSD image, ${card.test ? 'test catalog' : 'fpvOS'} ${card.release} ↗`;
+    a.title = `${card.name}, ${formatBytes(card.size)}${card.sha256 ? `, sha256 ${card.sha256}` : ''}`;
   }
-  log(`VRX Pro card: fpvOS ${card.release}, ${card.name}`);
+  if (card) log(`VRX Pro card: ${card.test ? `gist ${card.test.gist}` : 'fpvOS'} ${card.release}, ${card.name}`);
 }
 
 // ----------------------------------------------------------- test images --
@@ -1086,6 +1094,7 @@ async function loadGistCatalog({ ref, given }) {
     state.catalog = null;
     log(`test catalog: ${e.message}`, 'error');
   }
+  showCards(state.catalogUrl);
   if (!releasesFor(state.profile).some((e) => e.key === state.pick) && !pickedIsFile()) state.pick = '';
   if (state.image?.catalog) { state.image = null; state.flashed = null; }
   renderGist();
