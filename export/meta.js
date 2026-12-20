@@ -92,10 +92,15 @@ export function readingsCsv(readings) {
   return lines.join('\n') + '\n';
 }
 
+// Whether the header says the HUD is in the picture itself (a recording of
+// the screen: no overlay track, and nothing to draw or leave out).
+export const hudInPicture = (h) => h?.hud_in_picture === true;
+
 // What the recording details show from the header: [[label, text]].
 export function headerFacts(h) {
   if (!h) return [];
   const out = [];
+  if (h.source === 'screen') out.push(['Picture', hudInPicture(h) ? 'The screen, with its HUD in it' : 'The screen']);
   if (h.build) out.push(['Build', String(h.build)]);
   if (h.clock_valid && h.started) {
     const t = new Date(h.started);

@@ -21,7 +21,7 @@ import { Hud } from './hud.js';
 import { capabilities, defaultBitrate, exportName, hasWebCodecs, hudSource } from './pipeline.js';
 import { OverlayReader } from './overlay.js';
 import { readGpmf, gcsv } from './gpmf.js';
-import { readHeader, readMeta, readingsCsv, headerFacts } from './meta.js';
+import { readHeader, readMeta, readingsCsv, headerFacts, hudInPicture } from './meta.js';
 import { TRACK_LABEL } from './tracks.js';
 import { copyToComputer, forgetCopies } from './copies.js';
 import { SoftPlayer } from './soft-player.js';
@@ -262,6 +262,15 @@ function item(r) {
 // Where its HUD comes from: 'overlay' (the unified recording's track),
 // 'telemetry' (the sidecar, a recording from before), or null.
 const hudOf = (r) => hudSource(r.rec, r.hasTelemetry ? (r.telemetry || r.remote?.telemetry || true) : null);
+// A recording of the screen: the HUD is in its picture (its header says so).
+// Only the header tells, so it is read (one small sample) for a recording
+// with a metadata track and no overlay track.
+const burntIn = (r) => hudInPicture(r.header);
+async function readBurntIn(r, blob) {
+  const tracks = r.rec?.tracks;
+  if (!tracks?.meta || tracks.overlay || r.header !== undefined) return;
+  r.header = await readHeader(blob, tracks.meta);
+}
 // Its index read: the HUD on by default where it has one.
 function indexed(r) {
   if (!r.rec || r.rec.fragmented) return;
@@ -275,7 +284,7 @@ function show(recordings, kind, source) {
   const before = new Map(state.recordings.map((r) => [r.name, r]));
   for (const r of recordings) {
     const was = before.get(r.name);
-    if (was?.rec && was.size === r.size && !r.rec) { r.rec = was.rec; r.edit.endUs = was.edit.endUs; }
+    if (was?.rec && was.size === r.size && !r.rec) { r.rec = was.rec; r.header = was.header; r.edit.endUs = was.edit.endUs; }
   }
   state.selected = new Set([...state.selected].filter((n) => recordings.some((r) => r.name === n)));
   if (kind !== 'receiver') { state.selecting = false; state.selected.clear(); state.space = null; }
@@ -296,6 +305,7 @@ async function readIndexes(list) {
     while (state.copying) await new Promise((ok) => setTimeout(ok, 200));
     try { r.rec = await readRecording(r.video ?? r.remote.video); } catch (e) { r.error = e.message; }
     indexed(r);
+    await readBurntIn(r, r.video ?? r.remote.video);
     if (state.recordings === list && state.screen === 'list') renderList();
   }
 }
@@ -330,7 +340,7 @@ function card(r, receiver) {
   const length = r.rec ? (r.rec.fragmented ? 'unfinished' : duration(r.rec.durationUs)) : r.durationS ? duration(r.durationS * 1e6) : r.error ? '—' : '…';
   const format = fps ? `${r.rec.height}p${fps} ${r.rec.codec === 'hevc' ? 'H.265' : 'H.264'}` : '';
   el.innerHTML = `
-    <div class="dvr-thumb"><span class="dvr-badges">${r.recording ? '<span class="dvr-badge rec">Recording</span>' : ''}${r.hasTelemetry || r.rec?.tracks?.overlay ? '<span class="dvr-badge">HUD</span>' : ''}${r.rec?.tracks?.gpmf ? '<span class="dvr-badge gyro" title="Gyro data: Gyroflow-ready">Gyro</span>' : ''}</span>
+    <div class="dvr-thumb"><span class="dvr-badges">${r.recording ? '<span class="dvr-badge rec">Recording</span>' : ''}${r.hasTelemetry || r.rec?.tracks?.overlay ? '<span class="dvr-badge">HUD</span>' : burntIn(r) ? '<span class="dvr-badge" title="A recording of the screen: the HUD is in the picture">HUD · burnt in</span>' : ''}${r.rec?.tracks?.gpmf ? '<span class="dvr-badge gyro" title="Gyro data: Gyroflow-ready">Gyro</span>' : ''}</span>
       <span class="dvr-length">${esc(length)}</span></div>
     <div class="dvr-info">
       <b>${esc(when(r.name) || r.name)}</b>
@@ -746,6 +756,7 @@ async function edit(r) {
   if (!r.rec && !r.error) {
     try { r.rec = await readRecording(media(r)); indexed(r); } catch (e) { r.error = e.message; }
   }
+  await readBurntIn(r, media(r));
   if (token !== previewToken) return;
   renderCopy();
   const rec = r.rec;
@@ -754,7 +765,8 @@ async function edit(r) {
   renderSwitches(r);
   renderTrim();
   const bad = problem(r);
-  $('export-preview-note').textContent = bad || (!hudOf(r) ? (r.rec?.tracks ? 'This recording has no HUD track: it is exported without the HUD.'
+  $('export-preview-note').textContent = bad || (!hudOf(r) ? (burntIn(r) ? 'A recording of the screen: the HUD is in the picture, and stays in what is exported.'
+    : r.rec?.tracks ? 'This recording has no HUD track: it is exported without the HUD.'
     : 'No HUD data beside this recording: it is exported without the HUD.') : '');
   $('export-go').disabled = true;
   renderDetails(r, token);
@@ -766,9 +778,11 @@ async function edit(r) {
 
 function renderSwitches(r) {
   const busy = !!state.exporting, source = hudOf(r), overlay = source === 'overlay';
-  setSwitch('dvr-hud', r.edit.hud, busy || !source);
+  // burnt in: shown on, and not to be switched (there is nothing to draw or leave out)
+  setSwitch('dvr-hud', r.edit.hud || (!source && burntIn(r)), busy || !source);
   $('dvr-hud-sub').textContent = overlay ? 'Recorded as the goggles drew it, drawn in'
     : source ? 'The flight data, drawn in as the goggles show it'
+    : burntIn(r) ? 'Burnt in: a recording of the screen, the HUD is in its picture'
     : r.rec?.tracks ? 'No HUD: the receiver recorded none with it' : `No HUD data: ${telemetryName(r.name)} is not beside it`;
   // a recorded overlay is pixels: what it shows was chosen on the receiver
   setSwitch('export-bf', overlay ? false : r.edit.bf, busy || !r.edit.hud || overlay);

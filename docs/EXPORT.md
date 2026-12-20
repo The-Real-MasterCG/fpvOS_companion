@@ -221,6 +221,12 @@ sample entry and mime, never by track ID, and reads their samples with
 | HUD overlay | `mett`, `application/vnd.fpvos.overlay` | `overlay.js` | drawn over the preview and into exports with the HUD |
 | metadata | `mett`, `application/vnd.fpvos.meta+json` | `meta.js` | the details (header), CSV; carried into exports |
 
+A recording of the screen (the VRX Pro's) has the video and the metadata
+track only: its header says `"source": "screen"` and `"hud_in_picture": true`.
+The gallery reads that header for a recording with a metadata track and no
+overlay track, and shows **HUD · burnt in**: the HUD switch is on and fixed,
+and the export keeps the picture as it is.
+
 Other tracks (another `meta`, a timecode) are passed over; audio and a
 second video track are still refused. An unfinished recording (fragmented:
 `moof`) is still refused as before.

@@ -620,7 +620,7 @@ test('export: a damaged recording in software, asked for: all its pictures', asy
 import { existsSync } from 'node:fs';
 import { readSample, trackUs } from '../export/mp4-demux.js';
 import { readGpmf, parseSample as parseGpmf, gcsv, cutGpmf, scaled } from '../export/gpmf.js';
-import { readHeader, readMeta, readingsCsv, headerFacts, cutMeta, readAllSamples } from '../export/meta.js';
+import { readHeader, readMeta, readingsCsv, headerFacts, hudInPicture, cutMeta, readAllSamples } from '../export/meta.js';
 import { OverlayReader, OverlayState, parseOverlaySample, encodeOverlaySample, joinOverlaySamples, OP } from '../export/overlay.js';
 import { writeTracks } from '../export/tracks.js';
 import { hudSource } from '../export/pipeline.js';
@@ -701,6 +701,11 @@ test('unified: the JSON track: the header, the readings, the details, the CSV', 
   assert.equal(facts.Receiver, 'ascent-vrx');
   assert.match(facts['Air unit'], /^Ascent Lite · IMX415 · radio 1\.4\.2 · camera 180° · readout 15\.23 ms/);
   assert.equal(headerFacts({ ...HEADER, clock_valid: false }).some(([k]) => k === 'Started'), false);
+  // A recording of the screen says its HUD is in the picture.
+  assert.equal(hudInPicture(HEADER), false);
+  assert.equal(hudInPicture({ ...HEADER, source: 'screen', hud_in_picture: true }), true);
+  assert.equal(Object.fromEntries(headerFacts({ ...HEADER, source: 'screen', hud_in_picture: true })).Picture, 'The screen, with its HUD in it');
+  assert.equal(headerFacts(HEADER).some(([k]) => k === 'Picture'), false);
   // The AR9311 build was "ascent" in older recordings, whichever unit made them.
   const rx = (receiver) => Object.fromEntries(headerFacts({ receiver })).Receiver;
   assert.equal(rx({ board: 'ascent', model: 'Skyzone SteadyDigital (AR9311)' }), 'ar9311 · Skyzone SteadyDigital (AR9311)');
