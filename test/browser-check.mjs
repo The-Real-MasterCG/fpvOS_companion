@@ -912,7 +912,8 @@ async function receiverServer({ noCard = false, slowMs = 60 } = {}) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     seen.push(`${req.method} ${url.pathname}${req.headers.range ? ` ${req.headers.range}` : ''}`);
-    if (req.headers.origin === harness.origin) {
+    // as the receiver: its recordings' replies carry the headers, its thumbnails' do not (httpd/server.cpp)
+    if (req.headers.origin === harness.origin && !url.pathname.startsWith('/thumb/')) {
       res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');

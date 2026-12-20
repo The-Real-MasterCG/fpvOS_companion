@@ -18,20 +18,30 @@ import { fileURLToPath } from 'node:url';
 import { openBrowser } from './browser-harness.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const file = process.argv[2] && path.resolve(process.argv[2]);
-if (!file || !fs.existsSync(file)) { console.error('usage: real-recording-check.mjs RECORDING.mp4 [OUTDIR]'); process.exit(2); }
-const out = process.argv[3] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'real-rec-'));
+// LIVE=http://192.168.3.1 NAME=fpvOS_....mp4: a receiver itself instead of the
+// stand-in (reads only: nothing is deleted or changed on it); no file argument.
+const LIVE = process.env.LIVE || null;
+const file = LIVE ? null : process.argv[2] && path.resolve(process.argv[2]);
+if (!LIVE && (!file || !fs.existsSync(file))) { console.error('usage: real-recording-check.mjs RECORDING.mp4 [OUTDIR]'); process.exit(2); }
+const out = process.argv[LIVE ? 2 : 3] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'real-rec-'));
 fs.mkdirSync(out, { recursive: true });
-const NAME = path.basename(file), SIZE = fs.statSync(file).size;
+let NAME = LIVE ? process.env.NAME : path.basename(file), SIZE = LIVE ? 0 : fs.statSync(file).size;
+if (LIVE) {
+  const list = (await (await fetch(`${LIVE}/api/recordings`)).json()).recordings.filter((r) => !r.recording);
+  const pick = list.find((r) => r.name === NAME) || list[0];
+  NAME = pick.name; SIZE = pick.size;
+  console.log(`live: ${LIVE}, ${list.length} recordings, taking ${NAME} (${(SIZE / 1e6).toFixed(1)} MB, ${pick.duration} s)`);
+}
 // an older receiver's recording: its .telemetry.jsonl beside it is served too
-const SIDE = fs.existsSync(`${file}.telemetry.jsonl`) ? `${file}.telemetry.jsonl` : null;
+const SIDE = !LIVE && fs.existsSync(`${file}.telemetry.jsonl`) ? `${file}.telemetry.jsonl` : null;
 const CUT = { startUs: Number(process.env.CUT_START ?? 20.4) * 1e6, endUs: Number(process.env.CUT_END ?? 24.4) * 1e6 };
 
 let harness;
 const seen = { ranges: 0, bytes: 0, maxAtOnce: 0, now: 0 };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (req.headers.origin === harness?.origin) {
+  // as the receiver: its recordings' replies carry the headers, its thumbnails' do not (httpd/server.cpp)
+    if (req.headers.origin === harness?.origin && !url.pathname.startsWith('/thumb/')) {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
@@ -63,7 +73,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(served, { start: a, end: b }).on('close', () => { seen.now--; }).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const host = `http://127.0.0.1:${server.address().port}`;
+const host = LIVE || `http://127.0.0.1:${server.address().port}`;
 
 harness = await openBrowser({ root, out });
 const { cdp, evaluate: js, until, screenshot: shot, problems } = harness;
@@ -77,14 +87,19 @@ try {
   await cdp('Page.navigate', { url: `${harness.origin}/?dvrHost=${encodeURIComponent(host)}#gallery` });
   await until("document.readyState === 'complete' && document.body.dataset.view === 'gallery'", 15000, 'gallery');
   await until(`/\\d+p\\d+ H\\.26[45]/.test(document.querySelector('#export-list').textContent)`, 20000, 'the recording listed with its format');
-  const card = await js(`(() => { const c = document.querySelector('.dvr-card'); return { text: c.innerText.replace(/\\s+/g, ' '), bad: c.dataset.bad, badges: [...c.querySelectorAll('.dvr-badge')].map((b) => b.textContent).join() }; })()`);
+  const card = await js(`(() => { const c = document.querySelector('.dvr-card[data-name=${JSON.stringify(NAME)}]'); return { text: c.innerText.replace(/\\s+/g, ' '), bad: c.dataset.bad, badges: [...c.querySelectorAll('.dvr-badge')].map((b) => b.textContent).join() }; })()`);
   notes.push(`listed at ${at()}: ${card.text} [${card.badges}]`);
   if (card.bad === 'true') fail.push(`listed as unusable: ${card.text}`);
   const listReads = { ...seen };
   await shot('real-list');
 
   // opened before it is copied
-  await js("document.querySelector('.dvr-card').click()");
+  if (LIVE) {
+    await new Promise((r) => setTimeout(r, 4000));
+    notes.push(`cards: ${await js("document.querySelectorAll('.dvr-card').length")}, thumbnails shown: ${await js("document.querySelectorAll('.dvr-thumb img').length")}, space: ${await js("(document.querySelector('#export-space')?.textContent || document.querySelector('.dvr-bar')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 120)")}`);
+    await shot('real-list');
+  }
+  await js(`document.querySelector('.dvr-card[data-name=${JSON.stringify(NAME)}]').click()`);
   const tOpen = Date.now();
   await until("!document.querySelector('#dvr-edit-panel').hidden", 30000, 'the editor');
   notes.push(`editor ${((Date.now() - tOpen) / 1000).toFixed(1)} s after the click; index + list took ${listReads.ranges} reads, ${(listReads.bytes / 1e6).toFixed(1)} MB`);
@@ -104,7 +119,7 @@ try {
 
   // copied
   await until("document.querySelector('#dvr-bg-copy').hidden && import('/export/export-view.js').then((m) => m.previewState().copying === null)", 600000, 'the copy');
-  notes.push(`copied at ${at()}: ${seen.ranges} reads, at most ${seen.maxAtOnce} at once`);
+  notes.push(`copied at ${at()}: ${LIVE ? `${(SIZE / 1e6 / ((Date.now() - tOpen) / 1000)).toFixed(1)} MB/s from the click` : `${seen.ranges} reads, at most ${seen.maxAtOnce} at once`}`);
   if (seen.maxAtOnce > 6) fail.push(`${seen.maxAtOnce} requests at once (a browser's six a host)`);
   await until("import('/export/export-view.js').then((m) => m.previewState().mode !== null)", 30000, 'the preview from the copy');
   await new Promise((r) => setTimeout(r, 3000));
@@ -116,7 +131,7 @@ try {
     for (;;) { await new Promise((r) => setTimeout(r, 150)); if (Math.abs(m.previewState().seconds - ${s}) < 0.2 && performance.now() - t0 > 900) break; if (performance.now() - t0 > 20000) return { timeout: true, state: m.previewState() }; }
     const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < px.length; i += 4) lit += px[i] > 0;
     return { ms: Math.round(performance.now() - t0), lit, hidden: c.hidden, seconds: m.previewState().seconds }; })()`;
-  for (const s of [61.9, 5.2, 80.1, 12.7]) {
+  for (const s of [61.9, 5.2, 80.1, 12.7].filter((x) => x < Number(process.env.DURATION ?? 100))) {
     const o = await js(overlayAt(s));
     notes.push(`seek ${s} s: ${JSON.stringify(o)}`);
     if (o.timeout) fail.push(`seek to ${s} s did not land: ${JSON.stringify(o.state)}`);
@@ -181,8 +196,7 @@ try {
   fail.push(`${e.message} (at ${at()})`);
   try { await shot('real-failed'); } catch { /* gone */ }
 } finally {
-  notes.push(`thumbnail requests (all answered 404): ${seen.thumbs || 0}`);
-  if ((seen.thumbs || 0) > 8) fail.push(`${seen.thumbs} thumbnail requests for a recording that has none`);
+  if (!LIVE) notes.push(`thumbnail requests (all answered 404): ${seen.thumbs || 0}`);
   for (const n of notes) console.log(n);
   if (problems.length) console.log(`page problems: ${[...new Set(problems)].slice(0, 8).join(' | ')}`);
   await harness.close();

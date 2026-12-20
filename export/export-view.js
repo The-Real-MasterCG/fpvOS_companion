@@ -426,15 +426,15 @@ const thumbs = {
       if (job.box?.isConnected) { job.box.dataset.thumb = 'ready'; job.box.prepend(img.cloneNode()); }
       this.pump();
     };
-    // 202 (being made): asked again a second later, up to 30 times. 404 (an
-    // AR9311 receiver has none for a recording it made none for while
-    // recording, and makes none on asking): three times, not thirty requests a
-    // recording on the link the copy uses. Fetched, not an <img>'s own
-    // request, which cannot tell the two apart.
-    const failed = (gone) => {
+    // 202 (being made) or not there: asked again a second later, up to 30
+    // times. An <img>'s own request: the receiver answers /thumb/ without the
+    // headers a fetch from this page needs (httpd/server.cpp sends them for
+    // the recordings only), so the two cannot be told apart here, and a
+    // recording with no thumbnail on an AR9311 receiver (it makes none on
+    // asking) is asked for thirty times.
+    img.onerror = () => {
       this.inFlight--;
-      job.tries += gone ? 10 : 1;
-      if (job.tries >= 30) {
+      if (++job.tries >= 30) {
         job.state = 'none';
         if (job.box) job.box.dataset.thumb = 'none';
       } else {
@@ -443,14 +443,10 @@ const thumbs = {
       }
       this.pump();
     };
-    img.onerror = () => failed(false);
-    fetch(job.tries ? `${job.url}?try=${job.tries}` : job.url).then(async (res) => {
-      if (res.status !== 200) return failed(res.status === 404);
-      img.src = URL.createObjectURL(await res.blob());
-    }, () => failed(false));
+    img.src = job.tries ? `${job.url}?try=${job.tries}` : job.url;
   },
   // a recording gone: its picture forgotten
-  forget(url) { const img = this.jobs.get(url)?.img; if (img) URL.revokeObjectURL(img.src); this.jobs.delete(url); },
+  forget(url) { this.jobs.delete(url); },
 };
 
 // The page's own confirmation (app.js's #ask dialog), or the browser's.
