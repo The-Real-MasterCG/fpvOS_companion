@@ -2888,8 +2888,12 @@ function init() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([logText()], { type: 'text/plain' }));
     a.download = `fpvos-flasher-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+    // WebView2 (the Windows app) starts the download after click() returns: a
+    // URL revoked at once is gone by then, and it saves the page instead
+    document.body.append(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
 
   window.addEventListener('beforeunload', (e) => { if (state.busy) e.preventDefault(); });
