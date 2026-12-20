@@ -162,7 +162,7 @@ export class SimUnit {
         const refuse = this.opts.configRefuse?.(this.configSet);
         if (!refuse) {
           for (const line of this.configSet.split('\n')) {
-            const m = /^(canopy_\w+): (\w+)$/.exec(line);
+            const m = /^(canopy_\w+|hud_height|hud_inset|ui_scale): (-?\w+)$/.exec(line);
             if (!m) continue;
             const value = m[2] === 'default' ? this.opts.configDefaults?.[m[1]] ?? m[2] : m[2];
             this.opts.config = this.opts.config.replace(new RegExp(`^${m[1]}: .*$`, 'm'), `${m[1]}: ${value}`);

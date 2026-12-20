@@ -405,11 +405,19 @@
     background: radial-gradient(ellipse at 50% 35%, #34404b 0%, #1a2128 60%, #0d1115 100%);
     font-family: var(--mono); color: #eef3f6; container-type: inline-size; perspective: 90cqw;
   }
-  .blade { position: absolute; bottom: 2.5%; width: 34%; padding: 1.4cqw 1.6cqw 1.2cqw; display: grid; gap: 0.5cqw;
+  /* Where the blades sit (HUD Height, HUD Inset): in from the sides, up from
+     the bottom, as the goggle moves them. */
+  .hud-screen { --hud-l: 0%; --hud-r: 0%; --hud-b: 0%; --hud-scale: 1; }
+  /* To scale: a blade is drawn the size the goggle draws it on a 16:9 screen
+     (kestrel-gnd ui/canopy.hpp, about 23% of the width to the end of its
+     rules at UI Scaling 1.0x), and UI Scaling scales it whole from the
+     screen's edge and bottom, as the goggle does. */
+  .blade { --blade-k: calc(0.67 * var(--hud-scale)); }
+  .blade { position: absolute; bottom: calc(2.5% + var(--hud-b)); width: 34%; padding: 1.4cqw 1.6cqw 1.2cqw; display: grid; gap: 0.5cqw;
     background: linear-gradient(90deg, rgba(8, 12, 16, 0.66), rgba(8, 12, 16, 0.34) 60%, transparent);
     border-top: 1px solid rgba(169, 180, 189, 0.7); border-bottom: 1px solid rgba(169, 180, 189, 0.7); }
-  .blade.left { left: 0; transform-origin: left center; transform: rotateY(16deg) rotate(-3.4deg); }
-  .blade.right { right: 0; transform-origin: right center; transform: rotateY(-16deg) rotate(3.4deg); text-align: right;
+  .blade.left { left: var(--hud-l); transform-origin: left bottom; transform: rotateY(16deg) rotate(-3.4deg) scale(var(--blade-k)); }
+  .blade.right { right: var(--hud-r); transform-origin: right bottom; transform: rotateY(-16deg) rotate(3.4deg) scale(var(--blade-k)); text-align: right;
     background: linear-gradient(270deg, rgba(8, 12, 16, 0.66), rgba(8, 12, 16, 0.34) 60%, transparent); }
   .blade [data-spot] { cursor: pointer; border-radius: 3px; outline: 1px dashed transparent; outline-offset: 1px; min-height: 1.2cqw; }
   .blade [data-spot]:hover, .blade [data-spot].focus { outline-color: var(--accent); }
@@ -438,6 +446,22 @@
   .hud-columns legend { color: var(--quiet); font-size: 11.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; padding: 0 4px; }
   .hud-columns label { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 8px; font-size: 13.5px; color: var(--quiet); }
   .hud-columns select.changed { border-color: var(--accent); }
+  /* Where the HUD sits: a blade of the preview dragged (up and down its height,
+     in and out its inset, the other blade following), and this line saying where. */
+  .hud-screen.movable .blade, .hud-screen.movable .blade [data-spot] { cursor: move; touch-action: none; }
+  .hud-screen.movable .blade:hover { box-shadow: 0 0 0 1px rgba(169, 180, 189, 0.35); }
+  .hud-screen.dragging .blade { box-shadow: 0 0 0 1px var(--accent); }
+  .hud-screen.dragging, .hud-screen.dragging * { cursor: grabbing !important; user-select: none; }
+  .hud-screen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #hud-place { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: -6px 0 12px; font-size: 13.5px; color: var(--quiet); }
+  #hud-place .hint { font-size: 11.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+  #hud-place output { color: var(--text, inherit); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  #hud-place output.changed { color: var(--accent); }
+  #hud-place .note { flex-basis: 100%; margin: 2px 0 0; }
+  #hud-place .note:empty { display: none; }
+  #hud-place.unsupported > span, #hud-scale.unsupported { opacity: 0.5; }
+  #hud-scale { display: inline-flex; align-items: center; gap: 8px; }
+  #hud-scale input { width: 9em; accent-color: var(--accent); }
   /* The Companion: a home page of functions, each a view of this page
      (body[data-view], from the address's #). */
   a.brand { color: inherit; text-decoration: none; }
@@ -532,6 +556,7 @@
     #hud-editor .hud-columns label { grid-template-columns: 1fr; gap: 4px; }
     #hud-editor fieldset { min-width: 0; }
     #hud-editor fieldset select { width: 100%; }
+    #hud-editor #hud-place { grid-column: 2; grid-row: 2; margin: 0; }
     #hud-editor .flash-row { grid-column: 1 / -1; }
   }
   #configure h1 { margin-bottom: 6px; }
@@ -788,13 +813,26 @@
         <button id="hud-reload" class="link">Read again</button>
       </div>
       <div id="hud-editor" hidden>
-        <div class="hud-screen" id="hud-preview" aria-hidden="true">
-          <div class="blade left" data-side="left"></div>
-          <div class="blade right" data-side="right"></div>
+        <div class="hud-screen" id="hud-preview">
+          <div class="blade left" data-side="left" aria-hidden="true"></div>
+          <div class="blade right" data-side="right" aria-hidden="true"></div>
         </div>
         <div class="hud-columns">
           <fieldset data-side="left"><legend>Left blade</legend></fieldset>
           <fieldset data-side="right"><legend>Right blade</legend></fieldset>
+        </div>
+        <!-- Where the HUD sits (hud-config.js PLACE): kestrel-gnd's DISPLAY > HUD Height and
+             HUD Inset, set by dragging a blade in the preview (or its arrow keys); this says where. -->
+        <div id="hud-place">
+          <span class="hint">Position</span>
+          <span>Height <output id="hud-hud_height-value"></output></span>
+          <span>Inset <output id="hud-hud_inset-value"></output></span>
+          <button id="hud-place-centre" class="link">Centre</button>
+          <!-- Its size: kestrel-gnd's DISPLAY > UI Scaling, the whole canopy scaled from the edges and bottom. -->
+          <label id="hud-scale"><span>UI Scaling</span>
+            <input type="range" id="hud-ui_scale" min="50" max="200" step="10" value="100" aria-describedby="hud-ui_scale-value">
+            <output id="hud-ui_scale-value">1.0x</output></label>
+          <p id="hud-place-note" class="note"></p>
         </div>
         <div class="flash-row">
           <button id="hud-save" class="solid">Save to goggle</button>

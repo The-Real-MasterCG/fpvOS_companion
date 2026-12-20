@@ -845,6 +845,73 @@ async function configuration() {
   await js("document.querySelector('#hud-save').click()");
   await until("/^Saved/.test(document.querySelector('#hud-note').textContent)", 8000, 'HUD saved');
   if (String(await js('window.__fake.configSets')) !== 'format: 1\ncanopy_left_bar2: none\ncanopy_right_big: altitude\n') fail.push('HUD: wrong SET_CONFIG');
+  // where the HUD sits: a blade of the preview dragged (the mouse, as a pilot would) and the
+  // arrow keys, the other blade following, saved as numbers
+  const place0 = await js(`({ movable: document.querySelector('#hud-preview').classList.contains('movable'), tab: document.querySelector('#hud-preview').tabIndex,
+    note: document.querySelector('#hud-place-note').textContent, label: document.querySelector('#hud-hud_height-value').textContent,
+    centre: document.querySelector('#hud-place-centre').disabled, cursor: getComputedStyle(document.querySelector('#hud-preview .blade.left')).cursor })`);
+  if (!place0.movable || place0.tab !== 0 || place0.note || place0.label !== 'Centre (0%)' || !place0.centre || place0.cursor !== 'move') fail.push(`HUD place: controls ${JSON.stringify(place0)}`);
+  const at = await js(`(() => { const p = document.querySelector('#hud-preview'); p.scrollIntoView({ block: 'center' });
+    const r = p.getBoundingClientRect(), b = document.querySelector('#hud-preview .blade.left [data-spot]').getBoundingClientRect();
+    return { w: r.width, h: r.height, x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  const mouse = (type, x, y) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mousePressed', at.x, at.y);
+  for (let i = 1; i <= 10; i++) await mouse('mouseMoved', at.x + at.w * 0.10 * i / 10, at.y - at.h * 0.06 * i / 10);
+  const dragging = await js("document.querySelector('#hud-preview').classList.contains('dragging')");
+  await mouse('mouseReleased', at.x + at.w * 0.10, at.y - at.h * 0.06);
+  const place1 = await js(`(() => { const p = document.querySelector('#hud-preview');
+    const st = getComputedStyle(p); return { l: st.getPropertyValue('--hud-l').trim(), r: st.getPropertyValue('--hud-r').trim(), b: st.getPropertyValue('--hud-b').trim(),
+    frame: !!p.querySelector('.hud-frame'), dragging: p.classList.contains('dragging'), label: document.querySelector('#hud-hud_height-value').textContent, inset: document.querySelector('#hud-hud_inset-value').textContent,
+    picker: document.activeElement?.tagName, note: document.querySelector('#hud-note').textContent }; })()`);
+  if (!dragging || place1.dragging || place1.l !== '10%' || place1.r !== '10%' || place1.b !== '16%' || place1.frame || place1.label !== 'Up 6%' || place1.inset !== '10%'
+      || place1.picker === 'SELECT' || place1.note !== '2 changes not saved yet') fail.push(`HUD place: drag ${JSON.stringify({ dragging, ...place1 })}`);
+  // the arrow keys, the preview focused: a step down, a step up
+  await js("document.querySelector('#hud-preview').focus()");
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { ArrowDown: 40, ArrowUp: 38 }[k] }); };
+  await key('ArrowDown');
+  const down = await js("document.querySelector('#hud-hud_height-value').textContent");
+  await key('ArrowUp');
+  if (down !== 'Up 4%' || await js("document.querySelector('#hud-hud_height-value').textContent") !== 'Up 6%') fail.push(`HUD place: arrow keys ${down}`);
+  // a click (no drag) on a spot still opens its picker
+  await mouse('mousePressed', at.x + at.w * 0.10, at.y - at.h * 0.06);
+  await mouse('mouseReleased', at.x + at.w * 0.10, at.y - at.h * 0.06);
+  if (await js("document.activeElement?.tagName") !== 'SELECT' || await js("document.querySelector('#hud-hud_inset-value').textContent") !== '10%') fail.push('HUD place: a click moved the HUD or opened no picker');
+  await shot('configuration-hud-place');
+  await js("document.querySelector('#hud-save').click()");
+  await until("/^Saved/.test(document.querySelector('#hud-note').textContent) && window.__fake.configSets.length === 2", 8000, 'HUD place saved');
+  if (await js('window.__fake.configSets[1]') !== 'format: 1\nhud_height: 6\nhud_inset: 10\n') fail.push(`HUD place: wrong SET_CONFIG ${JSON.stringify(await js('window.__fake.configSets[1]'))}`);
+  if (await js("document.querySelector('#hud-hud_height-value').textContent") !== 'Up 6%' || await js("document.querySelector('#hud-hud_height-value').classList.contains('changed')")) fail.push('HUD place: not read back');
+  // Centre puts it back (not saved)
+  await js("document.querySelector('#hud-place-centre').click()");
+  if (await js("document.querySelector('#hud-hud_height-value').textContent + '/' + document.querySelector('#hud-hud_inset-value').textContent") !== 'Centre (0%)/Off') fail.push('HUD place: Centre');
+  // UI Scaling: the slider scales the blades from the edge and bottom, saved in percent
+  const blade0 = await js("document.querySelector('#hud-preview .blade.left').getBoundingClientRect().width");
+  await js("const e = document.querySelector('#hud-ui_scale'); e.value = '150'; e.dispatchEvent(new Event('input'))");
+  const scaled = await js(`({ label: document.querySelector('#hud-ui_scale-value').textContent, changed: document.querySelector('#hud-ui_scale-value').classList.contains('changed'),
+    scale: getComputedStyle(document.querySelector('#hud-preview')).getPropertyValue('--hud-scale').trim(),
+    w: document.querySelector('#hud-preview .blade.left').getBoundingClientRect().width, left: document.querySelector('#hud-preview .blade.left').getBoundingClientRect().left,
+    bottom: document.querySelector('#hud-preview').getBoundingClientRect().bottom - document.querySelector('#hud-preview .blade.left').getBoundingClientRect().bottom })`);
+  if (scaled.label !== '1.5x' || !scaled.changed || scaled.scale !== '1.5' || Math.abs(scaled.w / blade0 - 1.5) > 0.08) fail.push(`HUD scale: ${JSON.stringify({ blade0, ...scaled })}`);
+  await shot('configuration-hud-scale');
+  await js("document.querySelector('#hud-save').click()");
+  await until("/^Saved/.test(document.querySelector('#hud-note').textContent) && window.__fake.configSets.length === 3", 8000, 'HUD scale saved');
+  if (await js('window.__fake.configSets[2]') !== 'format: 1\nhud_height: default\nhud_inset: default\nui_scale: 150\n') fail.push(`HUD scale: wrong SET_CONFIG ${JSON.stringify(await js('window.__fake.configSets[2]'))}`);
+  if (await js("document.querySelector('#hud-ui_scale-value').textContent") !== '1.5x' || await js("document.querySelector('#hud-ui_scale-value').classList.contains('changed')")) fail.push('HUD scale: not read back');
+  // a goggle that moves the HUD but cannot size it: the slider disabled, and why
+  await cdp('Page.navigate', { url: `${base}?device=fpvos&noScale#configure` });
+  await toHud();
+  await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (no scale)');
+  const noScale = await js(`({ disabled: document.querySelector('#hud-ui_scale').disabled, note: document.querySelector('#hud-place-note').textContent,
+    movable: document.querySelector('#hud-preview').classList.contains('movable'), scale: getComputedStyle(document.querySelector('#hud-preview')).getPropertyValue('--hud-scale').trim() })`);
+  if (!noScale.disabled || !/cannot size the HUD/.test(noScale.note) || !noScale.movable || noScale.scale !== '1') fail.push(`HUD scale on an older fpvOS: ${JSON.stringify(noScale)}`);
+  // an fpvOS from before it: the blades stay put, and why
+  await cdp('Page.navigate', { url: `${base}?device=fpvos&noPlace#configure` });
+  await toHud();
+  await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (no place)');
+  const old = await js(`({ movable: document.querySelector('#hud-preview').classList.contains('movable'), tab: document.querySelector('#hud-preview').tabIndex,
+    note: document.querySelector('#hud-place-note').textContent, b: getComputedStyle(document.querySelector('#hud-preview')).getPropertyValue('--hud-b').trim(),
+    cursor: getComputedStyle(document.querySelector('#hud-preview .blade.left')).cursor })`);
+  if (old.movable || old.tab !== -1 || !/cannot move the HUD yet/.test(old.note) || old.b !== '0%' || old.cursor === 'move') fail.push(`HUD place on an older fpvOS: ${JSON.stringify(old)}`);
   await cdp('Page.navigate', { url: `${base}?device=fpvos&configRefuse=no%20room#configure` });
   await toHud();
   await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (refusal)');

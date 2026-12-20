@@ -18,7 +18,9 @@ import { releaseForUnit, ownFileFor, notTheRecovery } from './install-flow.js';
 import { formatBytes, fpvosNewer } from './devices/common.js';
 import { SEND_LOCATION, syncClock } from './stages/location.js';
 import { hostLocation } from './location.js';
-import { SIDES, SPOTS, FIELDS, DEFAULTS, spotKey, choicesFor, readHudConfig, writeHudConfig } from './hud-config.js';
+import {
+  SIDES, SPOTS, FIELDS, DEFAULTS, PLACE, spotKey, choicesFor, readHudConfig, writeHudConfig, placeSupported, scaleSupported, placeRange, placeLabel,
+} from './hud-config.js';
 import { vrxStockRestore, unitStockRoot, VRX_STOCK_ROOTS } from './stages/vrx-stock-restore.js';
 import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl } from './prepare-support.js';
 import { desktopApp, recipeFor, stepsOf, runRecipe } from './desktop-recipe.js';
@@ -1653,7 +1655,7 @@ async function syncTime() {
 // HUD layout: what each spot of an fpvOS goggle's Canopy HUD shows, or
 // nothing (hud-config.js). Read from the goggle when the Configuration page
 // shows it, sent back with Save; kestrel-gnd applies it at once and keeps it.
-const HUD_ABOUT = 'Choose what each spot of the Canopy HUD shows, or hide it';
+const HUD_ABOUT = 'Choose what each spot of the Canopy HUD shows, or hide it, and where the HUD sits on the screen';
 function hud() {
   if (state.hud?.session !== state.session) state.hud = { session: state.session };
   return state.hud;
@@ -1666,7 +1668,7 @@ async function hudLoad() {
   try {
     h.device = await readHudConfig(session);
     h.draft = { ...h.device.values };
-    log(`HUD layout read: ${Object.entries(h.device.values).map(([k, v]) => `${k.slice(7)}=${v}`).join(' ')}`, 'debug');
+    log(`HUD layout read: ${Object.entries(h.device.values).map(([k, v]) => `${k.replace(/^canopy_/, '')}=${v}`).join(' ')}`, 'debug');
   } catch (e) {
     h.error = /not know|UNKNOWN/i.test(e.message) ? 'This fpvOS is too old to set the HUD from here: update it first.' : e.message;
     log(`the goggle's HUD layout was not read: ${e.message}`, 'warn');
@@ -1770,7 +1772,9 @@ function renderHud(show) {
   const ready = !!h.device && !h.loading;
   $('hud-save').disabled = !ready || h.saving || !changed.length || state.busy;
   $('hud-revert').disabled = !ready || !changed.length;
-  $('hud-defaults').disabled = !ready || SIDES.every((side) => SPOTS.every((s) => h.draft[spotKey(side, s.id)] === DEFAULTS[side][s.id]));
+  const placed = ready && placeSupported(h.device);
+  $('hud-defaults').disabled = !ready || SIDES.every((side) => SPOTS.every((s) => h.draft[spotKey(side, s.id)] === DEFAULTS[side][s.id]))
+    && (!placed || Object.keys(PLACE).every((k) => Number(h.draft[k]) === 0));
   $('hud-status').textContent = h.loading ? 'Reading…' : h.saving ? 'Saving…' : '';
   if (!ready) return;
   // the pickers, made once per reading of the goggle (its fields), then kept in step
@@ -1808,6 +1812,115 @@ function renderHud(show) {
     }
     document.querySelector(`#hud-preview .blade.${side}`).replaceChildren(...hudBlade(side, h.draft));
   }
+  renderHudPlace(h, placed);
+}
+// Where the HUD sits: a blade of the preview dragged where it should be, the
+// other following as the goggle moves both (kestrel-gnd's ui/hud_place.hpp:
+// inset in percent of the width from the sides and of the height from the
+// top and bottom, height moving both, neither edge past the screen's). Up and
+// down is its height, in and out its inset, snapped to the goggle's steps;
+// the arrow keys do the same with the preview focused. A goggle on an older
+// fpvOS has no such setting: the blades stay put, and the line says why.
+const HUD_PLACE_OLD = 'This goggle’s fpvOS cannot move the HUD yet: update it to set the height and inset from here.';
+const HUD_SCALE_OLD = 'This goggle’s fpvOS cannot size the HUD from here yet: update it to set UI Scaling from here.';
+const HUD_PLACE_HINT = 'Drag a blade to move the HUD, or focus the preview and use the arrow keys.';
+function hudPlaceable() {
+  const h = hud();
+  return !!h.device && !h.loading && !h.saving && placeSupported(h.device) ? h : null;
+}
+// A value for key snapped to its step and kept in its range; the draft takes
+// it as text, as the goggle's config says it.
+function hudPlaceSet(h, key, value) {
+  const r = placeRange(h.device, key);
+  const v = Math.min(r.max, Math.max(r.min, r.min + Math.round((value - r.min) / r.step) * r.step));
+  if (String(v) !== h.draft[key]) hudSet(key, String(v));
+}
+function renderHudPlace(h, placed) {
+  $('hud-place').classList.toggle('unsupported', !placed);
+  // its size: UI Scaling, the whole canopy from the screen's edges and bottom
+  const sized = !!h.device && scaleSupported(h.device);
+  const scale = sized ? Number(h.draft.ui_scale) || 100 : 100, slider = $('hud-ui_scale'), range = placeRange(h.device, 'ui_scale');
+  Object.assign(slider, { min: range.min, max: range.max, step: range.step, value: scale, disabled: !sized || h.saving });
+  $('hud-ui_scale-value').textContent = placeLabel('ui_scale', scale);
+  $('hud-ui_scale-value').classList.toggle('changed', sized && h.draft.ui_scale !== h.device.values.ui_scale);
+  $('hud-scale').classList.toggle('unsupported', !sized);
+  $('hud-preview').style.setProperty('--hud-scale', String(scale / 100));
+  $('hud-place-note').textContent = !placed ? HUD_PLACE_OLD : !sized ? HUD_SCALE_OLD : '';
+  for (const key of Object.keys(PLACE)) {
+    const value = placed ? Number(h.draft[key] ?? 0) : 0;
+    const out = $(`hud-${key}-value`);
+    out.textContent = placeLabel(key, value);
+    out.classList.toggle('changed', placed && h.draft[key] !== h.device.values[key]);
+  }
+  const height = placed ? Number(h.draft.hud_height) || 0 : 0, inset = placed ? Number(h.draft.hud_inset) || 0 : 0;
+  $('hud-place-centre').disabled = !placed || h.saving || (height === 0 && inset === 0);
+  const preview = $('hud-preview');
+  preview.style.setProperty('--hud-l', `${inset}%`);
+  preview.style.setProperty('--hud-r', `${inset}%`);
+  preview.style.setProperty('--hud-b', `${Math.max(0, inset + height)}%`);
+  const movable = placed && !h.saving;
+  preview.classList.toggle('movable', movable);
+  preview.tabIndex = movable ? 0 : -1;
+  preview.setAttribute('role', 'group');
+  preview.setAttribute('aria-label', movable
+    ? `HUD position: height ${placeLabel('hud_height', height)}, inset ${placeLabel('hud_inset', inset)}. ${HUD_PLACE_HINT}`
+    : 'HUD preview');
+  preview.title = movable ? HUD_PLACE_HINT : '';
+}
+// The preview's drag: a press on a blade that moves more than a few pixels
+// moves the HUD; one that does not is a click (a spot's picker).
+function hudPlaceDrag() {
+  const preview = $('hud-preview');
+  let drag = null, dragged = false;
+  preview.addEventListener('pointerdown', (e) => {
+    const blade = e.target.closest('.blade'), h = hudPlaceable();
+    if (!blade || !h || e.button !== 0) return;
+    const box = preview.getBoundingClientRect();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, w: box.width, hgt: box.height, left: blade.dataset.side === 'left',
+      height: Number(h.draft.hud_height) || 0, inset: Number(h.draft.hud_inset) || 0, moving: false, blade };
+    dragged = false;
+  });
+  preview.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moving) {
+      if (Math.hypot(dx, dy) < 4) return;
+      drag.moving = true;
+      drag.blade.setPointerCapture(e.pointerId);
+      preview.classList.add('dragging');
+    }
+    const h = hudPlaceable();
+    if (!h) return;
+    // in from the blade's own side; up from the bottom
+    hudPlaceSet(h, 'hud_inset', drag.inset + (drag.left ? dx : -dx) / drag.w * 100);
+    hudPlaceSet(h, 'hud_height', drag.height - dy / drag.hgt * 100);
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    dragged = drag.moving;
+    preview.classList.remove('dragging');
+    drag = null;
+  };
+  preview.addEventListener('pointerup', end);
+  preview.addEventListener('pointercancel', end);
+  // a drag's release is not a click on the spot under it
+  preview.addEventListener('click', (e) => { if (dragged) { e.stopImmediatePropagation(); dragged = false; } }, true);
+  preview.addEventListener('keydown', (e) => {
+    const h = hudPlaceable();
+    const step = { ArrowUp: ['hud_height', 1], ArrowDown: ['hud_height', -1], ArrowRight: ['hud_inset', 1], ArrowLeft: ['hud_inset', -1] }[e.key];
+    if (!h || !step) return;
+    e.preventDefault();
+    const [key, sign] = step;
+    hudPlaceSet(h, key, (Number(h.draft[key]) || 0) + sign * placeRange(h.device, key).step);
+  });
+  $('hud-ui_scale').oninput = () => {
+    const h = hud();
+    if (h.device && !h.loading && !h.saving && scaleSupported(h.device)) hudPlaceSet(h, 'ui_scale', Number($('hud-ui_scale').value));
+  };
+  $('hud-place-centre').onclick = () => {
+    const h = hudPlaceable();
+    if (h) for (const key of Object.keys(PLACE)) hudPlaceSet(h, key, 0);
+  };
 }
 
 
@@ -2707,8 +2820,11 @@ function init() {
     const h = hud();
     if (!h.draft) return;
     for (const side of SIDES) for (const s of SPOTS) h.draft[spotKey(side, s.id)] = DEFAULTS[side][s.id];
+    // and where it sits, back where it always was (on a goggle that can move it)
+    if (placeSupported(h.device)) for (const key of Object.keys(PLACE)) h.draft[key] = '0';
     h.said = null; h.error = null; render();
   };
+  hudPlaceDrag();
   $('hud-preview').onclick = (e) => { const spot = e.target.closest('[data-spot]'); if (spot) $(`hud-${spot.dataset.spot}`)?.focus(); };
   $('flow-exit').onclick = leaveFlow;
   $('card-exit').onclick = leaveFlow;

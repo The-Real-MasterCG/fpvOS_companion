@@ -4,6 +4,14 @@
 // and it (fpvOS receiver.c): GET_CONFIG reads "key: value" lines, SET_CONFIG
 // sends the changed ones, applied whole or refused with the reason.
 //
+// Besides the spots, where the HUD sits on the screen (kestrel-gnd's
+// ui/hud_place.hpp): hud_height moves it up or down, hud_inset brings it in
+// from the screen's edges, both in percent and 0 by default, each with the
+// range the goggle gives ("range.hud_height: -20,20,2"); and its size,
+// ui_scale (DISPLAY > UI Scaling, in percent: 100 is 1.0x). A goggle on an
+// older fpvOS lists none of them, or the place without the size: the page
+// then leaves alone what it does not list (placeSupported, scaleSupported).
+//
 // No browser APIs: the page (app.js) and the Node tests share this file.
 import { CMD } from './transports/ascent.js';
 
@@ -59,11 +67,39 @@ export const defaultOf = (key) => {
 };
 export const kindOf = (key) => SPOTS.find((s) => key === spotKey('left', s.id) || key === spotKey('right', s.id))?.kind;
 
-// GET_CONFIG's text: { format, values: { key: id }, fields: { kind: [ids] } }.
-// Lines this page does not know are kept out, not refused: a newer goggle may
-// have more to say.
+// Where the HUD sits: its keys, their names, and the ranges this page offers
+// when the goggle gives none (kestrel-gnd's: percent, in steps of 2).
+export const PLACE = Object.freeze({
+  hud_height: { name: 'Height', min: -20, max: 20, step: 2, def: 0 },
+  hud_inset: { name: 'Inset', min: 0, max: 20, step: 2, def: 0 },
+});
+// Its size: UI Scaling, in percent (0.5x .. 2.0x, in steps of 0.1x).
+export const SCALE = Object.freeze({
+  ui_scale: { name: 'UI Scaling', min: 50, max: 200, step: 10, def: 100 },
+});
+// Every number setting: the place and the size, each sent as a whole number.
+const NUMBERS = Object.freeze({ ...PLACE, ...SCALE });
+export const isPlaceKey = (key) => Object.hasOwn(NUMBERS, key);
+const isSettingKey = (key) => !!kindOf(key) || isPlaceKey(key);
+// Whether the goggle can move the HUD (a newer kestrel-gnd lists both keys).
+export const placeSupported = (config) => !!config && Object.keys(PLACE).every((k) => k in config.values);
+// Whether the goggle can size it from here (a newer kestrel-gnd lists ui_scale).
+export const scaleSupported = (config) => !!config && 'ui_scale' in config.values;
+// A key's range: the goggle's, else this page's.
+export const placeRange = (config, key) => config?.ranges?.[key] ?? NUMBERS[key];
+// The words for a value, as the goggle's menu writes them.
+export function placeLabel(key, value) {
+  const v = Number(value) || 0;
+  if (key === 'hud_height') return v === 0 ? 'Centre (0%)' : `${v > 0 ? 'Up' : 'Down'} ${Math.abs(v)}%`;
+  if (key === 'ui_scale') return `${((Number(value) || 100) / 100).toFixed(1)}x`;
+  return v === 0 ? 'Off' : `${v}%`;
+}
+
+// GET_CONFIG's text: { format, values: { key: id }, fields: { kind: [ids] },
+// ranges: { key: { min, max, step } } }. Lines this page does not know are
+// kept out, not refused: a newer goggle may have more to say.
 export function parseConfig(text) {
-  const out = { format: 0, values: {}, fields: { figure: [], track: [], row: [] } };
+  const out = { format: 0, values: {}, fields: { figure: [], track: [], row: [] }, ranges: {} };
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
@@ -72,19 +108,30 @@ export function parseConfig(text) {
     const key = line.slice(0, at).trim(), value = line.slice(at + 1).trim();
     if (key === 'format') out.format = Number(value);
     else if (key.startsWith('fields.') && key.slice(7) in out.fields) out.fields[key.slice(7)] = value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    else if (key.startsWith('range.') && isPlaceKey(key.slice(6))) {
+      const [min, max, step] = value.split(',').map((s) => Number(s.trim()));
+      if ([min, max, step].every(Number.isInteger) && step > 0 && min < max) out.ranges[key.slice(6)] = { ...NUMBERS[key.slice(6)], min, max, step };
+    } else if (isPlaceKey(key)) out.values[key] = String(Number(value) || NUMBERS[key].def);
     else if (kindOf(key)) out.values[key] = value;
   }
   if (out.format !== FORMAT) throw new Error(out.format ? `This goggle's settings are in a newer format (${out.format}): update this page.` : 'Not a settings reply.');
   return out;
 }
 
-// SET_CONFIG's text for the spots in `draft` that differ from `current`: a
-// spot back at the default is sent as "default", so the goggle's file keeps
-// only what the pilot chose. Empty: nothing to send.
+// SET_CONFIG's text for the spots (and the HUD's place) in `draft` that
+// differ from `current`: one back at its default is sent as "default", so the
+// goggle's file keeps only what the pilot chose. A place the goggle did not
+// list (an older fpvOS) is never sent. Empty: nothing to send.
 export function formatChanges(current, draft) {
   const lines = [];
   for (const [key, id] of Object.entries(draft)) {
-    if (!kindOf(key) || current[key] === id) continue;
+    if (!isSettingKey(key) || current[key] === id) continue;
+    if (isPlaceKey(key)) {
+      if (!(key in current)) continue;
+      if (!/^-?\d{1,3}$/.test(String(id))) throw new Error(`Not a number: ${id}`);
+      lines.push(`${key}: ${Number(id) === NUMBERS[key].def ? 'default' : Number(id)}`);
+      continue;
+    }
     if (!/^[a-z0-9_]+$/.test(id)) throw new Error(`Not a field: ${id}`);
     lines.push(`${key}: ${id === defaultOf(key) ? 'default' : id}`);
   }

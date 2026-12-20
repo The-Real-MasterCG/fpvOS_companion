@@ -265,8 +265,10 @@
         }));
       }
       // an fpvOS goggle's settings (hud-config.js), as kestrel-gnd keeps them;
-      // ?noConfig for an fpvOS too old to know them, ?configRefuse=TEXT for a
-      // change it refuses with that reason
+      // ?noConfig for an fpvOS too old to know them, ?noPlace for one that
+      // cannot move the HUD (no hud_height, hud_inset), ?noScale for one that
+      // moves it but cannot size it (no ui_scale), ?configRefuse=TEXT for
+      // a change it refuses with that reason
       if ((f.cmd === C.GET_CONFIG || f.cmd === C.SET_CONFIG) && this.custom && this.mode === 'normal' && !params.has('noConfig')) {
         const cfg = fake.config ??= { left: { big: 'voltage', small: 'current', small2: 'none', bar1: 'cell', bar2: 'sag', row1: 'flight', row2: 'receiver' },
           right: { big: 'speed', small: 'distance', small2: 'snr', bar1: 'rc', bar2: 'video', row1: 'air_unit', row2: 'video_link' } };
@@ -281,11 +283,18 @@
           if (!refuse) for (const line of text.split('\n')) {
             const m = /^canopy_(left|right)_(\w+): (\w+)$/.exec(line);
             if (m) cfg[m[1]][m[2]] = m[3] === 'default' ? defaults[`canopy_${m[1]}_${m[2]}`] : m[3];
+            const p = /^(hud_height|hud_inset|ui_scale): (-?\w+)$/.exec(line);
+            if (p) (fake.place ??= { hud_height: 0, hud_inset: 0, ui_scale: 100 })[p[1]] = p[2] === 'default' ? (p[1] === 'ui_scale' ? 100 : 0) : Number(p[2]);
           }
           return this.send(f, this.struct(68, (i32, str) => { i32(0, refuse ? -1 : 0); str(4, refuse || 'OK'); }));
         }
         const text = ['format: 1', ...['left', 'right'].flatMap((side) => Object.entries(cfg[side]).map(([spot, id]) => `canopy_${side}_${spot}: ${id}`)),
           'fields.figure: voltage,current,speed,distance,snr,altitude,link_quality,rssi,battery_percent,satellites,flight_timer',
+          // the HUD's place (kestrel-gnd's hud_height, hud_inset), unless ?noPlace: an fpvOS from before it
+          ...(params.has('noPlace') ? [] : Object.entries(fake.place ??= { hud_height: 0, hud_inset: 0, ui_scale: 100 })
+            .filter(([k]) => k !== 'ui_scale' || !params.has('noScale')).map(([k, v]) => `${k}: ${v}`)),
+          ...(params.has('noPlace') ? [] : ['range.hud_height: -20,20,2', 'range.hud_inset: 0,20,2']),
+          ...(params.has('noPlace') || params.has('noScale') ? [] : ['range.ui_scale: 50,200,10']),
           'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ''].join('\n');
         const body = new TextEncoder().encode(text), out = new Uint8Array(4 + body.length);
         out.set(body, 4);
