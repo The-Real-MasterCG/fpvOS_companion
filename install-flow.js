@@ -31,6 +31,13 @@ export function notTheRecovery({ want, got, info, name }) {
     + 'Unplug every other unit, then unplug this one and its power, plug it back in and start again.';
 }
 
+// What to do once a recovery found another unit's flash (transports/ascent.js
+// wrongUnitOf): a power cycle takes it back to stock, the recovery being in
+// RAM only; then the unit it is, under the name Connect offers it by (`named`:
+// devices/index.js preparationNamed; null where this page installs no such unit).
+export const wrongUnitNext = ({ is }, named) => 'Unplug it and its power for five seconds and plug it back in: it starts on stock again. '
+  + (named ? `Then press Connect and choose ${named}.` : `This page has no fpvOS install for a ${is} yet.`);
+
 // A bundle that says which unit it is for (its device tree), against the unit
 // it is about to go on and the catalog's own label: errors for evaluateSelection.
 export function unitIssues({ parsed, catalog = null, unit = null }) {

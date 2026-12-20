@@ -29,6 +29,17 @@ export const preparationsForUsb = (info) => PROFILES.filter((p) => p.meta.prepar
   .flatMap((profile) => (profile.meta.preparation.units
     ? profile.meta.preparation.units.map((u) => ({ profile, unit: u.id, ui: u.ui }))
     : [{ profile, unit: null, ui: profile.meta.preparation.ui }]));
+// The stock unit Connect offers under the name fpvOS's updater gives a board
+// ("SteadyDigital", "Draco": transports/ascent.js wrongUnitOf), as the
+// question of which unit is connected names it; null where this page installs
+// no such unit.
+export const preparationNamed = (label) => {
+  if (!/[a-z0-9]/i.test(String(label ?? ''))) return null;
+  const word = new RegExp(`(^|[^a-z0-9])${String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i');
+  return PROFILES.flatMap((p) => (!p.meta.preparation ? []
+    : p.meta.preparation.units ? p.meta.preparation.units.map((u) => u.ui) : [p.meta.preparation.ui]))
+    .find((ui) => word.test(ui.name))?.name ?? null;
+};
 // The units whose stock install loads fpvOS's recovery through a bootloader
 // with this USB id: a unit already in that bootloader (every P1-family unit's
 // is 1d6b:0100) could be any of them, so the user says which.

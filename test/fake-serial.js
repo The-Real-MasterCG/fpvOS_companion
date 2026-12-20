@@ -11,6 +11,13 @@
   const readyAt = Date.now() + Number(params.get('startupDelay') ?? 0);
   const type = params.get('device') ?? 'air';
   const rejectData = params.has('rejectData');
+  // ?wrongUnit=IS:CHOSEN: an fpvOS recovery loaded on a unit it is not for (the
+  // CHOSEN unit's, on an IS): its flash check failed at its start, which it
+  // says in FIND_DEVICE's detail (status 0, as fpvOS sends it), and it
+  // refuses the install's first request with the same reason
+  // (&wrongUnitLate: said only by that refusal)
+  const wrongUnit = params.get('wrongUnit')?.split(':');
+  const wrongReason = wrongUnit ? `wrong unit: flash is a ${wrongUnit[0]}'s, not a ${wrongUnit[1]}'s` : null;
   const installFailure = params.has('installFailure');
   const VID = type === 'air' ? 0x1d76 : 0x1d75;
   // p1gnd: a P1 ground unit on fpvOS's updater; vrxpro: a VRX Pro running fpvOS from its card
@@ -138,7 +145,7 @@
           const temp = fake.temp ?? Number(params.get(type === 'p1' ? 'p1Temp' : 'unitTemp') || 0);
           if ((type === 'p1' || type === 'p1gnd') && temp) i32(100, temp);
           str(104, /^[a-f0-9]{64}$/.test(firmware) ? firmware : 'fpvOS unsigned development updates');
-          str(168, type === 'p1' ? 'fpvos-p1-air' : type === 'p1gnd' ? 'fpvos-p1-gnd' : type === 'vrxpro' ? 'fpvos-ascent-vrx-pro' : 'fpvos-ar9311'); str(200, type === 'p1' ? 'P1_SKY' : type === 'p1gnd' ? 'P1_GND' : type === 'vrxpro' ? 'ASCENT_VRX_PRO' : 'Gnd485'); str(236, { clean: 'clean RAM mode', bridge: 'bridge mode' }[this.mode] ?? 'normal mode');
+          str(168, type === 'p1' ? 'fpvos-p1-air' : type === 'p1gnd' ? 'fpvos-p1-gnd' : type === 'vrxpro' ? 'fpvos-ascent-vrx-pro' : 'fpvos-ar9311'); str(200, type === 'p1' ? 'P1_SKY' : type === 'p1gnd' ? 'P1_GND' : type === 'vrxpro' ? 'ASCENT_VRX_PRO' : 'Gnd485'); str(236, (!params.has('wrongUnitLate') && wrongReason) || ({ clean: 'clean RAM mode', bridge: 'bridge mode' }[this.mode] ?? 'normal mode'));
         }));
         const current = this.mode === 'unlocked' && !params.has('unlockFails') ? 'Ascent_G_Gnd_0_0_0' : firmware;
         // ?airFpvos=VERSION: an air unit on fpvOS's updater (its version in the
@@ -177,6 +184,10 @@
           // ?modeLag=N: back from bridge, the unit still says bridge for N answers
           if (!refused) reboot(request === 'bridge' ? 'bridge' : this.mode === 'bridge' && params.get('modeLag') ? 'unbridging' : 'normal');
           return;
+        }
+        if (this.custom && wrongReason && request === 'clean') {
+          fake.rebootPayloads.push(request);
+          return this.send(f, this.struct(68, (i32, str) => { i32(0, -1); str(4, wrongReason); }));
         }
         this.send(f, this.custom ? this.struct(68, (i32, str) => { i32(0,0); str(4, type === 'p1' && request === 'clean' ? 'rebooting into clean RAM mode' : 'OK'); }) : undefined);
         fake.rebootPayloads.push(request);

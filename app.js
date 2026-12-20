@@ -8,13 +8,13 @@
 //
 // Configuration: the connected fpvOS goggle's settings, read from it and sent
 // back over the same updater session (hud-config.js: the Canopy HUD layout).
-import { LinkLostError, deviceModeOf, deviceModeRequest, CMD, rebootPayload } from './transports/ascent.js';
+import { LinkLostError, deviceModeOf, deviceModeRequest, CMD, rebootPayload, wrongUnitOf, wrongUnitText } from './transports/ascent.js';
 import { WebSerialLink } from './transports/web-serial.js';
 import {
-  PROFILES, USB_FILTERS, CONNECT_FILTERS, getProfile, profileForUsb, profileForDevice, preparationsForUsb, preparationsForLoader, leftInUpdateMode,
+  PROFILES, USB_FILTERS, CONNECT_FILTERS, getProfile, profileForUsb, profileForDevice, preparationsForUsb, preparationsForLoader, leftInUpdateMode, preparationNamed,
 } from './devices/index.js';
 import { prepareFirmware, evaluateSelection, flashFirmware, installResult } from './flasher.js';
-import { releaseForUnit, ownFileFor, notTheRecovery } from './install-flow.js';
+import { releaseForUnit, ownFileFor, notTheRecovery, wrongUnitNext } from './install-flow.js';
 import { formatBytes, fpvosNewer } from './devices/common.js';
 import { SEND_LOCATION, syncClock } from './stages/location.js';
 import { hostLocation } from './location.js';
@@ -45,6 +45,7 @@ const state = {
   info: null,
   profile: null,     // positively identified connected hardware, never a UI override
   stranded: null,    // the profile of a unit an earlier attempt left in update mode (a power cycle restarts it)
+  wrongUnit: null,   // { is, chosen }: the recovery of another unit runs on this one, and found its flash (wrongUnitOf)
   unlockOverride: null, // null = version-based automatic selection; boolean = manual choice
   prepChoice: null,  // the stock unit being prepared: { profile, unit, ui } (devices/index.js preparationsForUsb)
   flow: null,        // a stock unit's install, run step by step on its card: see runFlow
@@ -454,7 +455,10 @@ async function openPort(port, { again = false } = {}) {
     // Left in update mode by an earlier attempt: no install from there (its
     // identity cannot be checked); a power cycle starts it normally again.
     state.stranded = leftInUpdateMode(state.info, port.getInfo());
-    state.profile = state.stranded ? null : profileForDevice(state.info, port.getInfo());
+    // The recovery of another unit (the one Connect was told this is): it
+    // found this unit's flash, takes nothing, and no install is offered.
+    state.wrongUnit = wrongUnitOf(state.info);
+    state.profile = state.stranded || state.wrongUnit ? null : profileForDevice(state.info, port.getInfo());
     state.unlockOverride = null;
     // a unit that says which it is (the P1 ground units on fpvOS): not asked
     const said = state.profile?.meta.unitOf?.(state.info, port.info?.product);
@@ -476,14 +480,17 @@ async function openPort(port, { again = false } = {}) {
     if (want) log(`the unit says ${deviceModeOf(state.info) ?? state.info.detail}`);
     if (state.stranded) log(`this ${state.stranded.meta.updateModeModel} is still in update mode from an earlier attempt: `
       + 'unplug it and its power, plug it back in, then press Connect again', 'warn');
+    if (state.wrongUnit) log(wrongUnitWhole(state.wrongUnit), 'warn');
+    // (the install card, and its hint, are hidden for such a unit: said here in full)
     setUnitStatus(state.profile ? 'ok' : 'error', state.profile ? 'Connected'
-      : state.stranded ? 'Still in update mode from an earlier attempt.' : 'Connected device has no supported hardware profile.');
+      : state.stranded ? 'Still in update mode from an earlier attempt.'
+      : state.wrongUnit ? wrongUnitWhole(state.wrongUnit) : 'Connected device has no supported hardware profile.');
   } catch (e) {
     log(`no answer to FIND_DEVICE: ${e.message}`, 'error');
     setUnitStatus('error', 'The port opened but the device does not answer. Wait for it to finish booting, then reconnect. '
       + 'If other USB devices are plugged in (a flight controller, an ESP32 board), unplug them and plug the unit straight into the computer.');
     await link.close();
-    state.link = state.session = state.info = state.profile = state.stranded = null; state.unitId = undefined;
+    state.link = state.session = state.info = state.profile = state.stranded = state.wrongUnit = null; state.unitId = undefined;
   }
   state.connecting = false;
   // a downloaded image belongs to the unit it was fetched for; a chosen file is
@@ -522,7 +529,7 @@ function noticeGone() {
 }
 
 function disconnected() {
-  state.link = state.session = state.info = state.profile = state.stranded = null; state.unitId = undefined;
+  state.link = state.session = state.info = state.profile = state.stranded = state.wrongUnit = null; state.unitId = undefined;
   state.modeError = state.stockError = null;
   state.stockGone = false;
   state.unlockOverride = null;
@@ -953,7 +960,8 @@ async function runFlow() {
       const why = selection().issues?.filter((i) => i.level === 'error').map((i) => i.text).join(' ');
       throw new Error(why || 'The install did not start: the page\'s checks refused it (see the log).');
     }
-    if (!state.flashed.ok) throw Object.assign(new Error(state.flashed.text), { updateTriggered: state.flashed.writing });
+    if (!state.flashed.ok) throw Object.assign(new Error(state.flashed.wrongUnit ? wrongUnitText(state.flashed.wrongUnit) : state.flashed.text),
+      { updateTriggered: state.flashed.writing, wrongUnit: state.flashed.wrongUnit });
     for (const s of f.steps) if (s.state !== 'done') Object.assign(s, { state: 'done', frac: null, pick: null });
     // "Done in": the unit came back and said it runs the release (installResult)
     const runs = /^Done in/.test(state.flashed.text);
@@ -1046,10 +1054,18 @@ async function connectRecovery(profile, ui) {
   // first (plugged in beside it, running fpvOS) would get the install instead.
   // The recovery never says normal or bridge mode; after a failed try it may
   // say that failure, so only those two are refused.
+  // The recovery says this unit's flash is another unit's: Connect was told
+  // the wrong one. It stops here, before anything is sent to it.
+  if (state.wrongUnit) throw Object.assign(new Error(wrongUnitText(state.wrongUnit)), { wrongUnit: state.wrongUnit });
   const other = notTheRecovery({ want: profile, got: state.profile, info: state.info, name: ui.name });
   if (other) throw new Error(other);
   setStep('connect', { pick: null });
 }
+
+// A recovery that found another unit's flash (state.wrongUnit): what it is,
+// that nothing was written, and how to start again as the right unit.
+const wrongUnitAdvice = (wrong) => wrongUnitNext(wrong, preparationNamed(wrong.is));
+const wrongUnitWhole = (wrong) => `${wrongUnitText(wrong)} ${wrongUnitAdvice(wrong)}`;
 
 function flowFailed(id, e, { staged = false } = {}) {
   const f = state.flow;
@@ -1065,7 +1081,8 @@ function flowFailed(id, e, { staged = false } = {}) {
     : 'Stock is still on its own bank.';
   // the unit was told to install: it may still be writing, so no power cut yet
   const wait = e?.updateTriggered ? 'The unit may still be writing its flash: leave it plugged in and powered for 10 minutes. Then unplug' : 'Unplug';
-  f.result = { ok: false, text: `${where} ${wait} the unit and its power for five seconds, plug it back in, then press Connect${
+  f.result = { ok: false, text: e?.wrongUnit ? `Nothing was written to the unit's flash. ${wrongUnitAdvice(e.wrongUnit)}`
+    : `${where} ${wait} the unit and its power for five seconds, plug it back in, then press Connect${
     staged || e?.staged ? ': it comes up as the fpvOS installer, and its card installs from there (if it comes up on stock, start again).' : ' to start again.'}` };
   log(`${f.choice.ui.name}: ${flowStep(id)?.label ?? id} failed: ${text}`, 'warn');
   render();
@@ -1691,7 +1708,7 @@ async function flash({ confirmed = false } = {}) {
     if (after) { state.info = after; state.profile = profileForDevice(after, state.link.port.getInfo()); state.unlockOverride = null; }
     log(state.flashed.text);
   } catch (e) {
-    state.flashed = { ok: false, text: e.message, writing: !!e?.updateTriggered };
+    state.flashed = { ok: false, text: e?.wrongUnit ? wrongUnitWhole(e.wrongUnit) : e.message, writing: !!e?.updateTriggered, wrongUnit: e?.wrongUnit ?? null };
     log(`flash failed${stage ? ` at ${stage}` : ''}: ${e.message}`, 'error');
     if (pageWasUpdated(e)) { state.flashed = { ok: false, text: STALE }; log(STALE, 'warn'); }
     // Once FileEnd went out the unit may be writing its flash (U-Boot and env on a
@@ -2617,10 +2634,11 @@ function render() {
   $('sync-time').disabled = state.busy || state.connecting || !!state.syncing;
   $('clock-note').textContent = state.clockNote ?? clockNote();
   $('mode-restart').disabled = state.busy || state.connecting;
-  $('firmware').hidden = deviceMode === 'bridge' || !!state.stranded || state.profile?.meta.installs === false;
+  $('firmware').hidden = deviceMode === 'bridge' || !!state.stranded || !!state.wrongUnit || state.profile?.meta.installs === false;
   $('installs-elsewhere').hidden = !(state.profile?.meta.installs === false && deviceMode !== 'bridge');
   const about = info && state.profile ? state.profile.meta.describe(info) : null;
   const deviceName = about?.model ?? (state.stranded ? `${state.stranded.meta.updateModeModel}, in update mode`
+    : state.wrongUnit ? `${state.wrongUnit.is}, on the ${state.wrongUnit.chosen} recovery`
     : info ? 'Unsupported device' : 'Connecting…');
   // the unit's name and what it runs: in the top bar, on every view, and nowhere else
   withTemp($('header-unit-name'), deviceName);
@@ -2821,6 +2839,7 @@ function renderCard({ about, updaterOnly, releases, deviceMode, ready }) {
   const latest = releases[0]?.release;
   $('device-title').textContent = ready ? 'Install fpvOS'
     : state.stranded ? 'Left in update mode'
+    : state.wrongUnit ? 'Not this unit\'s recovery'
     : deviceMode === 'bridge' ? 'In bridge mode'
     : meta?.installs === false ? 'fpvOS from an SD card'
     : !about ? (state.connecting ? 'Connecting…' : 'Unsupported device')

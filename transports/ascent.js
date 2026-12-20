@@ -436,6 +436,19 @@ export class Session {
 const DEVICE_MODES = Object.freeze({ 'normal mode': 'normal', 'bridge mode': 'bridge', 'clean RAM mode': 'update' });
 export const deviceModeOf = (info) => DEVICE_MODES[info?.detail] ?? null;
 
+// Units that look the same on stock (one USB id, one bootloader) are told
+// apart by the user: Connect asks, and loads the recovery of the unit it was
+// told. A recovery loaded on a unit it is not for finds another unit's flash,
+// takes nothing, and says whose it is: in FIND_DEVICE's detail, and as the
+// reason of a request it refuses ("wrong unit: flash is a SteadyDigital's, not
+// a Draco's"; fpvOS's fpvos-update, backends/skyzone-steadydigital/p1.h).
+// { is, chosen }: the unit it is, and the unit whose recovery runs; else null.
+export function wrongUnitOf(info) {
+  const m = /^wrong unit: flash is an? ([\w .+-]{1,24})'s, not an? ([\w .+-]{1,24})'s$/.exec(typeof info === 'string' ? info : info?.detail ?? '');
+  return m ? { is: m[1], chosen: m[2] } : null;
+}
+export const wrongUnitText = ({ is, chosen }) => `This unit is a ${is}, not a ${chosen}. Nothing was written to it.`;
+
 // The REBOOT name that leaves mode `from` for mode `to`: "normal" and "bridge"
 // switch live, "clean" reboots into update mode, and update mode goes back
 // with a plain reboot. null when there is no such switch.

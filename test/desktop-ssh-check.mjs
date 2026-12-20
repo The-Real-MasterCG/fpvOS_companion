@@ -10,6 +10,9 @@
 //     bootloader steps instead
 //   - an app with no built-in password (a development build): the card asks
 //     for it; left empty, the bootloader steps
+//   - what comes up says its flash is another unit's (a recovery loaded on a
+//     unit it is not for): the install stops at that step, with the unit to
+//     choose, and nothing is sent to it
 //
 //   - a report (app.js reportParts, report/sources.js): with no unit on a
 //     serial port, a receiver's own logs are read over fpvOS's SSH at the
@@ -73,7 +76,23 @@ const FAKE_APP = `(() => {
         if (!args.input) return { exitStatus: 0, text: stock + 'CHECKED\\n' };
         return { exitStatus: last === 'STAGED' ? 0 : 3, text: stock + 'CHECKED\\n' + last + '\\n' };
       }
-      case 'serial_open': throw 'the fake port is busy';
+      // fake.installer: the detail the installer's port answers FIND_DEVICE
+      // with (an fpvOS updater on a P1 ground unit); busy without it
+      case 'serial_open': if (!fake.installer) throw 'the fake port is busy'; window.__installer = { onData: args.onData, asked: [] }; return 7;
+      case 'serial_write': {
+        const A = await import('/transports/ascent.js'), port = window.__installer;
+        port.parser = port.parser || new A.FrameParser({ maxPayload: 1 << 20 });
+        for (const f of port.parser.push(new Uint8Array(args))) {
+          port.asked.push(A.cmdName(f.cmd));
+          if (f.cmd !== A.CMD.FIND_DEVICE) continue;
+          const p = new Uint8Array(300), put = (at, text) => p.set(new TextEncoder().encode(text), at);
+          new DataView(p.buffer).setInt32(0, 1 << 20, true);
+          put(4, '2026.12.alpha10'); put(36, 'fpvOS updater'); put(168, 'fpvos-p1-gnd'); put(200, 'P1_GND'); put(236, fake.installer);
+          port.onData.onmessage?.(Array.from(A.encodeFrame({ cmd: f.cmd, seq: f.seq, payload: p, type: 2 })));
+        }
+        return null;
+      }
+      case 'serial_close': case 'serial_signals': return null;
       default: throw 'unexpected ' + cmd;
     }
   } } };
@@ -215,6 +234,27 @@ try {
   check(/could not be told to restart/.test(unsent.detail), `restart not sent, step: ${unsent.detail}`);
   check(/installer is on the unit and starts by itself/.test(unsent.result) && !/Nothing was written/.test(unsent.result), `restart not sent, advice: ${unsent.result}`);
   check(!unsent.calls.includes('usb_open') && unsent.execs === 5, `restart not sent: ${unsent.execs} ssh commands, ${unsent.calls.join(' ')}`);
+
+  // 7. what comes up after the restart says its flash is another unit's (the
+  // SteadyDigital's and the Draco's recoveries say so, loaded on the other):
+  // the install stops where it connects, names the unit and the one to choose,
+  // and asks the unit for nothing but what it is
+  await card({ secrets: ['betafpv-p1-stock-root'], installer: "wrong unit: flash is a SteadyDigital's, not a Draco's" });
+  await until(`!document.querySelector('#flash').disabled`, 3000, 'Install ready (wrong unit)'); await click('#flash');
+  await until(`document.querySelector('#flow-list li[data-state="failed"]')`, 30000, 'the wrong unit fails its step');
+  await harness.screenshot('ssh-wrong-unit');
+  const wrong = await js(`({ label: document.querySelector('#flow-list li[data-state="failed"] .label').textContent,
+    detail: document.querySelector('#flow-list li[data-state="failed"] .detail').textContent, result: document.querySelector('#flow-result').textContent,
+    todo: [...document.querySelectorAll('#flow-list li[data-state="todo"] .label')].map((l) => l.textContent),
+    firmware: document.querySelector('#firmware').checkVisibility(), flash: document.querySelector('#flash').checkVisibility(),
+    asked: window.__installer?.asked ?? null, go: document.querySelector('#flow-go').textContent })`);
+  check(/Connect/i.test(wrong.label), `wrong unit: failed at "${wrong.label}"`);
+  check(wrong.detail === 'This unit is a SteadyDigital, not a Draco. Nothing was written to it.', `wrong unit, step: ${wrong.detail}`);
+  check(wrong.result === "Nothing was written to the unit's flash. Unplug it and its power for five seconds and plug it back in: "
+    + 'it starts on stock again. Then press Connect and choose Skyzone SteadyDigital.', `wrong unit, advice: ${wrong.result}`);
+  check(wrong.todo.some((l) => /Install/i.test(l)), `wrong unit: the install step is not left undone (${wrong.todo.join(' | ')})`);
+  check(!wrong.firmware && !wrong.flash, 'wrong unit: an install is offered');
+  check(wrong.asked?.length > 0 && wrong.asked.every((c) => c === 'FIND_DEVICE'), `wrong unit: the unit was asked ${wrong.asked}`);
 } catch (e) {
   failures.push(e.message);
 } finally {

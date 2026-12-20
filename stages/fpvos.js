@@ -1,6 +1,6 @@
 // fpvOS uses the same framing, but different ACK text, completion and reboot rules.
 import { CMD, cmdName, rebootPayload, encodeFileStart, parseFileAck, parseUpgradeStatus,
-  sendFileChunks, sleep, withTimeout, TimeoutError } from '../transports/ascent.js';
+  sendFileChunks, sleep, withTimeout, TimeoutError, wrongUnitOf, wrongUnitText } from '../transports/ascent.js';
 import { AR9311_BOOTSTRAP } from './ar9311-bootstrap.js';
 
 async function control(ctx, cmd, payload) {
@@ -10,6 +10,9 @@ async function control(ctx, cmd, payload) {
     throw new Error(`fpvOS ${cmdName(cmd)} reply damaged (${f.crcOk ? `${f.payload.length} bytes` : 'bad CRC'}).`);
   }
   const status = new DataView(f.payload.buffer, f.payload.byteOffset).getInt32(0, true);
+  // a recovery that found another unit's flash: the wrong unit was chosen
+  const wrong = status !== 0 ? wrongUnitOf(detail) : null;
+  if (wrong) throw Object.assign(new Error(wrongUnitText(wrong)), { wrongUnit: wrong });
   // the unit's own reason, e.g. "clean-mode preparation failed" or "invalid size or destination"
   if (status !== 0) throw new Error(`fpvOS refused ${cmdName(cmd)} (status ${status}): ${detail || 'no reason given'}.`);
   return detail;

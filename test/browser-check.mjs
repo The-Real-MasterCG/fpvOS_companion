@@ -342,6 +342,55 @@ async function leftInUpdateMode(name, query, model) {
   return fail;
 }
 
+// The recovery of another unit (Connect was told the wrong one of two units
+// that look the same on stock): it says whose flash it found. No install is
+// offered, nothing is sent to it, and the page says which unit to choose.
+async function wrongUnitRecovery() {
+  console.log('--- a recovery on a unit it is not for: named, no install, nothing sent');
+  const fail = [];
+  for (const [is, chosen] of [['SteadyDigital', 'Draco'], ['Draco', 'SteadyDigital']]) {
+    await connectedPage(`?device=fpvos&wrongUnit=${is}:${chosen}`);
+    // the unit to choose: by the name Connect offers it under, where this page installs it
+    const named = await js(`import('./devices/index.js').then((m) => m.preparationNamed(${JSON.stringify(is)}))`);
+    const r = await js(`({ title: document.querySelector('#header-unit-name').firstChild.textContent,
+      card: document.querySelector('#device-title').textContent, glyph: document.querySelector('#device-glyph').style.display,
+      firmware: document.querySelector('#firmware').checkVisibility(), flash: document.querySelector('#flash').checkVisibility(),
+      status: document.querySelector('#unit-status').textContent.trim(), shown: document.querySelector('#unit-status').checkVisibility(),
+      kind: document.querySelector('#unit-status').dataset.kind, sent: window.__fake.rebootPayloads.length, starts: window.__fake.starts.length })`);
+    console.log(`${r.title}: ${r.status}`);
+    await shot(`wrong-unit-${is}`);
+    const next = named ? `Then press Connect and choose ${named}.` : `This page has no fpvOS install for a ${is} yet.`;
+    if (is === 'SteadyDigital' && named !== 'Skyzone SteadyDigital') fail.push(`wrong unit: the SteadyDigital is offered as ${named}`);
+    if (r.title !== `${is}, on the ${chosen} recovery`) fail.push(`wrong unit ${is}: title ${r.title}`);
+    if (r.card !== "Not this unit's recovery") fail.push(`wrong unit ${is}: card title ${r.card}`);
+    if (r.firmware || r.flash) fail.push(`wrong unit ${is}: an install is offered`);
+    if (!r.shown || r.kind !== 'error') fail.push(`wrong unit ${is}: the status line is not shown as an error`);
+    if (r.status !== `This unit is a ${is}, not a ${chosen}. Nothing was written to it. `
+      + `Unplug it and its power for five seconds and plug it back in: it starts on stock again. ${next}`) fail.push(`wrong unit ${is}: status ${r.status}`);
+    if (r.sent || r.starts) fail.push(`wrong unit ${is}: the page sent the unit a request (${r.sent} restarts, ${r.starts} uploads)`);
+  }
+  // A recovery that says it only when the install asks it to prepare: the
+  // install stops there with the same words, and (as after any failed
+  // install) the page lets go of the unit: no second try without Connect.
+  await connectedPage('?device=fpvos&wrongUnit=SteadyDigital:Draco&wrongUnitLate');
+  await chooseFile(fwu);
+  await until("!document.querySelector('#flash').disabled", 30000, 'flash enabled');
+  await js("document.querySelector('#flash').click()");
+  await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("!document.querySelector('#result').hidden", 30000, 'the install stopped');
+  const late = await js(`({ result: document.querySelector('#result').textContent, ok: document.querySelector('#result').dataset.ok,
+    firmware: document.querySelector('#firmware').checkVisibility(), flash: document.querySelector('#flash').checkVisibility(),
+    sent: window.__fake.rebootPayloads, starts: window.__fake.starts.length,
+    remotePath: window.__fake.remotePath ?? null })`);
+  console.log(`refused at the install: ${late.result}`);
+  await shot('wrong-unit-at-install');
+  if (late.ok !== 'false' || !/^This unit is a SteadyDigital, not a Draco\. Nothing was written to it\. Unplug it and its power.*choose Skyzone SteadyDigital\.$/.test(late.result)) fail.push(`wrong unit at install: result ${late.result}`);
+  if (late.firmware || late.flash) fail.push('wrong unit at install: the install is offered again');
+  if (String(late.sent) !== 'clean' || late.starts || late.remotePath) fail.push(`wrong unit at install: sent ${late.sent}, ${late.starts} uploads, ${late.remotePath}`);
+  return fail;
+}
+
 // The unit is back from its restart, on a port this page may open, and the
 // port stays shut for 13 s (the desktop app left open took it: a VR04 HD,
 // Windows): said where the wait is seen and in the log, no pick asked for
@@ -1971,6 +2020,7 @@ try {
   failures.push(...await connectByHand());
   failures.push(...await leftInUpdateMode('lite left in update mode', '?airMode=clean', 'Caddx Ascent Lite or Lite+'));
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
+  failures.push(...await wrongUnitRecovery());
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
   failures.push(...await staleBootstrap());
   failures.push(...await scenario('fpvos-update', '?device=fpvos', { reselect:false, file:fwu, source:fwu, profile:'fpvos-ar9311' }));
