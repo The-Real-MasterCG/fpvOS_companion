@@ -1,0 +1,74 @@
+{
+ "air": {
+  "antiflicker": "1",
+  "app": "kestrel-air",
+  "board": "482",
+  "cam_ctrl": "rotate,scene,ev,wb,wb_lock,sat,contrast,sharpness,3dnr,focus",
+  "camera_angle": 0,
+  "exposure_us": 80,
+  "fov": "1280x720@60:100,1280x720@120:100,1920x1080@60:100,1920x1080@120",
+  "hw": "0x13",
+  "kernel": "5.10.221",
+  "kestrel": true,
+  "maxexp": "1",
+  "model": "Ascent Lite",
+  "os": "2026.12.alpha4",
+  "radio": "00000000",
+  "radiofw": "open8030",
+  "readout_us": 9600,
+  "sensor": "cv2004",
+  "stock": "18.21.10",
+  "ver": "523cff1f"
+ },
+ "build": "kestrel-gnd v2026.10.beta2 (built 2026-12-18 16:18 UTC, git:feb93a46)",
+ "clock_valid": true,
+ "format": "fpvos.recording",
+ "hud": {
+  "bf_osd": true,
+  "dynamic": 0,
+  "layout": {
+   "canopy_left_bar1": "cell",
+   "canopy_left_bar2": "sag",
+   "canopy_left_big": "voltage",
+   "canopy_left_row1": "flight",
+   "canopy_left_row2": "receiver",
+   "canopy_left_small": "current",
+   "canopy_left_small2": "none",
+   "canopy_right_bar1": "rc",
+   "canopy_right_bar2": "video",
+   "canopy_right_big": "speed",
+   "canopy_right_row1": "air_unit",
+   "canopy_right_row2": "video_link",
+   "canopy_right_small": "distance",
+   "canopy_right_small2": "snr"
+  },
+  "scale": 1,
+  "style": "canopy",
+  "theme": 0
+ },
+ "imu": {
+  "axes": "camera: x right, y down, z forward (OpenCV); chip x' = -x, y' = y, z' = -z, camera angle 180 turns x, y",
+  "bias_axes": "chip",
+  "bias_rad_s": [
+   -0.006034828434787098,
+   0.00978015278882453,
+   0.008066922236544734
+  ],
+  "camera_angle": 0,
+  "rate_hz": 993.9105480506754,
+  "source": "camera"
+ },
+ "receiver": {
+  "board": "p1goggle",
+  "model": "BETAFPV P1 Nano VRX (AR9311)"
+ },
+ "started": "2026-12-18T11:29:19-0500",
+ "tracks": {
+  "gpmf": 2,
+  "meta": 4,
+  "overlay": 3,
+  "video": 1
+ },
+ "version": 1,
+ "settings": ""
+}

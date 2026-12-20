@@ -278,7 +278,7 @@ without the HUD.
   loaded: the export worker loads it only for a sidecar recording), the
   Betaflight OSD switch and the settings file (the overlay is pixels).
 - Remains for recordings from before: everything below (sidecar,
-  `telemetry.js`, `hud.js` and `export/hud/`), unchanged.
+  `telemetry.js`, `hud.js`, `export/hud/` and `export/hud-legacy/`).
 
 ## What a recording is (before the unified recording)
 
@@ -402,7 +402,9 @@ so far; the table's other rows are from the browsers' documentation.
 export/wasm/build.sh KESTREL_GND_DIR LVGL_DIR UI_SRC_DIR
 ```
 
-- `KESTREL_GND_DIR`: kestrel-gnd (built from the `hud-config` branch).
+- `KESTREL_GND_DIR`: kestrel-gnd at 654e1f4d, fpvOS 2026.12.alpha6's pin: the
+  last release that wrote sidecars (`export/hud/SOURCE` names the commit;
+  written by hand when the checkout is an export and not a repository).
 - `LVGL_DIR`: LVGL at the commit `ui_lvgl/CMakeLists.txt` pins
   (7f07a129e8d7).
 - `UI_SRC_DIR`: `ChakraPetch-SemiBold.ttf` and `background.png`, as
@@ -416,6 +418,27 @@ screen's scenes, which a recording never shows) and `emscripten/emsdk:4.0.10`
 drawing half with a C API). `export/wasm/shim/` declares the Linux headers the
 receiver's code includes for its framebuffer, input and shared buffers, none
 of which an export reaches.
+
+### Two modules
+
+A sidecar's HUD states (`hud_v1`) changed form twice and carry no version:
+
+| Receivers | The state | Drawn by |
+|---|---|---|
+| before fpvOS 2026.12.alpha4 (kestrel-gnd up to a2d6ecc0) | two figures a blade, a details flag | `export/hud-legacy/` |
+| alpha4, alpha5 (from kestrel-gnd ac4f6695) | a third figure a blade, no details flag | `export/hud/` |
+| alpha6 (from kestrel-gnd 9c42426a) | the same, then the Canopy spots' content | `export/hud/` |
+
+`export/hud-legacy/` is the module this app shipped until `export/hud/` was
+rebuilt (kestrel-gnd a2d6ecc0, its bytes unchanged), with the files only it
+reads: its fonts (the font atlas's form changed too) and its own `MANIFEST`.
+The wings and the Betaflight glyphs are the same bytes and are read from
+`export/hud/`. It is not rebuilt: no receiver writes its form any more.
+
+`Hud.start()` is given the recording's first HUD state (`telemetry.js`
+`firstHud`) and takes the module that draws it: the newer one, else the older
+one, fetched only then. Neither reads the other's form (each refuses it by
+name: "Invalid HUD theme", "Invalid HUD text length").
 
 Licences: kestrel-gnd and this app are GPL-3.0; LVGL is MIT; the fonts are
 OFL (their notice is in `export/hud/*/canopy-font-OFL.txt`). The MP4 muxer

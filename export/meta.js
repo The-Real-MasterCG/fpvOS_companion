@@ -115,9 +115,16 @@ export function headerFacts(h) {
       .filter(Boolean);
     if (parts.length) out.push(['Air unit', parts.join(' · ')]);
   }
-  const hud = h.hud && typeof h.hud === 'object' ? Object.entries(h.hud).filter(([, v]) => v != null).map(([k, v]) => `${k} ${v}`).join(' · ') : '';
+  // its plain values; the layout (an object, a spot each: since kestrel-gnd's
+  // Canopy spots) as the spots that are not empty
+  const plain = ([, v]) => v != null && typeof v !== 'object';
+  const hud = h.hud && typeof h.hud === 'object' ? Object.entries(h.hud).filter(plain).map(([k, v]) => `${k} ${v}`).join(' · ') : '';
   if (hud) out.push(['HUD', hud]);
-  if (h.imu?.source) out.push(['IMU', [h.imu.source, h.imu.rate_hz && `${h.imu.rate_hz} Hz`].filter(Boolean).join(' · ')]);
+  const layout = h.hud?.layout && typeof h.hud.layout === 'object'
+    ? Object.entries(h.hud.layout).filter(([, v]) => typeof v === 'string' && v !== 'none').map(([k, v]) => `${k.replace(/^canopy_/, '').replace('_', ' ')} ${v}`).join(' · ') : '';
+  if (layout) out.push(['HUD layout', layout]);
+  const rate = Number(h.imu?.rate_hz);
+  if (h.imu?.source) out.push(['IMU', [h.imu.source, rate > 0 && `${Math.round(rate * 10) / 10} Hz`].filter(Boolean).join(' · ')]);
   return out;
 }
 

@@ -10,7 +10,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readRecording, sampleUs, sampleTicks90k } from '../export/mp4-demux.js';
-import { TelemetryReader, apply, GRID_CELLS } from '../export/telemetry.js';
+import { TelemetryReader, apply, GRID_CELLS, firstHud } from '../export/telemetry.js';
 import { Mp4Writer, memorySink } from '../export/mp4-mux.js';
 import { Hud } from '../export/hud.js';
 import { exportName, trimRange } from '../export/pipeline.js';
@@ -105,7 +105,10 @@ test('the muxer writes an MP4 the demuxer (and ffprobe, where there is one) read
 
 test('the receiver\'s HUD, compiled to WebAssembly, draws the recorded HUD', async () => {
   const hud = await Hud.load(async (f) => new Uint8Array(await readFile(new URL(`../export/hud/${f}`, import.meta.url))));
-  await hud.start(1920, 1080);
+  // the sample's states are a receiver's from before fpvOS alpha4: the older module's
+  const probe = await firstHud(await blob(`${HEVC}.telemetry.jsonl`));
+  await hud.start(1920, 1080, { probe });
+  assert.ok(hud.use, 'drawn by the older module');
   const tr = await new TelemetryReader(await blob(`${HEVC}.telemetry.jsonl`)).open();
   let px = null;
   for (let us = 0; us <= 1000000; us += 16666) {
@@ -133,13 +136,66 @@ test('the receiver\'s HUD, compiled to WebAssembly, draws the recorded HUD', asy
   assert.ok(kept && kept.some((v, i) => i % 4 === 3 && v));
   hud.close();
   // A receiver settings file is taken (Betaflight OSD on): the OSD's text appears.
-  await hud.start(1920, 1080, { settings: 'bf_osd: 1\n' });
+  await hud.start(1920, 1080, { settings: 'bf_osd: 1\n', probe });
   const tr2 = await new TelemetryReader(await blob(`${HEVC}.telemetry.jsonl`)).open();
   let withOsd = null;
   for (let us = 0; us <= 200000; us += 16666) { hud.sample(await tr2.at(us)); withOsd = hud.frame(us) || withOsd; }
   let top = 0;
   for (let y = 40; y < 140; y += 2) for (let x = 60; x < 700; x += 2) top += withOsd[(y * 1920 + x) * 4 + 3] > 0;
   assert.ok(top > 100, 'Betaflight OSD line drawn');
+  hud.close();
+});
+
+// A sidecar as fpvOS alpha4 to alpha6 wrote them (this one by alpha6's own
+// writer, kestrel-gnd 654e1f4d, through export/wasm/make_sample.cpp): the
+// states have a third figure a blade and the spots' content after it.
+const ALPHA6 = 'fpvOS_20261216_120000.mp4.telemetry.jsonl';
+const assets = async (f) => new Uint8Array(await readFile(new URL(`../export/hud/${f}`, import.meta.url)));
+const drawn = async (hud, name, probe) => {
+  await hud.start(1920, 1080, { probe });
+  const tr = await new TelemetryReader(await blob(name)).open();
+  let px = null;
+  for (let us = 0; us <= 1000000; us += 16666) {
+    hud.sample(await tr.at(us));
+    px = hud.frame(us) || px;
+  }
+  let left = 0, right = 0, middle = 0;
+  for (let y = 300; y < 1060; y += 4) for (let x = 0; x < 1920; x += 4) {
+    if (!px[(y * 1920 + x) * 4 + 3]) continue;
+    if (y >= 780 && x < 500) left++; else if (y >= 780 && x >= 1420) right++; else if (y < 700 && x >= 600 && x < 1300) middle++;
+  }
+  return { left, right, middle, had: hud.hadHud() };
+};
+
+test('a sidecar from fpvOS alpha4 to alpha6 is drawn, by the module built from alpha6\'s kestrel-gnd', async () => {
+  const hud = await Hud.load(assets);
+  const probe = await firstHud(await blob(ALPHA6));
+  assert.ok(probe.state.hud.length > 100);
+  const d = await drawn(hud, ALPHA6, probe);
+  assert.equal(hud.use, null, 'the newer module reads it');
+  assert.equal(hud.older, null, 'the older one was never fetched');
+  assert.ok(d.had && d.left > 1000 && d.right > 1000 && d.middle === 0, JSON.stringify(d));
+  hud.close();
+});
+
+test('one Hud draws recordings of both forms, one after the other, and says so when neither module reads one', async () => {
+  const hud = await Hud.load(assets);
+  const older = `${HEVC}.telemetry.jsonl`;
+  for (const name of [older, ALPHA6, older]) {
+    const d = await drawn(hud, name, await firstHud(await blob(name)));
+    assert.equal(!!hud.use, name === older, name);
+    assert.ok(d.had && d.left > 1000 && d.right > 1000 && d.middle === 0, `${name}: ${JSON.stringify(d)}`);
+  }
+  // without a probe the newer module alone: the older form is refused, by name
+  await hud.start(1920, 1080);
+  hud.sample(await firstHud(await blob(older)));
+  assert.throws(() => hud.frame(0), /HUD/);
+  // a state neither reads: the newer module's refusal
+  const junk = { id: 1, us: 0, state: { ...(await firstHud(await blob(ALPHA6))).state, hud: new Uint8Array(40).fill(9) } };
+  await hud.start(1920, 1080, { probe: junk });
+  assert.equal(hud.use, null);
+  hud.sample(junk);
+  assert.throws(() => hud.frame(0), /HUD/);
   hud.close();
 });
 

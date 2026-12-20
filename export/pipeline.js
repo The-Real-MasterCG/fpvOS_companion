@@ -8,7 +8,7 @@
 // index is kept, so a recording of any length goes through.
 
 import { readRecording, sampleUs, sampleTicks90k, keyBefore } from './mp4-demux.js';
-import { TelemetryReader } from './telemetry.js';
+import { TelemetryReader, firstHud } from './telemetry.js';
 import { Mp4Writer } from './mp4-mux.js';
 import { toVideoFrame, strictHevc } from './hevc.js';
 import { OverlayReader } from './overlay.js';
@@ -88,14 +88,20 @@ export function trimRange(rec, startUs = 0, endUs = Infinity) {
   return { from: keyBefore(rec, first), first, end };
 }
 
-// Where the software decoder starts for picture `first`: the receivers record
-// one key picture, then intra refresh, which heals a picture started from
-// anywhere within a second (FFmpeg's pictures are then byte for byte those
-// of a decode from the key picture). So REFRESH_S before it, not from the
-// key picture minutes earlier.
+// Where the software decoder starts for picture `first`. A recording with key
+// pictures along it (the AR9311 receivers' one a second, a VRX Pro's every
+// two): the key picture before, which is exact. One with a single key picture
+// and intra refresh after it: REFRESH_S before, since the refresh heals a
+// picture started from anywhere within that (FFmpeg's pictures are then byte
+// for byte those of a decode from the key picture), not from the key picture
+// minutes earlier. Without the first, a start between two key pictures two
+// seconds apart shows the wrong picture: nothing heals it before the next.
 export const REFRESH_S = 2;
+export const KEY_NEAR_S = 4;
 export function softStart(rec, first, seconds = REFRESH_S) {
-  return Math.max(keyBefore(rec, first), first - Math.ceil(seconds * frameRate(rec)));
+  const key = keyBefore(rec, first), fps = frameRate(rec);
+  if (first - key <= Math.ceil(KEY_NEAR_S * fps)) return key;
+  return Math.max(key, first - Math.ceil(seconds * fps));
 }
 
 // The browser's decoder (WebCodecs) or the software one (hevc.js, H.265
@@ -156,7 +162,7 @@ export async function exportRecording({ video, telemetry, hud, sink, codec = 'av
   const ov = source === 'overlay' ? new OverlayReader(video, rec.tracks.overlay) : null;
   const wasm = source === 'telemetry';
   const tr = wasm ? await new TelemetryReader(telemetry).open() : null;
-  if (wasm) await hud.start(rec.width, rec.height, { settings, vector });
+  if (wasm) await hud.start(rec.width, rec.height, { settings, vector, probe: await firstHud(telemetry) });
   const { from, first, end } = trimRange(rec, startUs, endUs);
   const keep = end - first, shift = sampleUs(rec, first);
   const config = encoder || (await capabilities(rec)).encoders[codec];

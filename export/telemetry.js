@@ -162,3 +162,18 @@ export class TelemetryReader {
     }
   }
 }
+
+// The first entry of a sidecar that has a HUD state, for Hud.start()'s probe
+// (null: it has none, or cannot be read). Its own reader: the caller's stays
+// where it is.
+export async function firstHud(blob) {
+  try {
+    const tr = await new TelemetryReader(blob).open();
+    for (let us = 0; us <= 86400e6; us += 250000) {
+      const e = await tr.at(us);
+      if (e?.state.hud.length) return e;
+      if (tr.error || (tr.eof && !tr.nextEntry)) break;
+    }
+  } catch { /* unreadable: no probe */ }
+  return null;
+}

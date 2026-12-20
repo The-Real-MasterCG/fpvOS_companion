@@ -16,7 +16,7 @@
 //     computer.
 // Self-contained: the shared page has only its card and <div id="dvr">.
 import { readRecording } from './mp4-demux.js';
-import { TelemetryReader, telemetryName } from './telemetry.js';
+import { TelemetryReader, telemetryName, firstHud } from './telemetry.js';
 import { Hud } from './hud.js';
 import { capabilities, defaultBitrate, exportName, hasWebCodecs, hudSource } from './pipeline.js';
 import { OverlayReader } from './overlay.js';
@@ -426,10 +426,15 @@ const thumbs = {
       if (job.box?.isConnected) { job.box.dataset.thumb = 'ready'; job.box.prepend(img.cloneNode()); }
       this.pump();
     };
-    // 202 (being made) or not there: asked again a second later, up to 30 times
-    img.onerror = () => {
+    // 202 (being made): asked again a second later, up to 30 times. 404 (an
+    // AR9311 receiver has none for a recording it made none for while
+    // recording, and makes none on asking): three times, not thirty requests a
+    // recording on the link the copy uses. Fetched, not an <img>'s own
+    // request, which cannot tell the two apart.
+    const failed = (gone) => {
       this.inFlight--;
-      if (++job.tries >= 30) {
+      job.tries += gone ? 10 : 1;
+      if (job.tries >= 30) {
         job.state = 'none';
         if (job.box) job.box.dataset.thumb = 'none';
       } else {
@@ -438,10 +443,14 @@ const thumbs = {
       }
       this.pump();
     };
-    img.src = job.tries ? `${job.url}?try=${job.tries}` : job.url;
+    img.onerror = () => failed(false);
+    fetch(job.tries ? `${job.url}?try=${job.tries}` : job.url).then(async (res) => {
+      if (res.status !== 200) return failed(res.status === 404);
+      img.src = URL.createObjectURL(await res.blob());
+    }, () => failed(false));
   },
   // a recording gone: its picture forgotten
-  forget(url) { this.jobs.delete(url); },
+  forget(url) { const img = this.jobs.get(url)?.img; if (img) URL.revokeObjectURL(img.src); this.jobs.delete(url); },
 };
 
 // The page's own confirmation (app.js's #ask dialog), or the browser's.
@@ -847,7 +856,7 @@ async function startPreview(r, token, at = null, play = false) {
   else if (r.edit.hud) {
     try {
       state.previewHud = state.previewHud || await Hud.load(fetchAsset);
-      await state.previewHud.start(rec.width, rec.height, { settings: settingsFor(r) });
+      await state.previewHud.start(rec.width, rec.height, { settings: settingsFor(r), probe: await firstHud(r.telemetry) });
     } catch (e) {
       $('export-preview-note').textContent = `The HUD cannot be drawn: ${e.message}`;
       return;

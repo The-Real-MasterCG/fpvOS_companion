@@ -21,7 +21,9 @@ export const PUBLIC_ASSETS = new Set(['index.html', 'app.js', 'gist-catalog.js',
   ...['export-view.js', 'export-worker.js', 'export.css', 'hud.js', 'mp4-demux.js', 'mp4-mux.js', 'pipeline.js', 'copies.js', 'receiver-http.js', 'telemetry.js', 'hevc.js', 'soft-player.js', 'soft-preview-worker.js', 'port-file.js', 'filmstrip.js', 'overlay.js', 'gpmf.js', 'meta.js', 'tracks.js',
     'hevc/hevc-dec.js', 'hevc/hevc-dec.wasm', 'hevc/SOURCE',
     'hud/MANIFEST', ...fs.readFileSync(new URL('../export/hud/MANIFEST', import.meta.url), 'utf8').split('\n').filter(Boolean)
-      .map((f) => `hud/${f}`)].map((f) => `export/${f}`)]);
+      .map((f) => `hud/${f}`),
+    'hud-legacy/MANIFEST', ...fs.readFileSync(new URL('../export/hud-legacy/MANIFEST', import.meta.url), 'utf8').split('\n').filter(Boolean)
+      .map((f) => `hud-legacy/${f}`)].map((f) => `export/${f}`)]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // extra: { 'served/path': 'file on disk' } on top of the public assets (a test catalog;
