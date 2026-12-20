@@ -35,9 +35,10 @@ Where the HUD comes from depends on the recording:
    free and total space above it, and **Refresh list** looks for it again.
    - **Delete**: the trash on a card, confirmed ("This can't be undone"),
      deletes the recording from the receiver with its thumbnail and HUD
-     data. **Select** shows checkboxes, then **Delete N recordings (size)**
-     deletes them one after another after one confirmation, saying which
-     failed and why. The
+     data. **Select** shows checkboxes, and **Select all** ticks every
+     recording but the one being written (**Select none** once they all
+     are); then **Delete N recordings (size)** deletes them one after
+     another after one confirmation, saying which failed and why. The
    receiver's first answer can take some seconds ("Looking for the
    receiver…"). Without the receiver: take the microSD card out and **Open a folder** (the card's root,
    where the receiver writes `fpvOS_<date>_<time>.mp4`), or **Pick files**
@@ -483,7 +484,8 @@ and demuxer are this repository's own.
   exported with its HUD (60 pictures, 1.0 s); the other exported without the
   HUD (120); read back (skipped with a note in a Chromium without H.265);
   deleting one (the confirmation's words, Cancel keeps it, OK deletes it);
-  select mode (no checkbox on the one being written, the button's count and
+  select mode (no checkbox on the one being written, Select all and Select
+  none, which ask and delete nothing, the button's count and
   size, one confirmation, the second delete failing with its reason said and
   its card kept); a folder's recording straight to the editor; a receiver
   with no card (said, no space, no Select); no receiver answering.

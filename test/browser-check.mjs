@@ -1124,6 +1124,23 @@ async function exportView() {
     if (rx.stats.deleted.join() !== AVC) fail.push(`DVR delete: ${rx.stats.deleted}`);
     // select mode: two, one confirmation, one after the other; the second fails
     await js("document.querySelector('#dvr-select').click()");
+    // Select all: every recording but the one being recorded; then Select none; neither asks or deletes anything
+    const all = async () => js(`({ label: document.querySelector('#dvr-select-all').textContent, hidden: document.querySelector('#dvr-select-all').hidden,
+      del: document.querySelector('#dvr-delete-selected').textContent, off: document.querySelector('#dvr-delete-selected').disabled,
+      on: [...document.querySelectorAll('.dvr-card[data-selected="true"]')].map((c) => c.dataset.name).sort().join(), now: ${card(rx.NOW)}.dataset.selected })`);
+    const a0 = await all();
+    await js("document.querySelector('#dvr-select-all').click()");
+    const a1 = await all();
+    await shot('dvr-select-all');
+    await js(`${card(rx.DEL1)}.click()`);     // one taken out: Select all again
+    const a2 = await all();
+    await js("document.querySelector('#dvr-select-all').click()");
+    await js("document.querySelector('#dvr-select-all').click()");
+    const a3 = await all();
+    const three = [HEVC, rx.DEL1, rx.DEL2].sort().join();
+    if (a0.label !== 'Select all' || a0.hidden || a0.on || !a0.off || a1.label !== 'Select none' || a1.on !== three || a1.now !== 'false'
+      || !/^Delete 3 recordings \(/.test(a1.del) || a2.label !== 'Select all' || !/^Delete 2 /.test(a2.del) || a3.label !== 'Select all' || a3.on || !a3.off
+      || await js("document.querySelector('#ask').open") || rx.stats.deleted.join() !== AVC) fail.push(`DVR select all: ${JSON.stringify([a0, a1, a2, a3])}`);
     for (const n of [rx.DEL1, rx.DEL2]) await js(`${card(n)}.click()`);
     const sel = await js(`({ label: document.querySelector('#dvr-delete-selected').textContent, boxes: document.querySelectorAll('.dvr-check').length,
       nowBox: !!${card(rx.NOW)}.querySelector('.dvr-check') })`);

@@ -2,7 +2,7 @@
 //   - the gallery: every recording on the fpvOS receiver's card, read over
 //     its USB network (receiver-http.js: kestrel-gnd's web server, the VRX
 //     Pro), with its thumbnail, or in a folder; deleted from the card one by
-//     one or a selection at a time;
+//     one or a selection at a time (Select all takes them all);
 //   - one clicked opens at once from the receiver (its index and the pictures
 //     shown read by ranges, played in software) while it is copied to this
 //     computer behind the editor; once copied, played and exported from the
@@ -88,6 +88,7 @@ function html() {
       <span id="dvr-space" class="note" hidden></span>
       <span class="dvr-bar-actions">
         <button id="dvr-select" class="link">Select</button>
+        <button id="dvr-select-all" class="link" hidden>Select all</button>
         <button id="dvr-delete-selected" class="danger" hidden disabled>Delete</button>
         <button id="dvr-select-done" class="link" hidden>Cancel</button>
       </span>
@@ -373,7 +374,10 @@ function toggle(r) {
   if (state.selected.has(r.name)) state.selected.delete(r.name); else state.selected.add(r.name);
   renderList();
 }
-// Above the gallery: the card's space, Select / Delete N / Cancel.
+// The recordings select mode can take: on the receiver, not the one being recorded.
+const takeable = () => state.recordings.filter((r) => r.remote && !r.recording);
+// Above the gallery: the card's space, Select / Select all (Select none once
+// they all are) / Delete N / Cancel.
 function renderBar(receiver) {
   const sp = state.space;
   $('dvr-bar').hidden = !state.source;
@@ -384,6 +388,10 @@ function renderBar(receiver) {
   $('dvr-select').disabled = state.deleting;
   $('dvr-select-done').hidden = !state.selecting;
   $('dvr-select-done').disabled = state.deleting;
+  const all = takeable();
+  $('dvr-select-all').hidden = !state.selecting || !all.length;
+  $('dvr-select-all').disabled = state.deleting;
+  $('dvr-select-all').textContent = all.every((r) => state.selected.has(r.name)) ? 'Select none' : 'Select all';
   const picked = state.recordings.filter((r) => state.selected.has(r.name));
   $('dvr-delete-selected').hidden = !state.selecting;
   $('dvr-delete-selected').disabled = !picked.length || state.deleting;
@@ -1244,6 +1252,11 @@ function init() {
   $('export-folder-input').addEventListener('change', (e) => collect([...e.target.files], 'Folder'));
   $('export-refresh').addEventListener('click', () => listReceiver());
   $('dvr-select').addEventListener('click', () => { state.selecting = true; state.selected.clear(); $('dvr-delete-note').textContent = ''; renderList(); });
+  $('dvr-select-all').addEventListener('click', () => {
+    const all = takeable();
+    state.selected = all.every((r) => state.selected.has(r.name)) ? new Set() : new Set(all.map((r) => r.name));
+    renderList();
+  });
   $('dvr-select-done').addEventListener('click', () => { state.selecting = false; state.selected.clear(); renderList(); });
   $('dvr-delete-selected').addEventListener('click', () => deleteRecordings(state.recordings.filter((r) => state.selected.has(r.name))));
   $('dvr-copy-cancel').addEventListener('click', () => { $('dvr-copy-cancel').textContent = 'Cancel'; toList(); });
