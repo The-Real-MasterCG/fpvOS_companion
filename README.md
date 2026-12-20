@@ -209,7 +209,7 @@ from Configuration goes to the Flasher to install fpvOS first.
 USB network (or on the card, or a folder, on this computer) as a gallery:
 thumbnails, the card's space, delete one or a selection. One clicked is
 copied here, then opens in the editor: played with its HUD, trimmed, HUD on or
-off, Betaflight's OSD, and exported, re-encoded as H.264 or H.265 with the HUD
+off, and exported, re-encoded as H.264 or H.265 with the HUD
 drawn in, and saved on this computer. The HUD is drawn by the receiver's own renderer (kestrel-gnd's LVGL
 UI, compiled to WebAssembly in `export/hud/`); decoding and encoding use
 WebCodecs, so it needs a recent Chrome, Edge or Safari; H.265 the browser

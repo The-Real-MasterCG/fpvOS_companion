@@ -42,7 +42,7 @@ const fetchAsset = async (f) => {
 // A recording: {name, size, video: File|null, telemetry: File|null, hasTelemetry,
 //   remote: {video, telemetry}: HttpFile|null, rec, error, caps,
 //   recording (being written), durationS (the receiver's list's),
-//   edit: {hud, bf, startUs, endUs, touched (the HUD switched by hand)},
+//   edit: {hud, startUs, endUs, touched (the HUD switched by hand)},
 //   header (the JSON track's), gyro (readGpmf's, for the details)}
 const state = {
   screen: 'list',   // 'list', 'copy' or 'edit'
@@ -139,10 +139,6 @@ function html() {
         <div class="dvr-row" id="dvr-hud-row">
           <div class="dvr-row-text"><b>HUD</b><small id="dvr-hud-sub">The flight data, drawn in as the goggles show it</small></div>
           <button type="button" class="switch" role="switch" id="dvr-hud" aria-checked="false" aria-label="Draw the HUD"><span></span></button>
-        </div>
-        <div class="dvr-row" title="Betaflight's own OSD, drawn as the receiver draws it when SHOW BETAFLIGHT OSD is on">
-          <div class="dvr-row-text"><b>Betaflight OSD</b><small>Over the HUD, as the receiver shows it</small></div>
-          <button type="button" class="switch" role="switch" id="export-bf" aria-checked="false" aria-label="Betaflight OSD"><span></span></button>
         </div>
         <div class="dvr-row dvr-row-stack">
           <div class="dvr-row-text"><b>Format</b></div>
@@ -257,7 +253,7 @@ function collect(files, source) {
 }
 function item(r) {
   return { remote: null, rec: null, error: '', caps: null, recording: false, durationS: 0, header: undefined, gyro: undefined,
-    edit: { hud: r.hasTelemetry, bf: false, startUs: 0, endUs: Infinity, touched: false }, ...r };
+    edit: { hud: r.hasTelemetry, startUs: 0, endUs: Infinity, touched: false }, ...r };
 }
 // Where its HUD comes from: 'overlay' (the unified recording's track),
 // 'telemetry' (the sidecar, a recording from before), or null.
@@ -785,8 +781,6 @@ function renderSwitches(r) {
     : burntIn(r) ? 'Burnt in: a recording of the screen, the HUD is in its picture'
     : r.rec?.tracks ? 'No HUD: the receiver recorded none with it' : `No HUD data: ${telemetryName(r.name)} is not beside it`;
   // a recorded overlay is pixels: what it shows was chosen on the receiver
-  setSwitch('export-bf', overlay ? false : r.edit.bf, busy || !r.edit.hud || overlay);
-  $('export-bf').closest('.dvr-row').hidden = overlay;
   $('export-settings').closest('.dvr-row').hidden = overlay;
   for (const id of ['export-codec', 'export-quality']) for (const b of $(id).querySelectorAll('button')) b.disabled = busy;
   for (const id of ['export-settings', 'dvr-start', 'dvr-end', 'dvr-handle-start', 'dvr-handle-end', 'dvr-trim-reset']) $(id).disabled = busy;
@@ -877,8 +871,7 @@ function setTrimUs(r, startUs, endUs) {
 
 function settingsFor(r) {
   let text = state.settingsText || '';
-  if (r.edit.bf) text = `${text.replace(/^bf_osd:.*$/m, '')}\nbf_osd: 1\n`;
-  else if (state.settingsText === null) return null;
+  if (state.settingsText === null) return null;
   return text;
 }
 
@@ -1278,7 +1271,6 @@ function init() {
   $('dvr-hud').addEventListener('click', () => { cur().edit.hud = !cur().edit.hud; cur().edit.touched = true; edit(cur()); });
   $('dvr-gcsv').addEventListener('click', async () => saveText(await gyroCsv(cur()), `${stem(cur().name)}.gcsv`, 'text/csv'));
   $('dvr-csv').addEventListener('click', async () => saveText(await readingsText(cur()), `${stem(cur().name)}-data.csv`, 'text/csv'));
-  $('export-bf').addEventListener('click', () => { cur().edit.bf = !cur().edit.bf; edit(cur()); });
   for (const id of ['export-codec', 'export-quality']) {
     $(id).addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -1358,10 +1350,9 @@ export function openFiles(files, source = 'Files') {
   collect([...files], source);
 }
 export const openByName = (name) => openRecording(state.recordings.find((r) => r.name === name));
-export function editCurrent({ hud, bf, startUs, endUs } = {}) {
+export function editCurrent({ hud, startUs, endUs } = {}) {
   const r = state.current;
   if (hud !== undefined) { r.edit.hud = hud; r.edit.touched = true; }
-  if (bf !== undefined) r.edit.bf = bf;
   if (startUs !== undefined || endUs !== undefined) setTrimUs(r, startUs ?? r.edit.startUs, endUs ?? r.edit.endUs);
   return edit(r);
 }
@@ -1387,6 +1378,6 @@ export const deleteByName = (...names) => deleteRecordings(state.recordings.filt
 export const details = () => ({ shown: !$('dvr-details').hidden, facts: [...$('dvr-facts').querySelectorAll('dt')].map((d) => [d.textContent, d.nextElementSibling?.textContent]),
   settings: $('dvr-settings-text').hidden ? null : $('dvr-settings-text').querySelector('pre').textContent,
   gyro: $('dvr-gyro-row').hidden ? null : $('dvr-gyro').textContent, readings: !$('dvr-readings-row').hidden,
-  hudSub: $('dvr-hud-sub').textContent, bfShown: !$('export-bf').closest('.dvr-row').hidden });
+  hudSub: $('dvr-hud-sub').textContent });
 export const gyroText = () => gyroCsv(state.current);
 export const readingsCsvText = () => readingsText(state.current);

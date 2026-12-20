@@ -62,13 +62,13 @@ Where the HUD comes from depends on the recording:
      player; dragging anywhere else moves the playhead inside the part kept;
      arrow keys move a focused handle a picture (a second with Shift). Start
      and End can also be typed, in seconds; playing stops at the end.
-   - Switches for the **HUD** (off: the video alone, re-encoded; a recording
-     without HUD data is always so) and the **Betaflight OSD**; segmented
-     buttons for the format (H.264, plays everywhere, or H.265, smaller) and
-     the quality (Compact, Original, High); and the receiver's settings file
-     for its UI preferences. For a unified recording the Betaflight OSD and
-     settings rows are hidden: the overlay is what the goggles drew, as
-     chosen on the receiver.
+   - A switch for the **HUD** (off: the video alone, re-encoded; a recording
+     without HUD data is always so); segmented buttons for the format (H.264,
+     plays everywhere, or H.265, smaller) and the quality (Compact, Original,
+     High); and the receiver's settings file for its UI preferences (SHOW
+     BETAFLIGHT OSD among them: there is no switch of its own). For a unified
+     recording the settings row is hidden: the overlay is what the goggles
+     drew, as chosen on the receiver.
    - **Recording** details, for a unified recording: from its JSON track's
      header the build, the start time (only when the receiver's clock was
      set), the receiver, the air unit (model, sensor, radio firmware, camera
@@ -282,8 +282,8 @@ without the HUD.
 ### What was removed, what remains
 
 - Removed for unified recordings: the sidecar, the wasm HUD module (not even
-  loaded: the export worker loads it only for a sidecar recording), the
-  Betaflight OSD switch and the settings file (the overlay is pixels).
+  loaded: the export worker loads it only for a sidecar recording) and the
+  settings file (the overlay is pixels).
 - Remains for recordings from before: everything below (sidecar,
   `telemetry.js`, `hud.js`, `export/hud/` and `export/hud-legacy/`).
 
@@ -370,7 +370,7 @@ shown picture's media time (`requestVideoFrameCallback`) on a canvas over it.
 - **UI preferences**: the receiver passes its settings file, so its UI
   preferences (SHOW BETAFLIGHT OSD, the clock, HUD reactivity, UI scale, ...)
   apply. The receiver's card does not carry that file: here the receiver's defaults
-  apply unless its settings file is picked; Betaflight OSD has its own switch.
+  apply unless its settings file is picked.
   The HUD's own look (theme, text scale, layout, ARENA) is in the recording
   and needs nothing.
 - **Colour**: the browser converts the decoded picture to RGB for the canvas
@@ -523,7 +523,7 @@ and demuxer are this repository's own.
   in); an export with WebCodecs stand-ins drawing the layers on each picture.
 - `test/browser-check.mjs` → `unifiedRecording()` (`ONLY=unifiedRecording`
   runs it alone, `ONLY=exportView,unifiedRecording` both): the HUD and Gyro
-  badges, the HUD switch and no Betaflight OSD row, the details, the overlay's
+  badges, the HUD switch, the details, the overlay's
   pixels on the preview canvas at 1.2 s and at 1.7 s after a jump back, the
   `.gcsv` and CSV, exported trimmed with the HUD (72 pictures, gyro and
   metadata kept, the overlay not) and whole without it (all three kept).

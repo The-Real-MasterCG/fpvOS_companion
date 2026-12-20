@@ -1063,9 +1063,10 @@ async function exportView() {
       fail.push(`DVR: not copied by ranges (${rx.seen.join('; ')})`);
     }
     // the editor's controls: switches and segmented buttons, no checkboxes or drop-downs
-    const kinds = await js(`({ hud: document.querySelector('#dvr-hud').getAttribute('role'), bf: document.querySelector('#export-bf').getAttribute('role'),
+    // (no Betaflight OSD switch: what the receiver's settings say is drawn)
+    const kinds = await js(`({ hud: document.querySelector('#dvr-hud').getAttribute('role'), bf: !!document.querySelector('#export-bf'),
       boxes: document.querySelectorAll('#dvr-edit-panel input[type=checkbox], #dvr-edit-panel select').length })`);
-    if (kinds.hud !== 'switch' || kinds.bf !== 'switch' || kinds.boxes) fail.push(`DVR controls: ${JSON.stringify(kinds)}`);
+    if (kinds.hud !== 'switch' || kinds.bf || kinds.boxes) fail.push(`DVR controls: ${JSON.stringify(kinds)}`);
     // the timeline's filmstrip: thumbnails drawn along it (not the empty track)
     await until(`(() => { const c = document.querySelector('#dvr-tl-strip'); if (!c.width) return false;
       const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0;
@@ -1230,7 +1231,7 @@ async function unifiedRecording() {
   await until("!document.querySelector('#dvr-edit-panel').hidden && !document.querySelector('#dvr-details').hidden && /samples at/.test(document.querySelector('#dvr-gyro').textContent)", 8000, 'unified recording in the editor');
   const d = await dvr('m.details()');
   const facts = Object.fromEntries(d.facts);
-  if (!/^Recorded as the goggles drew it/.test(d.hudSub) || d.bfShown || await js("document.querySelector('#dvr-hud').getAttribute('aria-checked')") !== 'true') fail.push(`unified: HUD switch ${JSON.stringify(d)}`);
+  if (!/^Recorded as the goggles drew it/.test(d.hudSub) || await js("document.querySelector('#dvr-hud').getAttribute('aria-checked')") !== 'true') fail.push(`unified: HUD switch ${JSON.stringify(d)}`);
   if (facts.Build !== 'fpvOS 2026.12.beta1-7-gabc1234' || !facts.Started || !/^Ascent Lite · IMX415/.test(facts['Air unit'] || '') || facts.Receiver !== 'ascent-vrx') fail.push(`unified: facts ${JSON.stringify(d.facts)}`);
   if (!/^format: 1\nbf_osd: 1/.test(d.settings || '') || !d.readings) fail.push(`unified: settings/readings ${JSON.stringify(d)}`);
   if (!/^3,000 samples at 1000 Hz, with the accelerometer\. This MP4 is Gyroflow-ready/.test(d.gyro || '')) fail.push(`unified: gyro "${d.gyro}"`);
