@@ -10,7 +10,8 @@
 # FW    fpvOS's release images, downloaded once by the workflow: FW/tags lists
 #       the release tags newest first, FW/<tag>/ holds each one's images
 #
-# The live page lists every release, newest first. Another page lists first
+# The live page lists every release, newest first, unless its commit has
+# tools/live-catalog.json, {"releases": []}: then it lists none. Another page lists first
 # what its tools/<page>-firmware.json names (each file checked against its
 # sha256, every board offered; a file may name its own "release" and be a
 # unit's SD "card"), then the same releases unless the list says
@@ -41,6 +42,16 @@ releases() {   # every release's images, newest first, after what OUT lists
 }
 
 if [ "$page" = live ]; then
+  # tools/live-catalog.json: the live page's catalog as it is, in place of the
+  # releases. Only the empty one, {"releases": []}: the page then says that no
+  # release is published (a test catalog, a gist's id in the catalog box, still installs).
+  # Delete the file to list every release again.
+  if [ -f tools/live-catalog.json ]; then
+    jq -e '.releases == []' tools/live-catalog.json >/dev/null
+    jq -c '{releases}' tools/live-catalog.json > "$out/catalog.json"
+    echo "live: no release published (tools/live-catalog.json)"
+    exit 0
+  fi
   releases
   exit 0
 fi

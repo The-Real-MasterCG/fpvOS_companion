@@ -91,7 +91,7 @@ const answer = async ({ method, params }) => {
 };
 harness = await openBrowser({ root, out, onEvent: (e) => { answer(e); },
   extra: { 'firmware/catalog.json': published, 'firmware/test-new/air.img': airFile } });
-const { cdp, evaluate: js, until, screenshot: shot, problems } = harness;
+const { cdp, evaluate: js, until, screenshot: shot, chooseFile, problems } = harness;
 const base = `${harness.origin}/`;
 const fake = fs.readFileSync(path.join(root, 'test/fake-serial.js'), 'utf8');
 const fail = [];
@@ -199,6 +199,8 @@ try {
   await landing();
   await check("document.querySelector('#gist-banner').hidden && document.querySelector('#catalog').value === 'Live'", 'a fresh visit is on a gist');
   await check("document.querySelector('#catalog-choice').parentNode.id === 'landing-head'", 'disconnected, the box is not by the heading');
+  // Live with releases published lists no card: index.html's link is its card
+  await check("[...document.querySelectorAll('a.vrxpro-card')].every((a) => /\\/releases\\/download\\/.+vrxpro.+\\.img\\.xz$/.test(a.href))", 'Live with releases: the VRX Pro note lost index.html\'s link');
   await check("document.querySelector('#quiet').hidden", 'the log on the landing, with nothing to say');
   if (asked.filter((u) => u.startsWith('https://api.github.com/')).length !== reads) fail.push('a fresh visit read the gist');
   // typed, then left without Enter: nothing read, the box says Live again
@@ -240,7 +242,91 @@ try {
   await check("/no public gist/.test(document.querySelector('#gist-banner-text').textContent)", 'missing gist');
   await shot('gist-missing');
 
+  console.log('--- Live with no release published: the Flasher says so, and offers nothing to install');
+  const livePublished = fs.readFileSync(published);
+  fs.writeFileSync(published, JSON.stringify({ releases: [] }));
+  try {
+    const visible = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).offsetParent !== null`);
+    const nothing = "document.querySelector('#firmware').hasAttribute('data-nothing')";
+    await open('');
+    await until("!document.querySelector('#unpublished').hidden", 5000, 'connected: the no-release notice');
+    const notice = await text('#unpublished');
+    if (!/No fpvOS release is published here/.test(notice) || /code|catalog|gist/i.test(notice) || await js("!!document.querySelector('#unpublished button')")) fail.push(`no-release notice: ${notice}`);
+    await check(nothing, 'connected, nothing published: the card still offers a choice');
+    for (const dead of ['#release-button', '#choose', '#flash', '#hint']) if (await visible(dead)) fail.push(`nothing published: ${dead} still shows`);
+    if (!await visible('#firmware-none') || !await visible('#none-file')) fail.push('nothing published: no way to a file of one\'s own');
+    await check("document.querySelector('#gist-banner').hidden && document.querySelector('#result').hidden && document.querySelector('#catalog').value === 'Live'", 'nothing published: a banner or a result shows');
+    await check("/none published right now/.test(document.querySelector('#log').textContent)", 'nothing published: not said in the log');
+    // no card image of an old release either, on the landing's note and the VRX Pro's own
+    await check("document.querySelectorAll('a.vrxpro-card').length === 2 && [...document.querySelectorAll('a.vrxpro-card')].every((a) => !a.hasAttribute('href') && /none is published right now/.test(a.textContent))", 'nothing published: the VRX Pro note still links a card image');
+    // the catalog box stays, beside the unit's name
+    await check("document.querySelector('#catalog-choice').parentNode.id === 'device-head' && document.querySelector('#catalog').offsetParent !== null", 'connected, nothing published: the catalog box is not beside the unit\'s name');
+    // the unit's other pages need no catalog
+    await check("!document.querySelector('#unit-info').hidden && !/Unsupported/.test(document.querySelector('#header-unit-name').textContent)", 'nothing published: the unit is not shown');
+    for (const view of ['configure', 'gallery', 'flasher']) {
+      await js(`location.hash = '#${view}'`);
+      await until(`document.body.dataset.view === '${view}'`, 3000, `nothing published: the ${view} view`);
+    }
+    await shot('unpublished-connected');
+    // a file of the user's own still installs: the usual card comes back for it
+    await chooseFile(airFile);
+    await until("!document.querySelector('#firmware').hasAttribute('data-nothing') && document.querySelector('#flash').textContent === 'Flash this file' && !document.querySelector('#flash').disabled", 30000, 'nothing published: a file chosen');
+    if (!await visible('#flash') || !await visible('#release-button') || await visible('#firmware-none')) fail.push('nothing published, a file chosen: the card is not the usual one');
+    await check("!document.querySelector('#unpublished').hidden", 'a file chosen hides the no-release notice');
+
+    console.log('--- nothing published, the landing: the notice, then a code typed in the box');
+    await open('');
+    await landing();
+    await check("!document.querySelector('#unpublished').hidden && document.querySelector('#unpublished').offsetParent !== null", 'the landing does not say that nothing is published');
+    await check("document.querySelector('#supported').offsetParent !== null && document.querySelector('#catalog-choice').parentNode.id === 'landing-head'", 'nothing published: the supported units or the catalog box left the landing');
+    await check("!document.querySelector('.supported-note a.vrxpro-card').hasAttribute('href')", 'the landing links a card image');
+    // the supported units: the P1 AIO and the P1 HD VRX rated as the P1 Air, and no note about older P1 Air units
+    const rated = await js("Object.fromEntries([...document.querySelectorAll('#supported tbody tr')].map((tr) => [tr.querySelector('td').textContent, tr.querySelector('.rating').getAttribute('aria-label')]))");
+    if (['P1 AIO', 'P1 Air', 'P1 HD VRX / Nano', 'SteadyDigital'].some((unit) => rated[unit] !== '3 of 4, Tested') || rated['VR04 HD / HD Pro'] !== '2 of 4, Boots') fail.push(`supported units: ${JSON.stringify(rated)}`);
+    await check("/battery/.test(document.querySelector('#help').textContent) && /restart it/.test(document.querySelector('#help').textContent)", 'My device isn\'t found: no tip about the battery and a restart');
+    await check("!/†|older P1 Air/.test(document.querySelector('#start').textContent) && document.querySelectorAll('.supported-note').length === 1", 'the landing still has the note about older P1 Air units');
+    await shot('unpublished-landing');
+    await js(`{ const b = document.querySelector('#catalog'); b.focus(); b.value = '${ID}'; document.querySelector('#catalog-choice').requestSubmit(); }`);
+    await until("document.querySelector('#gist-banner').dataset.state === 'ok' && document.querySelector('#unpublished').hidden", 5000, 'nothing published: gist loaded from the box');
+    // the gist has no card image: none offered, not another release's
+    await check("[...document.querySelectorAll('a.vrxpro-card')].every((a) => !a.hasAttribute('href') && /none in this test catalog/.test(a.textContent))", 'a test catalog with no card image links one');
+
+    console.log('--- nothing published, a test code: its images install as ever; back to Live says so again');
+    await open(`?gist=${ID}`);
+    await until("document.querySelector('#gist-banner').dataset.state === 'ok'", 5000, 'gist banner');
+    await check(`document.querySelector('#unpublished').hidden && !${nothing}`, 'on a test catalog the page says nothing is published');
+    if (await options() !== listed) fail.push(`nothing published, release list on the gist: ${await options()}`);
+    await choose('gist-good');
+    if (await text('#flash') !== 'Install the test image gist-good' || !await visible('#flash')) fail.push(`nothing published, install button: ${await text('#flash')}`);
+    await js("document.querySelector('#flash').click()");
+    await until("document.querySelector('#ask').open", 10000, 'test image warning');
+    await js("document.querySelector('#ask-ok').click()");
+    await until("!document.querySelector('#result').hidden", 120000, 'install finished');
+    const again = await js("({ ok: document.querySelector('#result').dataset.ok, text: document.querySelector('#result').textContent, md5ok: window.__fake.md5ok })");
+    console.log(again.text);
+    if (again.ok !== 'true' || !again.md5ok) fail.push(`nothing published, install from the gist: ${JSON.stringify(again)}`);
+    await js("document.querySelector('#catalog-open').click()");
+    await js("document.querySelector('#catalog-list li[data-value=\"Live\"]').click()");
+    await until(`document.querySelector('#gist-banner').hidden && document.querySelector('#catalog').value === 'Live' && !document.querySelector('#unpublished').hidden && ${nothing}`, 5000, 'back to Live, nothing published');
+    await check("document.querySelector('#result').hidden && [...document.querySelectorAll('#release option')].every((o) => !/gist-/.test(o.textContent))", 'back on Live a test image or its result stays');
+    await check("[...document.querySelectorAll('a.vrxpro-card')].every((a) => !a.hasAttribute('href'))", 'back on Live the VRX Pro note links a card image');
+
+    console.log('--- nothing published, a stock P1 off Linux: the app panel under the notice');
+    await cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36' });
+    await cdp('Page.navigate', { url: `${base}?device=p1stock` });
+    await until("document.readyState === 'complete' && !document.querySelector('#unpublished').hidden && !document.querySelector('#header-connect').hidden", 10000, 'stock page, nothing published');
+    await js("document.querySelector('#header-connect').click()");
+    await until("document.querySelector('#unit-choice').open", 5000, 'which stock P1');
+    await js("[...document.querySelectorAll('#unit-choice-options button')].find((b) => b.textContent === 'BETAFPV P1 Air').click()");
+    await until("document.querySelector('#recovery-app').open && !document.querySelector('#recovery-app').hidden", 5000, 'app panel');
+    await check("!document.querySelector('#unpublished').hidden && document.querySelector('#unpublished').offsetParent !== null", 'the app panel: the no-release notice');
+    await cdp('Emulation.setUserAgentOverride', { userAgent: hostUa });
+  } finally {
+    fs.writeFileSync(published, livePublished);
+  }
+
   console.log('--- the log\'s Clear');
+  await open('');
   await check("document.querySelector('#log').children.length > 0", 'nothing in the log to clear');
   await js("document.querySelector('#clear-log').click()");
   await check("document.querySelector('#log').children.length === 0", 'Clear left lines in the log');

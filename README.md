@@ -48,13 +48,12 @@ a level until its fix is checked on hardware.
 | --- | --- |
 | Ascent Lite, Ascent Lite+ | 4 Proven |
 | Ascent VRX Pro | 4 Proven (from an SD card, not this page) |
-| BETAFPV P1 Air | 3 Tested; some older units may have issues |
+| BETAFPV P1 Air, P1 AIO, P1 HD VRX (Standard, Nano) | 3 Tested |
 | Skyzone SteadyDigital | 3 Tested |
 | Ascent VRX | 2 Boots |
-| BETAFPV P1 HD VRX (Standard, Nano), VR04 HD and HD Pro goggles | 2 Boots |
-| BETAFPV P1 AIO | 1 Experimental |
+| BETAFPV VR04 HD and HD Pro goggles | 2 Boots |
 
-Ratings set 2026-12-06. Where a hardware check behind a rating left no stock
+Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19). Where a hardware check behind a rating left no stock
 version or host OS, the tables below keep ☑️ for it.
 
 ### Stock → fpvOS
@@ -281,6 +280,11 @@ first the files its commit names in `tools/alpha-firmware.json`, if it has one
 must allow the `alpha` tag (Settings > Environments). A tagged commit publishes
 with its own copy of the workflow: one from before `/alpha/` drops that page
 until the workflow is run by hand from `main` (`gh workflow run pages.yml --ref main`).
+
+The live page lists every fpvOS release, unless its commit has
+`tools/live-catalog.json` (`{"releases": []}`): then it publishes none and says
+so; a test catalog (a gist's id in the catalog box) still installs.
+To publish the releases again, delete that file and move `live` to the commit.
 
 ## License
 

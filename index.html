@@ -306,6 +306,13 @@
   #gist-banner[data-state="error"] { border-left-color: var(--error); background: color-mix(in srgb, var(--error) 12%, transparent); }
   #gist-banner { padding: 7px 12px; font-size: 13.5px; }
   #gist-banner strong { margin-right: 6px; color: var(--warn); letter-spacing: 0.08em; text-transform: uppercase; font-size: 11.5px; }
+  /* Live lists no release for now: said once, above whatever the Flasher shows */
+  #unpublished { margin: 0 0 14px; padding: 9px 12px; font-size: 13.5px; }
+  #unpublished strong { margin-right: 6px; color: var(--data); letter-spacing: 0.08em; text-transform: uppercase; font-size: 11.5px; }
+  /* and the unit's card then has nothing to choose from: no list, no Install */
+  #firmware[data-nothing] #choose, #firmware[data-nothing] #action { display: none; }
+  #firmware-none { margin-top: 14px; }
+  a.vrxpro-card:not([href]) { color: inherit; text-decoration: none; }
   /* the landing's heading, the firmware catalog on its right */
   .landing-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin: 0 0 6px; }
   .landing-head h1 { margin: 0; }
@@ -810,6 +817,10 @@
     <span class="experimental" title="Flashing can leave a unit to recover by hand.">Experimental · use at your own risk</span>
   </div>
   <div id="gist-banner" class="notice" role="status" hidden><strong>Test images</strong> <span id="gist-banner-text"></span></div>
+  <!-- Live lists no release for now (an empty firmware/catalog.json, tools/live-catalog.json).
+       The catalog box still takes a test catalog; the page does not advertise it. -->
+  <div id="unpublished" class="notice" role="status" hidden><strong>No release right now</strong>
+    No fpvOS release is published here at the moment.</div>
   <!-- Nothing connected: one button, and help for when the device is not found. -->
   <section class="panel" id="start">
     <!-- Installing from stock: the flow takes the page (the device list and
@@ -852,9 +863,9 @@
         <tr><td>Ascent VRX</td><td class="kind">receiver</td><td><span class="rating" data-level="2" aria-label="2 of 4, Boots" tabindex="0"><i></i><i></i><i></i><i></i><b>Boots</b></span></td><td class="spec">HDMI, up to 1080p60 or 720p120</td></tr>
       </tbody>
       <tbody>
-        <tr><th scope="rowgroup" rowspan="4">BETAFPV</th><td>P1 Air<span class="mark" aria-hidden="true">†</span></td><td class="kind">air unit</td><td><span class="rating" data-level="3" aria-label="3 of 4, Tested" tabindex="0"><i></i><i></i><i></i><i></i><b>Tested</b></span></td><td class="spec">720p90 1080p60</td></tr>
-        <tr><td>P1 AIO</td><td class="kind">air unit</td><td><span class="rating" data-level="1" aria-label="1 of 4, Experimental" tabindex="0"><i></i><i></i><i></i><i></i><b>Experimental</b></span></td><td class="spec">720p90 1080p60</td></tr>
-        <tr><td>P1 HD VRX / Nano</td><td class="kind">receiver</td><td><span class="rating" data-level="2" aria-label="2 of 4, Boots" tabindex="0"><i></i><i></i><i></i><i></i><b>Boots</b></span></td><td class="spec">HDMI, up to 1080p60</td></tr>
+        <tr><th scope="rowgroup" rowspan="4">BETAFPV</th><td>P1 Air</td><td class="kind">air unit</td><td><span class="rating" data-level="3" aria-label="3 of 4, Tested" tabindex="0"><i></i><i></i><i></i><i></i><b>Tested</b></span></td><td class="spec">720p90 1080p60</td></tr>
+        <tr><td>P1 AIO</td><td class="kind">air unit</td><td><span class="rating" data-level="3" aria-label="3 of 4, Tested" tabindex="0"><i></i><i></i><i></i><i></i><b>Tested</b></span></td><td class="spec">720p90 1080p60</td></tr>
+        <tr><td>P1 HD VRX / Nano</td><td class="kind">receiver</td><td><span class="rating" data-level="3" aria-label="3 of 4, Tested" tabindex="0"><i></i><i></i><i></i><i></i><b>Tested</b></span></td><td class="spec">HDMI, up to 1080p60</td></tr>
         <tr><td>VR04 HD / HD Pro</td><td class="kind">goggles</td><td><span class="rating" data-level="2" aria-label="2 of 4, Boots" tabindex="0"><i></i><i></i><i></i><i></i><b>Boots</b></span></td><td class="spec">screen, up to 1080p60 or 720p60</td></tr>
       </tbody>
       <tbody>
@@ -863,7 +874,6 @@
     </table>
     <p class="supported-note landing"><span class="mark" aria-hidden="true">*</span> The Ascent VRX Pro is not installed from this page: write
       <a class="vrxpro-card" href="https://github.com/gehee/fpvOS/releases/download/2026.11.beta1/fpvos-ascent-vrxpro-2026.11.beta1.img.xz">its microSD image ↗</a> to a card instead.</p>
-    <p class="supported-note landing"><span class="mark" aria-hidden="true">†</span> Some older P1 Air units may have issues.</p>
     <div id="start-note" class="notice landing" hidden></div>
     <!-- macOS/Windows: the browser can't drive the stock bootloader, so hand off to the fpvOS Companion app (desktop/). -->
     <details id="recovery-app" hidden>
@@ -905,6 +915,7 @@
     <details id="help" class="landing">
       <summary>My device isn't found</summary>
       <ul class="tips">
+        <li>Make sure the unit has power: plug its battery in (USB alone may not power it). Then restart it: unplug its power for a few seconds, plug it back in, and press Connect again. This goes for ground units (receivers, goggles) and air units alike.</li>
         <li>Close the vendor's PC tool and any serial terminal: only one program can use the device.</li>
         <li>Plug the device straight into the computer, and unplug other USB devices such as a flight controller or an ESP32 board.</li>
         <li><b>Linux:</b> your user needs access to <code>/dev/ttyACM*</code> (the <code>dialout</code> group), and ModemManager can hold a new port for a few seconds.</li>
@@ -963,6 +974,9 @@
       there is nothing to install until it is back in normal mode. <a href="#configure">Switch it back in Configuration</a></p>
     <!-- What to flash: a published release (newest first) or a file of your own. -->
     <div id="firmware">
+    <!-- nothing published and no file chosen: the choice and Install step aside -->
+    <p id="firmware-none" class="note" hidden>Nothing to install from this page right now.
+      A firmware file of your own still installs: <button id="none-file" type="button" class="link">choose a file…</button></p>
     <!-- what the unit runs, and what it installs: the firmware choice, drawn by
          the page over the hidden select -->
     <div id="choose">

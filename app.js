@@ -1036,22 +1036,38 @@ async function loadCatalog() {
   state.catalogUrl = url;
   state.catalog = Array.isArray(catalog?.releases)
     ? catalog.releases.filter((r) => r.release && Array.isArray(r.images)) : null;
-  if (state.catalog) log(`firmware releases: ${state.catalog.map((r) => r.release).join(', ')}`);
+  if (state.catalog) log(state.catalog.length ? `firmware releases: ${state.catalog.map((r) => r.release).join(', ')}`
+    : 'firmware releases: none published right now');
   showCards(url);
   render();
 }
+
+// Live publishes nothing for now: its catalog was read and lists no release
+// (tools/live-catalog.json). Not a catalog that could not be read (null), nor
+// a test catalog. The Flasher says so in place of a release to choose; the
+// catalog box still takes a test catalog.
+const unpublished = () => !state.gist && Array.isArray(state.catalog) && state.catalog.length === 0;
 
 // A unit that installs from an SD card (the VRX Pro): the page links the card
 // image of the newest release that lists one ({ cards: [{ device, file, name,
 // size, sha256 }] }, file resolved against the catalog; a test gist's are its
 // own files, gist-catalog.js), instead of the one index.html names, which comes
-// back when the catalog on offer has none.
+// back on Live when its catalog lists none (Live's releases list no card: that
+// link is its card). A test catalog with no card image of its own, or Live
+// while it publishes nothing, offers none: the link is plain words, never an
+// image of another release.
 function showCards(catalogUrl) {
   const card = (state.catalog ?? []).flatMap((r) => (Array.isArray(r.cards) ? r.cards : [])
     .map((c) => ({ ...c, release: r.release }))).find((c) => c.device === 'fpvos-vrx-pro' && c.file);
   for (const a of document.querySelectorAll('a.vrxpro-card')) {
     // index.html's link, kept the first time it is replaced
     if (!('defaultHref' in a.dataset)) Object.assign(a.dataset, { defaultHref: a.getAttribute('href'), defaultText: a.textContent });
+    if (!card && (unpublished() || state.gist)) {
+      a.removeAttribute('href');
+      a.textContent = state.gist ? 'its microSD image (none in this test catalog)' : 'its microSD image (none is published right now)';
+      a.removeAttribute('title');
+      continue;
+    }
     if (!card) {
       a.href = a.dataset.defaultHref;
       a.textContent = a.dataset.defaultText;
@@ -2341,7 +2357,12 @@ function render() {
   $('release').value = state.pick;
   $('release').disabled = state.busy || state.connecting || options.length < 2;
   renderPicker();
-  $('choose-file').disabled = state.busy;
+  $('choose-file').disabled = $('none-file').disabled = state.busy;
+  // Live publishes nothing: said above the card, and with no file or test
+  // build to install the card shows no empty list and no Install to press
+  const nothing = unpublished() && options.every(([value]) => !value) && !pickedIsFile();
+  $('firmware').toggleAttribute('data-nothing', nothing);
+  $('firmware-none').hidden = !nothing;
   renderCard({ about, updaterOnly, releases, deviceMode, ready });
   // the catalog box: by the landing's heading, or beside the unit's name once one is connected
   const catalogHost = $('start').hidden ? $('device-head') : $('landing-head');
@@ -2351,6 +2372,7 @@ function render() {
   renderFlow();
   $('recovery-app').hidden = state.recoveryApp == null;
   $('recipe').hidden = state.recipe == null;
+  $('unpublished').hidden = !unpublished();
   for (const b of document.querySelectorAll('#recipe button[data-step]')) b.disabled = state.busy || state.preparing;
   $('recipe-file-row').hidden = state.recipe == null || releasesFor(state.recipe.profile).length > 0;
   const unlockFeature = state.profile?.meta.unlock;
@@ -2711,7 +2733,7 @@ function init() {
     } else if (open && (e.key === 'Escape' || e.key === 'Tab')) closePicker();
   };
   document.addEventListener('click', (e) => { if (!e.target.closest('.picker')) closePicker(); });
-  $('choose-file').onclick = () => $('file').click();
+  $('choose-file').onclick = $('none-file').onclick = () => $('file').click();
   $('result-log').onclick = () => navigator.clipboard.writeText(logText());
   $('unlock-before-flash').onchange = () => { state.unlockOverride = $('unlock-before-flash').checked; render(); };
   $('cancel').onclick = () => { abort?.abort(); log('cancelling after the current step', 'warn'); };
