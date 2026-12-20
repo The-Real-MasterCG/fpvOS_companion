@@ -23,6 +23,7 @@ import { vrxStockRestore, unitStockRoot, VRX_STOCK_ROOTS } from './stages/vrx-st
 import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl } from './prepare-support.js';
 import { desktopApp, recipeFor, stepsOf, runRecipe } from './desktop-recipe.js';
 import { SshRefused, P1_STOCK_NET_USB } from './stages/p1-ssh-bootstrap.js';
+import { loadAr9311Bootstrap } from './stages/ar9311-bootstrap.js';
 import { chosenGist, parseGistRef, readGist, refText, remember, rememberedGist, testWarning, verifyDownload } from './gist-catalog.js';
 
 const isOurs = (port) => !!profileForUsb(port.getInfo());
@@ -1479,10 +1480,18 @@ async function flash({ confirmed = false } = {}) {
     setProgress(p);
   };
   try {
+    // The RAM updater's files, before the unit is sent anything: a page whose
+    // release was replaced while it stayed open finds them gone (HTTP 404) and
+    // stops here, at the download, with nothing sent and no power cycle to do.
+    let bootstrapAssets;
+    if (plan.bootstrapSelected) {
+      progress({ stage: 'download', frac: null, text: 'Downloading the AR9311 RAM updater' });
+      bootstrapAssets = await loadAr9311Bootstrap({ signal: abort.signal });
+    }
     const after = await flashFirmware(session, profile, img, {
       info, usbInfo: state.link.port.getInfo(),
       unlock, developer: developerPage(), unit: flowUnit(),
-      progress, log, signal: abort.signal,
+      progress, log, signal: abort.signal, bootstrapAssets,
     });
     const secs = Math.round((Date.now() - t0) / 1000);
     // An fpvOS release: said to run only once the unit, back, says it does.

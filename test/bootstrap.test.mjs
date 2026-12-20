@@ -110,6 +110,16 @@ test('stock bootstrap stages exact assets without FileEnd and explicitly selects
   }
 });
 
+test('assets the page loaded before the install are staged as they are, with nothing fetched again', async () => {
+  const image = await prepareFirmware(firmware());
+  const bootstrapAssets = await loadAr9311Bootstrap({fetcher:assetsFetch});
+  const session = mock(image);
+  const after = await flashFirmware(session,stock,image,{info:before,bootstrapAssets,
+    bootstrapFetch:async () => { throw new Error('fetched again'); }});
+  assert.equal(after.firmware,image.parsed.sha256);
+  assert.deepEqual(Buffer.concat(session.files.get('/usrdata/fpvos-update').chunks),Buffer.from(bootstrapAssets.binary.bytes));
+});
+
 test('bootstrap errors and cancellation never send firmware or finalize staging', async () => {
   const image = await prepareFirmware(firmware());
   for (const opts of [{rejectBinary:true},{badUsb:true},{changedUpdater:{serial:'fpvos-ar9311-vendor'}},

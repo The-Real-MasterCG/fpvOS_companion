@@ -55,8 +55,10 @@ export async function AR9311_BOOTSTRAP(ctx) {
   const { session, originalDevice: before } = ctx;
   if (!supportsAr9311Bootstrap(before)) throw new Error('Stock firmware/identity is not eligible for the bundled AR9311 bootstrap.');
   if (typeof session.link.onNeedPort !== 'function') throw new Error('Stock bootstrap requires a browser link with explicit port selection.');
+  // the page loads them before the install starts (bootstrapAssets), so a
+  // missing file fails there; a caller without them has them loaded here
   ctx.step('clean', 0.005, 'Checking the bundled AR9311 RAM updater');
-  const assets = await loadAr9311Bootstrap({ fetcher: ctx.options.bootstrapFetch, signal: ctx.signal });
+  const assets = ctx.options.bootstrapAssets ?? await loadAr9311Bootstrap({ fetcher: ctx.options.bootstrapFetch, signal: ctx.signal });
   ctx.checkCancelled();
   const current = await session.deviceInfo();
   if (!supportsAr9311Bootstrap(current) || !sameFactoryIdentity(current, before) || current.firmware !== before.firmware) throw new Error('Stock VRX identity changed before bootstrap staging.');

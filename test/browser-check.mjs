@@ -1411,6 +1411,31 @@ async function failedTransfer(install = false) {
   return ok ? [] : ['failed transfer/install did not stop/release the updater session'];
 }
 
+// A page left open across a deploy: its release folder, and the RAM updater's
+// files in it, are gone. It stops at the download, before the unit is sent
+// anything, says to reload, and gives no power-cycle advice.
+async function staleBootstrap() {
+  console.log('--- RAM updater files gone (page updated while open): nothing sent');
+  await connectedPage('?device=vrx&fw=18_21_10');
+  await chooseFile(fwu);
+  await until("!document.querySelector('#flash').disabled", 30000, 'flash enabled');
+  await js(`(() => { const f = window.fetch;
+    window.fetch = async (...a) => String(a[0] && a[0].url ? a[0].url : a[0]).includes('ar9311-updater/') ? new Response('', { status: 404 }) : f(...a); })()`);
+  await js("document.querySelector('#flash').click()");
+  await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("!document.querySelector('#result').hidden", 10000, 'result');
+  const r = await js(`({ ok: document.querySelector('#result').dataset.ok, result: document.querySelector('#result').textContent,
+    log: document.querySelector('#log').textContent, starts: window.__fake.starts.length, reboots: window.__fake.rebootPayloads.length })`);
+  await shot('stale-bootstrap');
+  const fail = [];
+  if (r.ok !== 'false' || !/updated since you opened it/.test(r.result)) fail.push(`stale bootstrap: result ${r.result}`);
+  if (r.starts || r.reboots) fail.push(`stale bootstrap: the unit was sent ${r.starts} file(s), ${r.reboots} reboot(s)`);
+  if (!/flash failed at download/.test(r.log)) fail.push('stale bootstrap: not stopped at the download');
+  if (/may still be in update mode/.test(r.log)) fail.push('stale bootstrap: power-cycle advice for a unit sent nothing');
+  return fail;
+}
+
 async function failedUnlock(file) {
   console.log('--- unlock verification blocks firmware upload');
   await connectedPage('?device=vrx&fw=18_21_10&unlockFails=1');
@@ -1562,7 +1587,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits };
+  const ONLY = { exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, staleBootstrap };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -1584,6 +1609,7 @@ try {
   failures.push(...await leftInUpdateMode('lite left in update mode', '?airMode=clean', 'Caddx Ascent Lite or Lite+'));
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
+  failures.push(...await staleBootstrap());
   failures.push(...await scenario('fpvos-update', '?device=fpvos', { reselect:false, file:fwu, source:fwu, profile:'fpvos-ar9311' }));
   failures.push(...await scenario('p1-update', '?device=p1&startupDelay=8000', { reselect:false, file:p1Fwu, source:p1Fwu, profile:'fpvos-p1-air' }));
   failures.push(...await scenario('p1-reselect', '?device=p1&regrant=0', { reselect:true, file:p1Fwu, source:p1Fwu, profile:'fpvos-p1-air' }));
