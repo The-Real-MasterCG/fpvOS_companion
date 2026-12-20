@@ -40,8 +40,8 @@ let harness;
 const seen = { ranges: 0, bytes: 0, maxAtOnce: 0, now: 0 };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  // as the receiver: its recordings' replies carry the headers, its thumbnails' do not (httpd/server.cpp)
-    if (req.headers.origin === harness?.origin && !url.pathname.startsWith('/thumb/')) {
+  // as the receiver: its recordings' replies carry the headers; its thumbnails' only since kestrel-gnd's thumb-cors (THUMB_CORS=1)
+    if (req.headers.origin === harness?.origin && (process.env.THUMB_CORS || !url.pathname.startsWith('/thumb/'))) {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
@@ -197,6 +197,7 @@ try {
   try { await shot('real-failed'); } catch { /* gone */ }
 } finally {
   if (!LIVE) notes.push(`thumbnail requests (all answered 404): ${seen.thumbs || 0}`);
+  if (!LIVE && process.env.THUMB_CORS && seen.thumbs > 4) fail.push(`${seen.thumbs} thumbnail requests for a recording that has none, on a receiver that says so`);
   for (const n of notes) console.log(n);
   if (problems.length) console.log(`page problems: ${[...new Set(problems)].slice(0, 8).join(' | ')}`);
   await harness.close();

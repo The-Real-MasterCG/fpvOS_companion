@@ -414,9 +414,14 @@ const thumbs = {
       this.load(job);
     }
   },
+  // Whether a receiver's thumbnail answers can be read by this page: host ->
+  // true (fetched, so 404 is told from 202), false (an <img>'s own request).
+  readable: new Map(),
   load(job) {
     job.state = 'loading';
     this.inFlight++;
+    const host = new URL(job.url).origin;
+    const url = job.tries ? `${job.url}?try=${job.tries}` : job.url;
     const img = new Image();
     img.alt = '';
     img.decoding = 'async';
@@ -426,15 +431,13 @@ const thumbs = {
       if (job.box?.isConnected) { job.box.dataset.thumb = 'ready'; job.box.prepend(img.cloneNode()); }
       this.pump();
     };
-    // 202 (being made) or not there: asked again a second later, up to 30
-    // times. An <img>'s own request: the receiver answers /thumb/ without the
-    // headers a fetch from this page needs (httpd/server.cpp sends them for
-    // the recordings only), so the two cannot be told apart here, and a
-    // recording with no thumbnail on an AR9311 receiver (it makes none on
-    // asking) is asked for thirty times.
-    img.onerror = () => {
+    // 202 (being made): asked again a second later, up to 30 times. 404 (an
+    // AR9311 receiver has none for a recording it made none for while
+    // recording, and makes none on asking): three times.
+    const failed = (gone) => {
       this.inFlight--;
-      if (++job.tries >= 30) {
+      job.tries += gone ? 10 : 1;
+      if (job.tries >= 30) {
         job.state = 'none';
         if (job.box) job.box.dataset.thumb = 'none';
       } else {
@@ -443,10 +446,29 @@ const thumbs = {
       }
       this.pump();
     };
-    img.src = job.tries ? `${job.url}?try=${job.tries}` : job.url;
+    const answer = async (res) => {
+      if (res.status !== 200) return failed(res.status === 404);
+      img.onerror = () => failed(false);
+      img.src = URL.createObjectURL(await res.blob());
+    };
+    // A receiver answers /thumb/ with the headers a fetch from this page
+    // needs since kestrel-gnd's thumb-cors (httpd/server.cpp); one before it
+    // does not, the fetch fails whatever the answer was, and only an <img>
+    // shows its pictures: 404 and 202 look the same there, thirty requests
+    // for a recording with none. Which it is: asked once a receiver, at the
+    // first picture that does not load.
+    if (this.readable.get(host)) return void fetch(url).then(answer, () => failed(false));
+    img.onerror = () => {
+      // known, or being asked by another picture's failure: asked again later, the way learned by then
+      if (this.readable.has(host)) return failed(false);
+      this.readable.set(host, null);
+      fetch(url).then((res) => { this.readable.set(host, true); return answer(res); },
+        () => { this.readable.set(host, false); failed(false); });
+    };
+    img.src = url;
   },
   // a recording gone: its picture forgotten
-  forget(url) { this.jobs.delete(url); },
+  forget(url) { const src = this.jobs.get(url)?.img?.src; if (src?.startsWith('blob:')) URL.revokeObjectURL(src); this.jobs.delete(url); },
 };
 
 // The page's own confirmation (app.js's #ask dialog), or the browser's.

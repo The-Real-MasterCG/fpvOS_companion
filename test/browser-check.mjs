@@ -1037,7 +1037,8 @@ async function exportView() {
     if (!listed.now.badge || listed.now.trash || !listed.hud || !listed.trash) fail.push(`DVR: badges and trash ${JSON.stringify(listed)}`);
     // the thumbnails: 202 at first, asked again, then shown; a few at a time
     await until(`[${JSON.stringify(AVC)}, ${JSON.stringify(HEVC)}, ${JSON.stringify(rx.DEL1)}, ${JSON.stringify(rx.DEL2)}].every((n) => document.querySelector('.dvr-card[data-name="' + n + '"] .dvr-thumb img'))`, 15000, 'thumbnails');
-    if (rx.stats.thumbsAtOnce > 3 || rx.stats.thumbs !== 8) fail.push(`DVR thumbnails: ${JSON.stringify(rx.stats)}`);
+    // two requests each, and one more: the first that failed asked again by fetch, to learn that this receiver's answers cannot be read
+    if (rx.stats.thumbsAtOnce > 3 || rx.stats.thumbs !== 9) fail.push(`DVR thumbnails: ${JSON.stringify(rx.stats)}`);
     await shot('dvr-list');
     // the 1080p one clicked: copied (its progress seen), then the editor
     await js(`${card(rx.NOW)}.click()`);
