@@ -24,7 +24,7 @@ import {
 import { vrxStockRestore, unitStockRoot, VRX_STOCK_ROOTS } from './stages/vrx-stock-restore.js';
 import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl } from './prepare-support.js';
 import { desktopApp, heldByAnother, recipeFor, stepsOf, runRecipe } from './desktop-recipe.js';
-import { SshRefused, P1_STOCK_NET_USB } from './stages/p1-ssh-bootstrap.js';
+import { SshRefused, P1_STOCK_NET_USB, loaderStockVersion } from './stages/p1-ssh-bootstrap.js';
 import { loadAr9311Bootstrap } from './stages/ar9311-bootstrap.js';
 import { saveText, DOWNLOADS } from './save.js';
 import { chosenGist, parseGistRef, readGist, refText, remember, rememberedGist, testWarning, verifyDownload } from './gist-catalog.js';
@@ -890,8 +890,9 @@ async function runFlow() {
   const signal = preparationAbort.signal;
   render();
   let staged = false;
+  f.stockVersion = null;
   try {
-    if (ssh) staged = await sshInstaller(ssh, { ui, password, signal, begin, done });
+    if (ssh) staged = await sshInstaller(ssh, { ui, password, signal, begin, done, stockRead: (v) => { f.stockVersion = v; } });
   } catch (e) {
     state.preparing = false; preparationAbort = null; releaseLock?.(); render();
     return flowFailed(at, e);
@@ -927,7 +928,11 @@ async function runFlow() {
     const [device] = await flowDevice('load', (auto) => navigator.hid.requestDevice({ filters: [prep.hidFilter], ...(auto ? { desktopAuto: 120000 } : {}) }),
       `Select the ${ui.serialName ?? ui.name} (USB download gadget)`, signal);
     if (!device) throw Object.assign(new Error('The bootloader did not appear on USB within two minutes.'), { name: 'NotFoundError' });
-    await prep.loadRecovery(device, { stockVersion: prep.stockVersion, unit, assets, signal, log,
+    // the bootloader of the stock version read over SSH just before, when the
+    // page has it; found by probing otherwise
+    const stockVersion = loaderStockVersion(prep, f.stockVersion);
+    if (stockVersion !== prep.stockVersion) log(`${ui.name}: the bootloader of stock ${stockVersion}, as read over USB network`, 'debug');
+    await prep.loadRecovery(device, { stockVersion, unit, assets, signal, log,
       progress: (text, frac) => setStep('load', { detail: text, frac: frac ?? flowStep('load').frac }) });
     done('load');
     log(`${ui.name} recovery loaded`);
@@ -963,7 +968,7 @@ async function runFlow() {
 // The installer over stock's USB network (preparation.ssh): true once the
 // unit was told to restart into it; false when it is not possible here or
 // stock refused it (nothing written): the bootloader steps then.
-async function sshInstaller(ssh, { ui, password, signal, begin, done }) {
+async function sshInstaller(ssh, { ui, password, signal, begin, done, stockRead }) {
   const app = desktopApp();
   begin('ssh', 'Checking the fpvOS installer…');
   const instead = (why) => {
@@ -995,8 +1000,11 @@ async function sshInstaller(ssh, { ui, password, signal, begin, done }) {
   try {
     await ssh.stage({ app, auth, assets, signal, status: (text) => { setStep('ssh', { detail: text, frac: null }); log(text, 'debug'); },
       progress: (frac) => setStep('ssh', { frac }),
-      onStock: ({ product, version, hardware, address }) => log(`${ui.name}: stock firmware ${[product, version].filter(Boolean).join(' ') || '(version unknown)'}`
-        + `${hardware ? ` (hardware ${hardware})` : ''}, read from the unit at ${address}`) });
+      onStock: ({ product, version, hardware, address }) => {
+        stockRead?.(version);
+        log(`${ui.name}: stock firmware ${[product, version].filter(Boolean).join(' ') || '(version unknown)'}`
+          + `${hardware ? ` (hardware ${hardware})` : ''}, read from the unit at ${address}`);
+      } });
   } catch (e) {
     if (e instanceof SshRefused) return instead(e.message);
     throw e;

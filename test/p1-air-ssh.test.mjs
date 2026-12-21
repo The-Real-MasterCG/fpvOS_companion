@@ -6,7 +6,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { loadP1AirBootstrap, loadP1GndBootstrap, stageCommand, stageP1Installer, SshRefused, P1_SSH_SECRET } from '../stages/p1-ssh-bootstrap.js';
+import { loadP1AirBootstrap, loadP1GndBootstrap, stageCommand, stageP1Installer, SshRefused, P1_SSH_SECRET, loaderStockVersion } from '../stages/p1-ssh-bootstrap.js';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { FPVOS_P1_AIR } from '../devices/fpvos-p1-air.js';
 import { p1RootIssues } from '../devices/p1-root.js';
 
@@ -92,4 +95,41 @@ test('room on /usrdata: the files and 64 KB more, so a 1.0.44 P1 Air (1700 KB fr
   const files = Math.ceil((assets.binary.bytes.length + assets.launcher.bytes.length) / 1024);
   assert.ok(needed >= files + 63 && needed <= files + 65, `${needed} KB for ${files} KB of files`);
   assert.ok(needed < 1700, `${needed} KB fits the 1700 KB a 1.0.44 P1 Air has`);
+});
+
+// The room check's own lines, run by a real shell on a stand-in /usrdata (df
+// says how much is free; du measures what an earlier try left).
+async function roomCheck(assets, { freeKb, leftovers = {} }) {
+  const lines = stageCommand(assets).split('\n');
+  const from = lines.findIndex((l) => l.startsWith('avail=')), to = lines.findIndex((l) => l.includes('not enough room'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'usrdata-'));
+  try {
+    for (const [name, kb] of Object.entries(leftovers)) {
+      const file = path.join(dir, name);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, Buffer.alloc(kb * 1024, 1));
+    }
+    const script = [`D=${dir}; T=$D/.fpvos-stage`, 'refuse() { echo "REFUSED: $*"; exit 3; }',
+      `df() { printf 'Filesystem 1K-blocks Used Available\\nubi 9999 0 ${freeKb}\\n'; }`, ...lines.slice(from, to + 1), 'echo ROOM'].join('\n');
+    try { return execFileSync('/bin/sh', ['-c', script], { encoding: 'utf8' }).trim(); } catch (e) { return String(e.stdout).trim(); }
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+}
+
+test('room on /usrdata: what an earlier try left there counts as free, as staging removes it first', async () => {
+  const assets = await loadP1AirBootstrap({ fetcher });
+  const files = Math.ceil(assets.binary.bytes.length / 1024);
+  // the 2.1.2 Air of 2026-12-21: 1300 KB free beside a stage cut short
+  assert.match(await roomCheck(assets, { freeKb: 1300 }), /^REFUSED: not enough room on \/usrdata \(1300 KB free, \d+ KB needed\)$/);
+  assert.equal(await roomCheck(assets, { freeKb: 1300, leftovers: { '.fpvos-stage/fpvos-update': files } }), 'ROOM');
+  assert.equal(await roomCheck(assets, { freeKb: 1300, leftovers: { 'fpvos-update': files, 'fpvos-bootstrap.sh': 1 } }), 'ROOM');
+  // nothing else on /usrdata counts
+  assert.match(await roomCheck(assets, { freeKb: 1300, leftovers: { 'other.log': files } }), /^REFUSED: not enough room/);
+  assert.equal(await roomCheck(assets, { freeKb: 1700 }), 'ROOM');
+});
+
+test('the bootloader steps go by the stock version read over SSH when the unit kind lists it, by probing otherwise', () => {
+  const prep = FPVOS_P1_AIR.meta.preparation;
+  assert.equal(loaderStockVersion(prep, '2.1.2.rel'), '2.1.2');
+  assert.equal(loaderStockVersion(prep, '1.0.44.rel'), '1.0.44');
+  for (const read of [null, undefined, '', '-', '2.2.0.rel', '2.1.4.rel', 'x.y']) assert.equal(loaderStockVersion(prep, read), prep.stockVersion, String(read));
 });

@@ -43,6 +43,16 @@ export const P1_SSH_BOARDS = Object.freeze({
     remotes: Object.freeze([[192, 168, 3, 99], [192, 168, 3, 100]]) }),
 });
 export const P1_STOCK_NET_USB = Object.freeze({ vendorId: 0x1d6b, productId: 0x0101 });
+
+// The stock version the bootloader steps go by, once the check above has read
+// it from the unit ("2.1.2.rel" from sdk_version.json): that release's
+// bootloader when the unit kind lists it, the preparation's own choice
+// (found by probing) otherwise. A P1 Air on 2.1.2 went silent for good after
+// the v1 probe that probing sends it first (2026-12-21).
+export function loaderStockVersion(prep, read) {
+  const known = /^\d+\.\d+\.\d+/.exec(read ?? '')?.[0];
+  return known && prep?.stockVersions?.includes(known) ? known : prep?.stockVersion;
+}
 export const P1_SSH_SECRET = 'betafpv-p1-stock-root';   // the app's built-in stock root password (the P1 AIO's)
 const link = (remote, connectTimeoutMs = 10000) => ({ ...P1_STOCK_NET_USB, local: [192, 168, 3, 50], prefix: 24, remote: [...remote], port: 22, connectTimeoutMs });
 const dotted = (remote) => remote.join('.');
@@ -124,6 +134,9 @@ function checkPart({ manifest, binary, launcher }) {
   // the files and 64 KB more: a P1 Air on 1.0.44 has 1700 KB free there (its
   // 1.5 MB installer and a 256 KB margin missed by 15 KB); stock restarts into
   // clean mode right after, so it never runs with /usrdata this full
+  // Free counts an earlier try's files, which staging removes first: a P1 Air
+  // on 2.1.2 had 1300 KB free beside them and was refused; the refusal took
+  // away the stage folder, and the next try had room (2026-12-21).
   const room = Math.ceil(binary.bytes.length / 1024) + launcher.bytes.length / 1024 + 64;
   return `export PATH=/sbin:/usr/sbin:/bin:/usr/bin
 D=/usrdata; F=$D/sirius-clean-system-flag; T=$D/.fpvos-stage; staged=
@@ -144,6 +157,11 @@ grep -q 'flagfile=/usrdata/sirius-clean-system-flag' /proc/cmdline || refuse "no
 grep -q 'ubi.mtd=1[78]' /proc/cmdline || refuse "stock does not run from either bank's root"
 [ ! -e "$F" ] || refuse "a clean flag is already set: restart the unit and try again"
 avail=$(df -k "$D" | awk 'NR==2 {print $4}')
+# an earlier try's files still there (a stage cut short, an installer that
+# never ran, or one that ran and stays behind): staging removes them first,
+# so their room counts as free
+old=$(du -sk "$T" "$D/fpvos-update" "$D/fpvos-bootstrap.sh" 2>/dev/null | awk '{s += $1} END {print s + 0}')
+[ -n "$avail" ] && avail=$((avail + old))
 [ -n "$avail" ] && [ "$avail" -ge ${Math.ceil(room)} ] || refuse "not enough room on /usrdata (\${avail:-?} KB free, ${Math.ceil(room)} KB needed)"
 `;
 }
