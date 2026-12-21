@@ -1,8 +1,9 @@
 // Where this computer is, for a goggle after a flash: its time zone as a
 // POSIX TZ string (the goggles have no tzdata; their C library reads these),
 // the tzdata name it came from and that zone's country (ISO 3166). The page
-// sends it with SET_LOCATION once the goggle runs its new firmware; the
-// updater keeps it for kestrel-gnd, which takes the zone when none is set.
+// sends it with SET_LOCATION once the goggle runs its new firmware, and again
+// from Sync time; the updater keeps it for kestrel-gnd, which takes the zone
+// when none is set, or in place of the one set from Sync time (force).
 // Nothing leaves the browser for this but that message to the goggle.
 import { ZONES, LINKS } from './zones.js';
 
@@ -26,9 +27,13 @@ export function hostLocation({ zone = browserZone(), now = new Date() } = {}) {
   return { zone: /^[A-Za-z0-9+_/-]{1,63}$/.test(zone) ? zone : '', country: '', tz: fixedOffset(-now.getTimezoneOffset()) };
 }
 
-// SET_LOCATION's payload: TZ, zone and country, NUL-padded to 64, 64 and 8 bytes.
-export function encodeLocation({ tz, zone = '', country = '' }) {
-  const out = new Uint8Array(136);
+// SET_LOCATION's payload: TZ, zone and country, NUL-padded to 64, 64 and 8
+// bytes; with force (Sync time: the pilot asked) one more byte, its flags, 1.
+// An updater before it refuses 137 bytes: syncClock sends 136 again.
+export const LOCATION_FORCE = 0x01;
+export function encodeLocation({ tz, zone = '', country = '' }, { force = false } = {}) {
+  const out = new Uint8Array(force ? 137 : 136);
+  if (force) out[136] = LOCATION_FORCE;
   const put = (s, at, size, ok) => {
     if (!ok.test(s) || s.length >= size) throw new Error(`Invalid location field: ${s}`);
     out.set(new TextEncoder().encode(s), at);

@@ -41,6 +41,47 @@ test('SET_LOCATION payload: fields NUL-padded, nothing a shell would see', () =>
   assert.throws(() => encodeLocation({ tz: 'X'.repeat(64) }));
 });
 
+test('SET_LOCATION from Sync time: one more byte, the force flag; a flash sends none', () => {
+  const where = { tz: 'CET-1CEST,M3.5.0,M10.5.0/3', zone: 'Europe/Paris', country: 'FR' };
+  assert.equal(encodeLocation(where).length, 136);
+  const p = encodeLocation(where, { force: true });
+  assert.equal(p.length, 137);
+  assert.equal(p[136], 1);
+  assert.deepEqual(fields(p.subarray(0, 136)), ['CET-1CEST,M3.5.0,M10.5.0/3', 'Europe/Paris', 'FR']);
+});
+
+test('Sync time: the zone forced; an older fpvOS that refuses the flag gets it unforced', async () => {
+  const { syncClock } = await import('../stages/location.js');
+  const { CMD } = await import('../transports/ascent.js');
+  const where = { tz: 'CET-1CEST,M3.5.0,M10.5.0/3', zone: 'Europe/Paris', country: 'FR' };
+  const goggle = (old) => {
+    const sent = [];
+    return { sent, async request(cmd, payload) {
+      sent.push([cmd, payload.length]);
+      const p = new Uint8Array(68), v = new DataView(p.buffer);
+      const refuse = cmd === CMD.SET_LOCATION && old && payload.length !== 136;
+      v.setInt32(0, refuse ? -1 : 0, true);
+      p.set(new TextEncoder().encode(refuse ? 'invalid location' : 'OK'), 4);
+      return { payload: p };
+    } };
+  };
+  const now = () => 1795000000123;
+  const fresh = goggle(false), logs = [];
+  const r = await syncClock(fresh, { where, force: true, now, log: (m, l = 'info') => logs.push(`${l} ${m}`) });
+  assert.deepEqual(fresh.sent, [[CMD.SET_LOCATION, 137], [CMD.SET_TIME, 8]]);
+  assert.ok(r.forced && r.location === where && r.time);
+  assert.ok(logs.some((l) => /^info gave .*Europe\/Paris.*in place of its own/.test(l)), logs.join('\n'));
+  const old = goggle(true), oldLogs = [];
+  const o = await syncClock(old, { where, force: true, now, log: (m, l = 'info') => oldLogs.push(`${l} ${m}`) });
+  assert.deepEqual(old.sent, [[CMD.SET_LOCATION, 137], [CMD.SET_LOCATION, 136], [CMD.SET_TIME, 8]]);
+  assert.ok(!o.forced && o.location === where && o.time);
+  assert.ok(oldLogs.some((l) => /^warn .*next start.*update it/.test(l)), oldLogs.join('\n'));
+  // a flash's: unforced, sent once
+  const flash = goggle(true);
+  assert.ok(!(await syncClock(flash, { where, now })).forced);
+  assert.deepEqual(flash.sent, [[CMD.SET_LOCATION, 136], [CMD.SET_TIME, 8]]);
+});
+
 test('SET_TIME payload: milliseconds since 1970, little-endian', async () => {
   const { encodeTime } = await import('../stages/location.js');
   const p = encodeTime(1795000000123);

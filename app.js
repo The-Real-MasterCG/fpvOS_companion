@@ -1638,9 +1638,10 @@ async function syncTime() {
   state.syncing = true; state.clockNote = 'Setting the time…';
   render();
   try {
-    const r = await syncClock(session, { log });
+    const r = await syncClock(session, { force: true, log });
     const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const zone = r.location ? ` · ${r.location.zone || r.location.tz}` : '';
+    // An older fpvOS keeps the zone for its next start, and only if none is set.
+    const zone = r.location ? ` · ${r.location.zone || r.location.tz}${r.forced ? '' : ' (at its next start, if none is set)'}` : '';
     state.clockNote = !r.time ? (r.location ? 'Time zone set; this fpvOS cannot set the clock yet' : 'Not set: see the log')
       : `Set ${at} from this computer${zone} · ${/power-off/.test(r.time) ? 'until it is switched off' : 'kept by the battery clock'}`;
   } catch (e) {

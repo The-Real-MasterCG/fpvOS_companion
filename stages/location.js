@@ -1,7 +1,10 @@
 // After a flash, once the goggle runs its new firmware, and from the page's
 // Sync time button: gives an fpvOS goggle this computer's time zone and country
-// (location.js), then its clock. kestrel-gnd takes the zone when SYSTEM > Time
-// Zone is NOT SET, so a pilot's own choice stays. The clock is SET_TIME: the
+// (location.js), then its clock. After a flash kestrel-gnd takes the zone only
+// when SYSTEM > Time Zone is NOT SET, so a pilot's own choice stays; Sync time
+// sends it forced, and the goggle's Area, Country and Time Zone follow at once
+// (an fpvOS before that keeps it for its next start, if none is set). The
+// clock is SET_TIME: the
 // updater sets the system clock and, where the unit has one (the P1 ground
 // units), its battery-backed clock; without one the time holds until the unit
 // is switched off.
@@ -28,13 +31,22 @@ export function encodeTime(ms) {
 
 // The zone, then the clock, each on its own: an older fpvOS that keeps no zone
 // may still set the time, and the other way round. Returns what each said, or
-// null for one that failed (logged as a warning).
-export async function syncClock(session, { where = hostLocation(), now = () => Date.now(), log = () => {} } = {}) {
-  const result = { location: null, time: null };
+// null for one that failed (logged as a warning); forced: whether the goggle
+// took the zone in place of its own (an older one refuses the flag, and is
+// asked again without it).
+export async function syncClock(session, { where = hostLocation(), force = false, now = () => Date.now(), log = () => {} } = {}) {
+  const result = { location: null, time: null, forced: false };
   try {
-    await ask(session, CMD.SET_LOCATION, encodeLocation(where));
+    try {
+      await ask(session, CMD.SET_LOCATION, encodeLocation(where, { force }));
+      result.forced = force;
+    } catch (e) {
+      if (!force || !/invalid location/.test(e.message)) throw e;
+      log('this fpvOS keeps a time zone only for its next start, and only if none is set: update it to set it from here', 'warn');
+      await ask(session, CMD.SET_LOCATION, encodeLocation(where));
+    }
     result.location = where;
-    log(`gave the goggle the time zone ${where.zone || 'a fixed offset'} (${where.tz})${where.country ? `, country ${where.country}` : ''}`);
+    log(`gave the goggle the time zone ${where.zone || 'a fixed offset'} (${where.tz})${where.country ? `, country ${where.country}` : ''}${result.forced ? ', in place of its own' : ''}`);
   } catch (e) {
     log(`the goggle did not take this computer's time zone: ${e.message}`, 'warn');
   }
