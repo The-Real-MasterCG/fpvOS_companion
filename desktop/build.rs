@@ -34,6 +34,7 @@ fn main() {
             "net_close",
             "blob_put",
             "ssh_exec",
+            "file_save",
         ]),
     ))
     .expect("tauri build");

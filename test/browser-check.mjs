@@ -29,9 +29,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const fake = fs.readFileSync(path.join(root, 'test/fake-serial.js'), 'utf8');
 
+// A page with its unit connected: Connect pressed (the page opens no unit by
+// itself). Configuration and the Gallery are a connected unit's: an address
+// in one of them is gone to once the unit is connected.
+async function visitConnected(url) {
+  await cdp('Page.navigate', { url });
+  await until("document.readyState === 'complete' && !document.querySelector('#header-connect').hidden", 10000, 'the page, before Connect');
+  await js("document.querySelector('#header-connect').click()");
+  await until("document.querySelector('#header-connect').hasAttribute('data-connected')", 10000, 'connected');
+  const hash = new URL(url).hash;
+  if (['#configure', '#gallery', '#dvr', '#diagnostics'].includes(hash)) await js(`location.hash = ${JSON.stringify(hash)}`);
+}
+
 async function connectedPage(query = '') {
-  await cdp('Page.navigate', { url: `${base}${query}` });
-  await until("document.readyState === 'complete' && document.querySelector('#unit-info') && !document.querySelector('#unit-info').hidden", 10000, 'auto-connect');
+  await visitConnected(`${base}${query}`);
+  await until("document.querySelector('#unit-info') && !document.querySelector('#unit-info').hidden", 10000, 'the unit\'s card');
   await js("document.querySelector('#image-details').open = true");   // a chosen file's details
 }
 
@@ -244,7 +256,7 @@ async function p1StockDetection() {
   return fail;
 }
 
-async function scenario(name, query, { reselect, file = img, source = img, profile = 'ascent-air', unlock = false, bootstrap = false, sentAs = null }) {
+async function scenario(name, query, { reselect, file = img, source = img, profile = 'ascent-air', unlock = false, bootstrap = false, sentAs = null, during = null }) {
   console.log(`--- ${name}`);
   await connectedPage(query);
   if (profile === 'fpvos-p1-air') {
@@ -284,6 +296,7 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
       await js("document.querySelector('#reselect').click()");
       reselects++;
     }
+    await during?.();
     await sleep(200);
   }
   await js("document.querySelector('#log-panel').open = true");
@@ -329,13 +342,72 @@ async function leftInUpdateMode(name, query, model) {
   return fail;
 }
 
+// The unit is back from its restart, on a port this page may open, and the
+// port stays shut for 13 s (the desktop app left open took it: a VR04 HD,
+// Windows): said where the wait is seen and in the log, no pick asked for
+// (the page has the port), and the install goes on once it opens.
+async function portHeld() {
+  let shown = '';
+  const fail = await scenario('port held', '?held=13000', { reselect: false, during: async () => {
+    const t = await js("document.querySelector('#stage-text').hasAttribute('data-warn') ? document.querySelector('#stage-text').textContent : ''");
+    if (t && !shown) { shown = t; await shot('port held-warning'); }
+  } });
+  if (!/back on USB, but its port does not open: something else is holding it\. Close the fpvOS Companion app if it is open/.test(shown)) fail.push(`port held: not said where the wait is seen (${shown || 'nothing'})`);
+  const log = await js("document.querySelector('#log').innerText");
+  if (!/its port does not open: something else is holding it/.test(log)) fail.push('port held: not in the log');
+  if (/needs it picked again/.test(log)) fail.push('port held: a pick was asked for, of a port the page already has');
+  if (await js("document.querySelector('#stage-text').hasAttribute('data-warn')")) fail.push('port held: the warning stayed after the port opened');
+  return fail;
+}
+
+// The page opens no unit by itself: not at its start, not when one is plugged
+// in, not when the tab is back in view or in use (a page left open would take
+// a unit from the one at work on it). Connect opens the one unit this page
+// was allowed before with no chooser; after a Disconnect by hand it asks
+// which, as Connect may then be for another unit.
+async function connectByHand() {
+  console.log('--- Connect: no unit opened by itself; the known unit opened with no chooser');
+  const fail = [];
+  await cdp('Page.navigate', { url: base });
+  await until("document.readyState === 'complete' && !document.querySelector('#header-connect').hidden", 10000, 'the page');
+  const connected = "document.querySelector('#header-connect').hasAttribute('data-connected')";
+  const fakeSays = () => js('({ opens: window.__fake.opens ?? 0, asked: window.__fake.requested ?? 0 })');
+  await sleep(2000);
+  if (await js(connected) || (await fakeSays()).opens) fail.push('the page opened a unit at its start');
+  await js('window.__fake.unplug(); window.__fake.plug()');
+  await js("document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus'))");
+  await sleep(2000);
+  if (await js(connected) || (await fakeSays()).opens) fail.push('a unit plugged in was opened by itself');
+  if (await js("!!document.querySelector('#auto-connect')")) fail.push('an Auto-connect switch is in the page');
+  await js("document.querySelector('#header-connect').click()");
+  try { await until(connected, 5000, 'Connect'); } catch { fail.push('Connect did not open the unit'); return fail; }
+  if ((await fakeSays()).asked) fail.push('Connect went through the chooser for the one unit the page knows');
+  await js('window.__fake.unplug()');
+  await until(`!(${connected})`, 5000, 'unplugged');
+  await js('window.__fake.plug()');
+  await sleep(2000);
+  if (await js(connected)) fail.push('a unit plugged in again was opened by itself');
+  await js("document.querySelector('#header-connect').click()");
+  try { await until(connected, 5000, 'Connect again'); } catch { fail.push('Connect did not open the unit plugged in again'); return fail; }
+  if ((await fakeSays()).asked) fail.push('Connect went through the chooser for the unit plugged in again');
+  // let go of by hand: the next Connect asks which unit
+  await js("document.querySelector('#header-connect').click()");
+  await until(`!(${connected})`, 5000, 'disconnected by hand');
+  await sleep(1000);
+  if (await js(connected)) fail.push('a unit disconnected by hand was opened again by itself');
+  await js("document.querySelector('#header-connect').click()");
+  try { await until(connected, 5000, 'Connect after Disconnect'); } catch { fail.push('Connect after a Disconnect did not open the unit'); return fail; }
+  if ((await fakeSays()).asked !== 1) fail.push(`Connect after a Disconnect did not ask which unit (${(await fakeSays()).asked} chooser)`);
+  return fail;
+}
+
 // The port picked again keeps failing to open (another tab or program holds
 // it): the page says so where it is seen, offers the pick again, and goes on
 // once the port opens.
 async function pickedPortBusy() {
   const fail = await scenario('picked port busy', '?regrant=0&openFails=8', { reselect: true });
   const log = await js("document.querySelector('#log').innerText");
-  if (!/does not open: Failed to open serial port\. Close any other flasher tab or program/.test(log)) fail.push('picked port busy: no visible reason in the log');
+  if (!/does not open: Failed to open serial port\. Close the fpvOS Companion app if it is open, and any other flasher tab or program/.test(log)) fail.push('picked port busy: no visible reason in the log');
   if (await js('window.__fake.requested') < 3) fail.push('picked port busy: the pick was not offered again');
   return fail;
 }
@@ -790,7 +862,7 @@ async function syncTime() {
 async function configuration() {
   console.log('--- Companion: home, Configuration (HUD layout), the Flasher from a stock unit');
   const fail = [];
-  await cdp('Page.navigate', { url: `${base}?device=fpvos#home` });
+  await visitConnected(`${base}?device=fpvos#home`);
   await until("document.readyState === 'complete' && document.body.dataset.view === 'home' && document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, 'home, connected');
   if (await js("[...document.querySelectorAll('main > [data-view]')].filter((v) => !v.hidden).map((v) => v.id).join()") !== 'home') fail.push('home: other views shown');
   if (await js("document.querySelector('.experimental').checkVisibility()")) fail.push('home: the Experimental note shows');
@@ -798,15 +870,16 @@ async function configuration() {
   const top = await js("({ name: document.querySelector('#header-unit-name').firstChild.textContent, firmware: document.querySelector('#header-unit-firmware').textContent, button: document.querySelector('#header-connect .label').textContent, strip: !!document.querySelector('#home-connect, #home-disconnect') })");
   if (top.name !== 'Caddx Ascent VRX' || !/^Runs fpvOS/.test(top.firmware) || top.button !== 'Disconnect' || top.strip) fail.push(`home: top bar ${JSON.stringify(top)}`);
   await shot('companion-home');
-  const cards = () => js("['go-configure', 'go-flasher', 'go-gallery'].filter((id) => document.getElementById(id).checkVisibility()).join()");
-  if (await cards() !== 'go-configure,go-flasher,go-gallery') fail.push(`home, fpvOS receiver: cards ${await cards()}`);
+  // the cards shown, in the order the page has them: Gallery, Configuration, Diagnostics, Flasher
+  const cards = () => js("[...document.querySelectorAll('nav.functions a.function')].filter((a) => a.checkVisibility()).map((a) => a.id).join()");
+  if (await cards() !== 'go-gallery,go-configure,go-diagnostics,go-flasher') fail.push(`home, fpvOS receiver: cards ${await cards()}`);
   // an air unit on fpvOS: Configuration (its Unit tab) and the Flasher; a unit on stock: only the Flasher
   for (const [query, want] of [['?airFpvos=2026.11.beta1', 'go-configure,go-flasher'], ['?device=air', 'go-flasher'], ['?device=vrx', 'go-flasher']]) {
-    await cdp('Page.navigate', { url: `${base}${query}#home` });
+    await visitConnected(`${base}${query}#home`);
     await until("document.readyState === 'complete' && document.body.dataset.view === 'home' && document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, `home, ${query}`);
     if (await cards() !== want) fail.push(`home, ${query}: cards ${await cards()}`);
   }
-  await cdp('Page.navigate', { url: `${base}?device=fpvos#home` });
+  await visitConnected(`${base}?device=fpvos#home`);
   await until("document.readyState === 'complete' && document.body.dataset.view === 'home' && document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, 'home, connected again');
   // Configuration and the Gallery: closed by Disconnect, their cards gone, never opened with no unit
   await js("location.hash = '#configure'");
@@ -818,7 +891,7 @@ async function configuration() {
   await js("location.hash = '#configure'");
   await until("document.body.dataset.view === 'home' && location.hash === '#home'", 3000, 'Configuration opened with no unit');
   // another address than the page's own (?device=fpvos#home): the same one only moves to its anchor, no reload
-  await cdp('Page.navigate', { url: `${base}?device=fpvos&again#home` });
+  await visitConnected(`${base}?device=fpvos&again#home`);
   await until("document.readyState === 'complete' && document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, 'home, connected for the Gallery');
   await js("location.hash = '#gallery'");
   await until("document.body.dataset.view === 'gallery'", 3000, 'the Gallery, connected');
@@ -827,7 +900,7 @@ async function configuration() {
   if (!await js("document.querySelector('#go-gallery').hidden && document.querySelector('#go-configure').hidden")) fail.push('home, disconnected: the Gallery or Configuration card shows');
   await js("location.hash = '#gallery'");
   await until("document.body.dataset.view === 'home' && location.hash === '#home'", 3000, 'the Gallery opened with no unit');
-  await cdp('Page.navigate', { url: `${base}?device=fpvos#home` });
+  await visitConnected(`${base}?device=fpvos#home`);
   await until("document.readyState === 'complete' && document.body.dataset.view === 'home' && document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, 'home, connected once more');
   // the supported devices, from the home page, also with a unit connected
   await js("document.querySelector('.home-links a[href=\"#supported\"]').click()");
@@ -898,29 +971,29 @@ async function configuration() {
   if (await js('window.__fake.configSets[2]') !== 'format: 1\nhud_height: default\nhud_inset: default\nui_scale: 150\n') fail.push(`HUD scale: wrong SET_CONFIG ${JSON.stringify(await js('window.__fake.configSets[2]'))}`);
   if (await js("document.querySelector('#hud-ui_scale-value').textContent") !== '1.5x' || await js("document.querySelector('#hud-ui_scale-value').classList.contains('changed')")) fail.push('HUD scale: not read back');
   // a goggle that moves the HUD but cannot size it: the slider disabled, and why
-  await cdp('Page.navigate', { url: `${base}?device=fpvos&noScale#configure` });
+  await visitConnected(`${base}?device=fpvos&noScale#configure`);
   await toHud();
   await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (no scale)');
   const noScale = await js(`({ disabled: document.querySelector('#hud-ui_scale').disabled, note: document.querySelector('#hud-place-note').textContent,
     movable: document.querySelector('#hud-preview').classList.contains('movable'), scale: getComputedStyle(document.querySelector('#hud-preview')).getPropertyValue('--hud-scale').trim() })`);
   if (!noScale.disabled || !/cannot size the HUD/.test(noScale.note) || !noScale.movable || noScale.scale !== '1') fail.push(`HUD scale on an older fpvOS: ${JSON.stringify(noScale)}`);
   // an fpvOS from before it: the blades stay put, and why
-  await cdp('Page.navigate', { url: `${base}?device=fpvos&noPlace#configure` });
+  await visitConnected(`${base}?device=fpvos&noPlace#configure`);
   await toHud();
   await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (no place)');
   const old = await js(`({ movable: document.querySelector('#hud-preview').classList.contains('movable'), tab: document.querySelector('#hud-preview').tabIndex,
     note: document.querySelector('#hud-place-note').textContent, b: getComputedStyle(document.querySelector('#hud-preview')).getPropertyValue('--hud-b').trim(),
     cursor: getComputedStyle(document.querySelector('#hud-preview .blade.left')).cursor })`);
   if (old.movable || old.tab !== -1 || !/cannot move the HUD yet/.test(old.note) || old.b !== '0%' || old.cursor === 'move') fail.push(`HUD place on an older fpvOS: ${JSON.stringify(old)}`);
-  await cdp('Page.navigate', { url: `${base}?device=fpvos&configRefuse=no%20room#configure` });
+  await visitConnected(`${base}?device=fpvos&configRefuse=no%20room#configure`);
   await toHud();
   await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (refusal)');
   await js("const e = document.getElementById('hud-canopy_left_big'); e.value = 'speed'; e.dispatchEvent(new Event('change')); document.querySelector('#hud-save').click()");
   await until("document.querySelector('#hud-note').textContent === 'Not saved: no room'", 8000, 'HUD refusal shown');
-  await cdp('Page.navigate', { url: `${base}?device=fpvos&noConfig#configure` });
+  await visitConnected(`${base}?device=fpvos&noConfig#configure`);
   await toHud();
   await until("/too old/.test(document.querySelector('#hud-note').textContent)", 10000, 'older fpvOS');
-  await cdp('Page.navigate', { url: `${base}?device=vrx#configure` });
+  await visitConnected(`${base}?device=vrx#configure`);
   await until("/does not run fpvOS/.test(document.querySelector('#config-why').textContent)", 10000, 'stock unit: no settings');
   if (!await js("document.querySelector('#hud-layout').hidden")) fail.push('HUD layout on stock');
   // nothing connected: no Configuration; Connect from home sends a stock unit's install to the Flasher
@@ -944,6 +1017,8 @@ async function configuration() {
 // for this page's origin only (preflight with Chrome's private network
 // header), the sample recordings (export/wasm/make_sample.sh) on its card.
 const NO_HOST = 'http://127.0.0.1:9';
+// A receiver's screenshot: 64 x 36, a white box at its top left.
+const SHOT_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAJAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAJABAAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAgICAgICAwICAwQDAwMEBQQEBAQFBwUFBQUFBwgHBwcHBwcICAgICAgICAoKCgoKCgsLCwsLDQ0NDQ0NDQ0NDf/bAEMBAgICAwMDBgMDBg0JBwkNDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDf/dAAQABP/aAAwDAQACEQMRAD8A/Ulf25v2Wn+741J/7hOqf/IdTr+27+zA/wB3xmT/ANwrU/8A5Er8DLfSuny1u2+ldOK/Sa3CmWQ2nP71/wDIn5bl3H1bEW54x+Sf+Z9tft0fGD4ZfGtvA5+HOsf2v/Y39rfbP9FubbyvtX2Pyv8Aj4ii3bvKf7ucY5xkZ+E7fSuny119vpXT5a3LfSuny13UMVTwWHjhqTfLG+++rv28z9EybiC7Tucjb6T0+Wt230rpxXXW+k9Plrdt9J6fLXmYnOfM/X8kz7bU5C30rpxW7b6V0+Wuut9K6fLW7b6V/s18/ic58z9gyTPttT//0PJ7fSeny1u2+ldPlrr7fSeny1uW+ldPlr7DE5z5n8S5Jn22pyNvpX+zW7b6V04rrrfSeny1u2+ldOK+fxOc+Z+wZJn22pyFvpPT5a3bfSuny111vpX+zW7b6V0+WvnsTnHmfsGSZ9tqcjb6T0+Wty30rp8tdfb6V0+Wty30np8tfPYnOPM/YMkz7bU//9Hs7a2iOOK3be2i9KybbtW7b9a5sTJn+b+SSempq29tFnpW7b20XHFZNv1rdg7V8/iWz9gyST01Na3tosZxW7bW0RxxWTb9K3bbtXz+JbP2DJJPTU1ba2i44rdt7eL0rJtu1btv1r57FSdj9gyST01P/9k=', 'base64');
 // A flat PNG, for the thumbnails (an <img> takes it whatever the URL says).
 function flatPng(w, h, [r, g, b]) {
   const chunk = (type, data) => {
@@ -968,11 +1043,23 @@ function flatPng(w, h, [r, g, b]) {
 // slowMs: a read of more than 64 KB from a file's start (a copy's, not the
 // index's or the preview's) answered that late, for the editor to be seen
 // open before the copy is done.
-async function receiverServer({ noCard = false, slowMs = 60 } = {}) {
+// Its card's logs (oldLogs: a kestrel-gnd from before it gave them): four
+// sessions, the newest being written, two with their radio frames.
+// A picture of its screen (kestrel-gnd's /api/screenshot): 202 at a new id's
+// first asking, then SHOT_JPEG; 404 from an old one (oldLogs).
+async function receiverServer({ noCard = false, slowMs = 60, oldLogs = false } = {}) {
+  const logs = new Map(noCard ? [] : [
+    ['fpvOS_20261214_142900.log', { number: 27, mtime: 1797260400, bytes: Buffer.from(`sd-log: log #27 on this card\nusb: serial=STOCK12345678\n${'link: ok\n'.repeat(30000)}`) }],
+    ['fpvOS_20261214_142900.frames.csv', { mtime: 1797260400, bytes: Buffer.from(`t_us,frame\n${'1,2\n'.repeat(50000)}`) }],
+    ['fpvOS_20261213_101010.log', { number: 26, mtime: 1797158000, bytes: Buffer.from('sd-log: log #26 on this card\n') }],
+    ['fpvOS_20261213_101010.frames.csv', { mtime: 1797158000, bytes: Buffer.from('t_us,frame\n') }],
+    ['fpvOS_20261212_090000.log', { number: 25, mtime: 1797067000, bytes: Buffer.from('sd-log: log #25 on this card\n') }],
+    ['fpvOS_20261201_080000.log', { number: 24, mtime: 1796112000, bytes: Buffer.from('sd-log: log #24 on this card\nan older flight\n') }],
+  ]);
   const files = noCard ? new Map() : new Map(EXPORT_FIXTURES.map((n, i) => [n, { bytes: fs.readFileSync(path.join(root, 'test/fixtures/export', n)), mtime: 1797258600 + (i >> 1) * 1800 }]));
   const DEL1 = 'fpvOS_20261201_110000.mp4', DEL2 = 'fpvOS_20261201_100000.mp4', NOW = 'fpvOS_20261214_160000.mp4';
   if (!noCard) for (const n of [DEL1, DEL2]) files.set(n, { bytes: Buffer.alloc(4096, 1), mtime: 1796112000 });
-  const seen = [], thumbAsked = new Set();
+  const seen = [], thumbAsked = new Set(), shotAsked = new Set();
   const stats = { thumbsAtOnce: 0, thumbs: 0, deleted: [] };
   let thumbsNow = 0;
   const png = flatPng(32, 18, [40, 120, 160]);
@@ -991,6 +1078,30 @@ async function receiverServer({ noCard = false, slowMs = 60 } = {}) {
       res.setHeader('Access-Control-Allow-Headers', 'Range');
       if (req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
       return res.end();
+    }
+    if (url.pathname === '/api/screenshot') {
+      const id = url.searchParams.get('t') ?? '';
+      if (oldLogs) { res.statusCode = 404; return res.end('not found\n'); }
+      if (req.method !== 'GET' || !/^[A-Za-z0-9_-]{1,32}$/.test(id)) { res.statusCode = 400; return res.end('bad id\n'); }
+      if (!shotAsked.has(id)) { shotAsked.add(id); res.writeHead(202, { 'Retry-After': '1', 'Content-Type': 'text/plain' }); return res.end('making it\n'); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': SHOT_JPEG.length });
+      return res.end(SHOT_JPEG);
+    }
+    // its card's logs (kestrel-gnd's /api/logs and /logs/<name>): read-only
+    if (url.pathname === '/api/logs') {
+      if (oldLogs) { res.statusCode = 404; return res.end('not found\n'); }
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ card: !noCard, debug: !noCard, logs: [...logs].filter(([n]) => n.endsWith('.log')).map(([name, l], i) => ({ name, size: l.bytes.length,
+        mtime: l.mtime, number: l.number, frames: logs.get(name.replace(/\.log$/, '.frames.csv'))?.bytes.length ?? 0, current: i === 0 })) }));
+    }
+    if (url.pathname.startsWith('/logs/')) {
+      const l = logs.get(decodeURIComponent(url.pathname.slice(6)));
+      if (!l || (req.method !== 'GET' && req.method !== 'HEAD')) { res.statusCode = 404; return res.end('not found\n'); }
+      const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '');
+      const a = m ? Number(m[1]) : 0, b = m ? Math.min(Number(m[2]), l.bytes.length - 1) : l.bytes.length - 1;
+      if (m) { res.statusCode = 206; res.setHeader('Content-Range', `bytes ${a}-${b}/${l.bytes.length}`); }
+      res.setHeader('Content-Length', b - a + 1);
+      return res.end(req.method === 'HEAD' ? undefined : l.bytes.subarray(a, b + 1));
     }
     if (url.pathname === '/api/recordings') {
       const recordings = [...files].filter(([n]) => n.endsWith('.mp4')).map(([name, f]) => ({ name, size: f.bytes.length, mtime: f.mtime,
@@ -1045,7 +1156,7 @@ async function galleryUnits() {
   const HEVC = 'fpvOS_20261214_143000.mp4', AVC = 'fpvOS_20261214_150000.mp4', OTHER = 'fpvOS_20270102_090000.mp4';
   const rx = await receiverServer();
   try {
-    await cdp('Page.navigate', { url: `${base}?dvrHost=${encodeURIComponent(rx.host)}&device=fpvos#home` });
+    await visitConnected(`${base}?dvrHost=${encodeURIComponent(rx.host)}&device=fpvos#home`);
     await until("document.readyState === 'complete' && !document.querySelector('#go-gallery').hidden", 10000, 'page (gallery units)');
     await js("document.querySelector('#go-gallery').click()");
     // deleted as soon as the list is there, before the others' details are read
@@ -1075,6 +1186,169 @@ async function galleryUnits() {
   return fail;
 }
 
+// Diagnostics, a view of its own (the Gallery has none of it): the receiver's
+// card logs listed, the newest three chosen, saved with this page's log and
+// the connected unit's own report as one archive, read back with the page's
+// own zip reader; the same from a folder; a receiver with no card and one
+// from before the logs' list say so, in the view too; nothing plugged in;
+// Save a report under the page's log, with no receiver at all.
+async function saveLogs() {
+  console.log('--- Companion: Diagnostics, the logs saved as one .zip; Save a report under the log');
+  const fail = [];
+  const diag = (code) => js(`import('/report/report-view.js').then(async (m) => ${code})`);
+  // the archive read back in the page: {name, size, manifest, texts: {name: text}} (a long file as its two ends and its length)
+  const READ = `(async (b) => { if (!b) return null; const a = await import('/archive.js'); const blob = new Blob([b.bytes]); const out = { name: b.name, size: b.bytes.length, manifest: b.manifest, texts: {} };
+    for (const e of await a.zipEntries(blob)) { const t = new TextDecoder().decode(await a.zipExtract(blob, e)); out.texts[e.name] = e.name.endsWith('.csv') || t.length > 4000 ? t.slice(0, 200) + '…' + t.slice(-60) + '…' + t.length : t; }
+    return out; })`;
+  const rx = await receiverServer();
+  try {
+    await visitConnected(`${base}?dvrHost=${encodeURIComponent(rx.host)}&device=fpvos#home`);
+    await until("document.readyState === 'complete' && document.querySelector('#header-connect').title !== 'Connect'", 10000, 'page (diagnostics)');
+    // its own card on the home page, and its own view: the Gallery is not on the way
+    if (!await js("document.querySelector('#go-diagnostics').checkVisibility()")) fail.push('Diagnostics: no card on the home page');
+    await js("document.querySelector('#go-diagnostics').click()");
+    await until("document.body.dataset.view === 'diagnostics' && document.querySelectorAll('#diag-sessions label').length === 4", 10000, 'the card\'s sessions listed');
+    await until("/2 recordings/.test(document.querySelector('#diag-sessions').textContent)", 10000, 'the sessions\' recordings counted');
+    if (await js('document.title') !== 'Diagnostics · fpvOS Companion' || await js("document.querySelector('#app-name').textContent") !== 'DIAGNOSTICS') fail.push(`Diagnostics: titled "${await js('document.title')}"`);
+    if (!await js("document.querySelector('#gallery').hidden && !document.querySelector('#gallery #diag-save') && !document.querySelector('#gallery [id^=logs-]')")) fail.push('Diagnostics: something of it is in the Gallery');
+    const shown = await diag('m.view()');
+    if (shown.source !== 'receiver' || shown.sessions.map((x) => x.chosen).join() !== 'true,true,true,false') fail.push(`Diagnostics: the newest three are not the ones chosen: ${JSON.stringify(shown.sessions.map((x) => [x.name, x.chosen]))}`);
+    if (!/2026-12-14 14:29:00 · this session/.test(shown.sessions[0].text) || !/log 27/.test(shown.sessions[0].text) || !/radio frames/.test(shown.sessions[0].text)
+      || !/2 recordings/.test(shown.sessions[0].text)) fail.push(`Diagnostics: the newest session reads "${shown.sessions[0].text}"`);
+    if (!/^4 sessions on the receiver's card\. Choose the ones to save: the newest 3 are chosen\.$/.test(shown.say) || shown.save !== 'Save logs (.zip)') fail.push(`Diagnostics: "${shown.say}" / "${shown.save}"`);
+    if (!/read over USB serial when you save/.test(shown.unit)) fail.push(`Diagnostics: the unit's line reads "${shown.unit}"`);
+    await shot('diagnostics');
+    await js("document.querySelector('#diag-save').click()");
+    await until("/^Saved fpvOS-logs-|No report was saved|Canceled/.test(document.querySelector('#diag-result').textContent)", 20000, 'Diagnostics: saved');
+    const after = await diag('m.view()');
+    const saved = await js(`import('/report/report-view.js').then(async (m) => ${READ}(m.last()))`);
+    if (!saved) fail.push(`Diagnostics: nothing saved: ${after?.result}`);
+    else {
+      const names = Object.keys(saved.texts);
+      const want = ['manifest.json', 'companion.log', 'unit/kestrel-gnd.log', 'unit/diag.txt', 'unit/dmesg.txt', 'unit/settings.txt',
+        'card/fpvOS_20261214_142900.log', 'card/fpvOS_20261213_101010.log', 'card/fpvOS_20261212_090000.log', 'card/fpvOS_20261214_142900.frames.csv', 'card/fpvOS_20261213_101010.frames.csv'];
+      if (names.join() !== want.join()) fail.push(`Diagnostics: the archive holds ${names.join(' ')}`);
+      if (!/^fpvOS-logs-[a-z0-9-]+-\d{8}-\d{6}Z\.zip$/.test(saved.name)) fail.push(`Diagnostics: named ${saved.name}`);
+      const m = saved.manifest;
+      if (m.missing.length) fail.push(`Diagnostics: missing ${JSON.stringify(m.missing)}`);
+      if (m.card?.debug !== true || m.card.sessions.length !== 4 || m.card.sessions.filter((x) => x.taken).length !== 3) fail.push(`Diagnostics: the manifest's card: ${JSON.stringify(m.card)}`);
+      if (!m.card?.sessions[0].recordings?.some((r) => r.name === 'fpvOS_20261214_143000.mp4')) fail.push(`Diagnostics: the newest session's recordings: ${JSON.stringify(m.card?.sessions[0].recordings)}`);
+      if (m.unit?.serial !== 'fpvos-ar9311' || !m.unit.name) fail.push(`Diagnostics: the manifest's unit: ${JSON.stringify(m.unit)}`);
+      if (!/127\.0\.0\.1/.test(m.page.url) || !m.page.userAgent) fail.push(`Diagnostics: the manifest's page: ${JSON.stringify(m.page)}`);
+      const all = JSON.stringify(saved.texts);
+      if (/STOCK12345678|02:1a:2b:3c:4d:5e/.test(all)) fail.push('Diagnostics: a serial number or a hardware address is in the archive');
+      if (!/usb: serial=sn-[0-9a-f]{10}\\n/.test(JSON.stringify(saved.texts['card/fpvOS_20261214_142900.log']))) fail.push('Diagnostics: the card log\'s serial is not a hash');
+      if (!/link\/ether mac-[0-9a-f]{10} brd/.test(saved.texts['unit/diag.txt']) || !/serial=fpvos-ar9311/.test(saved.texts['unit/diag.txt'])) fail.push(`Diagnostics: diag.txt reads ${saved.texts['unit/diag.txt']}`);
+      if (m.privacy.replaced.serial !== 1 || m.privacy.replaced.mac !== 1) fail.push(`Diagnostics: replaced ${JSON.stringify(m.privacy.replaced)}`);
+      if (!/^format: 1\ncanopy_left_bar1: cell\n/.test(saved.texts['unit/settings.txt'])) fail.push(`Diagnostics: settings.txt reads ${saved.texts['unit/settings.txt']}`);
+      if (!/connected: /.test(saved.texts['companion.log'])) fail.push('Diagnostics: companion.log has no connection in it');
+      if (!/kestrel: the last line\n…\d+$/.test(saved.texts['unit/kestrel-gnd.log'])) fail.push('Diagnostics: the unit\'s log is not whole');
+      if (!/^Saved fpvOS-logs-.*\.zip \([0-9.]+ KiB\): 3 flight logs, 10 files in all\. Attach it to your report\.$/.test(after.result)) fail.push(`Diagnostics: it says "${after.result}"`);
+      if (after.missing.length || after.save !== 'Save logs (.zip)') fail.push(`Diagnostics: after the save: ${JSON.stringify(after.missing)} / "${after.save}"`);
+    }
+    if (rx.seen.some((r) => /\/logs\//.test(r) && !/^GET \/logs\/fpvOS_[0-9_]+\.(log|frames\.csv) bytes=\d+-\d+$/.test(r))) fail.push(`Diagnostics: asked ${rx.seen.filter((r) => /\/logs\//.test(r)).join('; ')}`);
+    if (rx.seen.some((r) => /^(DELETE|POST|PUT)/.test(r))) fail.push(`Diagnostics: it changed something on the receiver: ${rx.seen.filter((r) => /^(DELETE|POST|PUT)/.test(r)).join('; ')}`);
+    await shot('diagnostics-saved');
+    // screenshots: taken, shown, in the report as taken unless unticked, saved alone, removed
+    await js("document.querySelector('#shot-take').click()");
+    await until("document.querySelectorAll('#shots figure').length === 1 && document.querySelector('#shots img').complete && !/Asking|making/.test(document.querySelector('#shot-say').textContent)", 10000, 'a screenshot taken');
+    let v = await diag('m.view()');
+    if (!v.shot.shots[0]?.loaded || v.shot.shots[0].width !== 64 || !v.shot.shots[0].chosen || !/^Taken \([0-9.]+ KiB\)\. It goes in the report unless you untick it\.$/.test(v.shot.say))
+      fail.push(`Diagnostics, a screenshot: ${JSON.stringify(v.shot)}`);
+    if (rx.seen.filter((r) => r.startsWith('GET /api/screenshot')).length !== 2) fail.push(`Diagnostics, a screenshot asked ${rx.seen.filter((r) => /screenshot/.test(r)).join('; ')}`);
+    const two = await diag('m.takeShot()');
+    if (!two) fail.push('Diagnostics: a second screenshot not taken');
+    await shot('diagnostics-screenshots');
+    const withShots = await diag(`${READ}(await m.save())`);
+    const shotNames = Object.keys(withShots?.texts ?? {}).filter((n) => n.startsWith('screen/'));
+    if (shotNames.length !== 2 || !shotNames.every((n) => /^screen\/screen-\d{8}-\d{6}Z(-2)?\.jpg$/.test(n))) fail.push(`Diagnostics: the screenshots in the report: ${shotNames.join(' ')}`);
+    const sameBytes = await js(`import('/report/report-view.js').then(async (m) => { const a = await import('/archive.js'); const b = m.last(); const blob = new Blob([b.bytes]);
+      const e = (await a.zipEntries(blob)).find((x) => x.name.startsWith('screen/')); const got = new Uint8Array(await a.zipExtract(blob, e));
+      const want = Uint8Array.from(atob('${SHOT_JPEG.toString('base64')}'), (c) => c.charCodeAt(0)); return e.method === 0 && got.length === want.length && got.every((x, i) => x === want[i]); })`);
+    if (!sameBytes) fail.push('Diagnostics: a screenshot in the report is not the receiver\'s picture, stored');
+    if (!/as taken/.test(withShots?.manifest.privacy.screenshots ?? '') || withShots?.manifest.files.filter((f) => f.path.startsWith('screen/')).some((f) => f.changed))
+      fail.push(`Diagnostics: the manifest on screenshots: ${JSON.stringify(withShots?.manifest.privacy)}`);
+    if (!/: 3 flight logs, 2 screenshots, 12 files in all\./.test((await diag('m.view()')).result)) fail.push(`Diagnostics with screenshots: it says "${(await diag('m.view()')).result}"`);
+    // unticked: not in the report; removed: gone
+    await js("document.querySelector('#shots figure input').click()");
+    const unticked = await diag(`${READ}(await m.save())`);
+    if (Object.keys(unticked?.texts ?? {}).filter((n) => n.startsWith('screen/')).length !== 1) fail.push(`Diagnostics: an unticked screenshot went in: ${Object.keys(unticked?.texts ?? {}).join(' ')}`);
+    await js("[...document.querySelectorAll('#shots figure button')].find((b) => b.textContent === 'Remove').click()");
+    v = await diag('m.view()');
+    if (v.shot.shots.length !== 1 || !v.shot.shots[0].chosen) fail.push(`Diagnostics: after Remove: ${JSON.stringify(v.shot.shots)}`);
+    await diag(`(async () => { for (const s of m.view().shot.shots) m.removeShot(s.id); })()`);
+    // one session chosen by hand; then all of them, and none
+    await diag("m.choose('fpvOS_20261201_080000.log')");
+    const one = await diag(`${READ}(await m.save())`);
+    if (Object.keys(one?.texts ?? {}).filter((n) => n.startsWith('card/')).join() !== 'card/fpvOS_20261201_080000.log') fail.push(`Diagnostics: one session chosen, the archive holds ${Object.keys(one?.texts ?? {}).join(' ')}`);
+    await js("document.querySelector('#diag-all').click()");
+    if ((await diag('m.view()')).sessions.some((x) => !x.chosen)) fail.push('Diagnostics: Select all leaves some out');
+    await js("document.querySelector('#diag-none').click()");
+    if ((await diag('m.view()')).sessions.some((x) => x.chosen)) fail.push('Diagnostics: Select none leaves some in');
+    // a folder (the card in this computer): its logs, with no receiver asked
+    const before = rx.seen.length;
+    await diag(`m.openFiles([new File(['sd-log: log #3 on this card\\nfrom a folder\\n'], 'fpvOS_20261101_120000.log', { lastModified: 1794000000000 }),
+      new File(['t_us,frame\\n9,9\\n'], 'fpvOS_20261101_120000.frames.csv'), new File(['x'], 'notes.txt')], 'CARD')`);
+    const folder = await diag('m.view()');
+    if (folder.source !== 'folder' || folder.sessions.length !== 1 || !/log 3/.test(folder.sessions[0].text) || !/^1 session in CARD\./.test(folder.say)
+      || !/From a folder on this computer: CARD/.test(folder.from)) fail.push(`Diagnostics: a folder's logs: ${JSON.stringify(folder)}`);
+    const fromFolder = await diag(`${READ}(await m.save())`);
+    if (!/from a folder/.test(fromFolder?.texts['card/fpvOS_20261101_120000.log'] ?? '') || !('card/fpvOS_20261101_120000.frames.csv' in (fromFolder?.texts ?? {}))) fail.push(`Diagnostics: from a folder, the archive holds ${Object.keys(fromFolder?.texts ?? {}).join(' ')}`);
+    if (!/a folder on this computer \(CARD\)/.test(fromFolder?.manifest.card?.source ?? '')) fail.push(`Diagnostics: the folder's source reads ${fromFolder?.manifest.card?.source}`);
+    if (rx.seen.slice(before).some((r) => /logs|dvr/.test(r))) fail.push('Diagnostics: a folder\'s logs asked the receiver');
+    // and back to the receiver
+    await js("document.querySelector('#diag-look').click()");
+    await until("document.querySelectorAll('#diag-sessions label').length === 4", 10000, 'back to the receiver\'s sessions');
+  } finally { rx.close(); }
+  // no card in the receiver, then a receiver from before the logs' list: said, and a report all the same
+  for (const [options, why] of [[{ noCard: true }, /has no card in it: its logs are kept on the card/], [{ oldLogs: true }, /older than the one that gives its logs over USB/]]) {
+    const other = await receiverServer(options);
+    try {
+      await visitConnected(`${base}?dvrHost=${encodeURIComponent(other.host)}&device=fpvos&noReport#diagnostics`);
+      await until("document.readyState === 'complete' && document.querySelector('#header-connect').title !== 'Connect' && /card|older/.test(document.querySelector('#diag-card-say')?.textContent ?? '')", 15000, 'page (no logs)');
+      const none = await diag('m.view()');
+      if (!why.test(none.say) || none.sessions.length || none.save !== 'Save logs (.zip)') fail.push(`Diagnostics, ${JSON.stringify(options)}: "${none.say}" / "${none.save}"`);
+      const bare = await diag(`${READ}(await m.save())`);
+      if (Object.keys(bare?.texts ?? {}).join() !== 'manifest.json,companion.log,unit/settings.txt') fail.push(`Diagnostics, ${JSON.stringify(options)}: the archive holds ${Object.keys(bare?.texts ?? {}).join(' ')}`);
+      const lacks = (bare?.manifest.missing ?? []).map((x) => x.why).join(' | ');
+      if (!why.test(lacks) || !/older than the one that gives its report over USB/.test(lacks)) fail.push(`Diagnostics, ${JSON.stringify(options)}: missing reads ${lacks}`);
+      // what the report lacks is said in the view, not only in its manifest
+      const told = (await diag('m.view()')).missing.join(' | ');
+      if (!why.test(told) || !/^Not in it: /.test(told)) fail.push(`Diagnostics, ${JSON.stringify(options)}: the view says "${told}"`);
+      if (options.oldLogs) {
+        await diag('m.takeShot()');
+        const said = (await diag('m.view()')).shot;
+        if (!/older than the screenshot/.test(said.say) || said.shots.length) fail.push(`Diagnostics, an older receiver's screenshot: ${JSON.stringify(said)}`);
+      }
+    } finally { other.close(); }
+  }
+  // Diagnostics is an fpvOS receiver's or goggles': with no unit, a unit on
+  // stock or an air unit on fpvOS, no card on the home page and the view not opened
+  await cdp('Page.navigate', { url: `${base}?dvrHost=${NO_HOST}&device=fpvos&nounit#diagnostics` });
+  await until("document.readyState === 'complete' && document.body.dataset.view === 'home' && location.hash === '#home' && !document.querySelector('#header-connect').hidden", 10000, 'Diagnostics with no unit: home');
+  if (!await js("document.querySelector('#go-diagnostics').hidden")) fail.push('home, no unit: the Diagnostics card shows');
+  for (const [query, what] of [['?device=vrx', 'a receiver on stock'], ['?airFpvos=2026.11.beta1', 'an air unit on fpvOS']]) {
+    await visitConnected(`${base}${query}&dvrHost=${NO_HOST}#home`);
+    await until("document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, `home, ${what}`);
+    if (!await js("document.querySelector('#go-diagnostics').hidden")) fail.push(`home, ${what}: the Diagnostics card shows`);
+    await js("location.hash = '#diagnostics'");
+    await until("document.body.dataset.view === 'home' && location.hash === '#home'", 3000, `Diagnostics opened with ${what}`).catch((e) => fail.push(e.message.split(';')[0]));
+  }
+  // Save a report, under the page's log: no receiver, the unit's own report
+  await visitConnected(`${base}?dvrHost=${NO_HOST}&device=fpvos#flasher`);
+  await until("document.readyState === 'complete' && document.querySelector('#header-connect').title !== 'Connect'", 10000, 'page (save a report)');
+  await js("document.querySelector('#save-report').click()");
+  await until("/^Saved fpvOS-logs-|No report was saved/.test(document.querySelector('#report-note').textContent)", 15000, 'Save a report: its note');
+  const note = await js("document.querySelector('#report-note').textContent");
+  if (!/^Saved fpvOS-logs-[a-z0-9-]+-\d{8}-\d{6}Z\.zip \([0-9.]+ KiB, 5 files\)\. Attach it to your report\.$/.test(note)) fail.push(`Save a report: it says "${note}"`);
+  const asked = await js('window.__fake.reportRequests.length');
+  if (!(asked >= 4)) fail.push(`Save a report: ${asked} report requests reached the unit`);
+  if (!await js("/report saved: fpvOS-logs-.*companion\\.log, unit\\/kestrel-gnd\\.log, unit\\/diag\\.txt, unit\\/dmesg\\.txt, unit\\/settings\\.txt/.test(document.querySelector('#log').textContent)")) fail.push('Save a report: the log does not name what was saved');
+  await js("document.querySelector('#log-panel').open = true");
+  await shot('save-report');
+  return fail;
+}
+
 // DVR: the receiver's card over its USB network listed; one clicked, copied
 // with its progress, opened in the editor, trimmed to its middle second and
 // exported with its HUD (WebCodecs, the receiver's HUD in WebAssembly), read
@@ -1089,7 +1363,7 @@ async function exportView() {
     const rec = o.blob && await d.readRecording(o.blob); return { ok: o.ok, message: o.message, count: rec && rec.count, width: rec && rec.width, us: rec && rec.durationUs }; })()`;
   const rx = await receiverServer({ slowMs: 2500 });
   try {
-    await cdp('Page.navigate', { url: `${base}?dvrHost=${encodeURIComponent(rx.host)}#home` });
+    await visitConnected(`${base}?dvrHost=${encodeURIComponent(rx.host)}#home`);
     await until("document.readyState === 'complete'", 10000, 'page');
     if (await js("document.querySelector('#go-gallery .function-name').textContent") !== 'Gallery') fail.push('home: no Gallery card');
     await js("document.querySelector('#go-gallery').click()");
@@ -1264,14 +1538,14 @@ async function exportView() {
   // a receiver with no card in it: said, no space shown
   const empty = await receiverServer({ noCard: true });
   try {
-    await cdp('Page.navigate', { url: `${base}?dvrHost=${encodeURIComponent(empty.host)}#gallery` });
+    await visitConnected(`${base}?dvrHost=${encodeURIComponent(empty.host)}#gallery`);
     await until("/has no card in it/.test(document.querySelector('#export-receiver').textContent)", 10000, 'DVR: no card');
     if (!await js("document.querySelector('#dvr-space').hidden && document.querySelector('#dvr-select').hidden && /No card in the receiver/.test(document.querySelector('#export-list').textContent)")) {
       fail.push('DVR: no card, space or Select shown');
     }
   } finally { empty.close(); }
   // no receiver answering: said, with Refresh and the folder
-  await cdp('Page.navigate', { url: `${base}?dvrHost=${NO_HOST}#dvr` });
+  await visitConnected(`${base}?dvrHost=${NO_HOST}#dvr`);
   await until("document.body.dataset.view === 'gallery' && location.hash === '#gallery'", 8000, 'an old #dvr link opens the Gallery');
   await until("/No receiver answered at 127\\.0\\.0\\.1:9/.test(document.querySelector('#export-receiver').textContent) && !document.querySelector('#export-refresh').disabled", 25000, 'DVR: no receiver');
   return fail;
@@ -1288,7 +1562,7 @@ async function unifiedRecording() {
   const fail = [];
   const NAME = 'fpvOS_20261214_170000.mp4';
   const dvr = (code) => js(`import('/export/export-view.js').then(async (m) => ${code})`);
-  await cdp('Page.navigate', { url: `${base}?dvrHost=${NO_HOST}#gallery` });
+  await visitConnected(`${base}?dvrHost=${NO_HOST}#gallery`);
   await until("document.readyState === 'complete' && document.body.dataset.view === 'gallery'", 10000, 'gallery');
   await dvr(`m.openFiles([new File([await (await fetch('/test/fixtures/export/${NAME}')).blob()], '${NAME}')], 'Unified')`);
   await until(`/1080p60 H.265/.test(document.querySelector('#export-list').textContent)`, 8000, 'unified recording listed');
@@ -1674,7 +1948,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, staleBootstrap };
+  const ONLY = { exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -1693,6 +1967,8 @@ try {
   failures.push(...await scenario('stock-18.21.17', '?fw=18_21_17', { reselect: false, sentAs: 'Ascent_H_Sky_18_21_17.img' }));
   failures.push(...await scenario('lost', '?regrant=0', { reselect: true }));
   failures.push(...await pickedPortBusy());
+  failures.push(...await portHeld());
+  failures.push(...await connectByHand());
   failures.push(...await leftInUpdateMode('lite left in update mode', '?airMode=clean', 'Caddx Ascent Lite or Lite+'));
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
@@ -1735,6 +2011,7 @@ try {
   failures.push(...await configuration());
   failures.push(...await exportView());
   failures.push(...await galleryUnits());
+  failures.push(...await saveLogs());
   failures.push(...await unifiedRecording());
   failures.push(...await p1OnFpvos());
   failures.push(...await looks());

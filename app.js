@@ -23,10 +23,13 @@ import {
 } from './hud-config.js';
 import { vrxStockRestore, unitStockRoot, VRX_STOCK_ROOTS } from './stages/vrx-stock-restore.js';
 import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl } from './prepare-support.js';
-import { desktopApp, recipeFor, stepsOf, runRecipe } from './desktop-recipe.js';
+import { desktopApp, heldByAnother, recipeFor, stepsOf, runRecipe } from './desktop-recipe.js';
 import { SshRefused, P1_STOCK_NET_USB } from './stages/p1-ssh-bootstrap.js';
 import { loadAr9311Bootstrap } from './stages/ar9311-bootstrap.js';
+import { saveText, DOWNLOADS } from './save.js';
 import { chosenGist, parseGistRef, readGist, refText, remember, rememberedGist, testWarning, verifyDownload } from './gist-catalog.js';
+import { buildBundle, settingsText } from './report/bundle.js';
+import { unitReportSerial, unitReportSsh } from './report/sources.js';
 
 const isOurs = (port) => !!profileForUsb(port.getInfo());
 const hex4 = (n) => (n ?? 0).toString(16).padStart(4, '0');
@@ -65,6 +68,8 @@ const state = {
   get busy() { return this.operation !== null || this.preparing || this.downloading; },
   flashed: null,     // result line after a flash
   hud: null,         // the HUD layout editor: { session, loading, saving, device, draft, error, said, built }
+  reporting: false,  // a report is being read from the unit (saveReport, the Gallery's Save logs)
+  reportNote: '',    // what the last Save a report did, beside its buttons
   toFlasher: false,
   configTab: null,   // Configuration's open tab ('hud' or 'unit'); null: the first the unit has
   stockError: null,   // the unit refused the switch to stock, or it failed: said on its row, in the Flasher
@@ -104,8 +109,12 @@ function logPage() {
   log(`page ${location.origin}${location.pathname}${rev ? ` at ${rev.slice(0, 12)}` : ' (unversioned)'}; ${navigator.userAgent}`, 'debug');
 }
 
+// The serial numbers this page's log has named: a report takes them out of
+// its files (report/bundle.js), the unit's now connected and the ones before.
+const serialsSeen = new Set();
 // Everything FIND_DEVICE said, for a bug report.
 function logUnit(info) {
+  if (info.serial) serialsSeen.add(info.serial);
   log(`unit: name "${info.name}", firmware "${info.firmware}", sdk "${info.sdk}", hw "${info.hardware}", `
     + `sn "${info.serial}", status ${info.status}, detail "${info.detail}", chunk ${info.maxChunk}, temp ${info.cpuTemp}`, 'debug');
 }
@@ -113,6 +122,121 @@ function logUnit(info) {
 function logText() {
   return logLines.map((l) => `${l.t} ${l.level.padEnd(5)} ${l.msg}`).join('\n');
 }
+
+// ------------------------------------------------------------------ report --
+// A report to share (report/bundle.js): one .zip with this page's log and,
+// from the unit connected, its own report: its logs in memory, fpvos-diag's
+// and the kernel's log, over the updater session (fpvOS's REPORT_LIST and
+// REPORT_READ) or, in the desktop app, over fpvOS's SSH where the unit's
+// fpvOS is older than that. The Gallery's Save logs adds a receiver's card
+// logs to the same parts, in its own view (window.fpvosReport,
+// report/report-view.js: Diagnostics).
+// Nothing is sent anywhere: the file is saved on this computer.
+
+function saveFile(bytes, name, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
+  // WebView2 (the Windows app) starts the download after click() returns: a
+  // URL revoked at once is gone by then, and it saves the page instead
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  // the app's window shows no download, and its Save dialog (save.js) takes text only: said where the file went
+  if (desktopApp()) log(`Saved ${name} in ${DOWNLOADS}`);
+}
+
+const UNIT_REPORT = 'the unit\'s own report (its logs in memory, fpvos-diag, the kernel\'s log)';
+// What a report takes from this page and the connected unit:
+// {files, missing, unit, unitName, page} (buildBundle's). receiverHost: where
+// the Gallery reads a receiver's card ("192.168.3.1"), for SSH with no unit
+// connected over serial.
+async function reportParts({ signal = null, onProgress = () => {}, receiverHost = null } = {}) {
+  const files = [], missing = [];
+  const session = state.session, info = state.info, profile = state.profile;
+  const about = info && profile ? profile.meta.describe(info) : null;
+  let got = false;
+  if (!session || !info) missing.push({ what: UNIT_REPORT, why: 'no unit was connected over USB serial (Connect, at the top of the page)' });
+  else if (!about?.fpvos) missing.push({ what: UNIT_REPORT, why: 'the connected unit does not run fpvOS' });
+  else if (state.busy || state.connecting || state.syncing || state.hud?.loading || state.hud?.saving || state.reporting) {
+    missing.push({ what: UNIT_REPORT, why: 'the page was at work on the unit: save a report again once it is done' });
+  } else {
+    state.reporting = true;
+    try {
+      while (tempReading) await new Promise((r) => setTimeout(r, 50));
+      const r = await unitReportSerial(session, { signal, onProgress, log });
+      files.push(...r.files); missing.push(...r.missing);
+      got = r.files.length > 0;
+      if (state.session === session) {
+        try {
+          const text = settingsText(state.hud?.session === session && state.hud.device ? state.hud.device : await readHudConfig(session));
+          if (text) files.push({ path: 'unit/settings.txt', bytes: text, from: 'the unit, over USB serial (the settings this page reads)' });
+        } catch (e) {
+          missing.push({ what: 'unit/settings.txt', why: /not know|invalid command/i.test(e.message) ? 'this unit has no settings to read from here' : e.message });
+        }
+      }
+    } finally {
+      state.reporting = false;
+    }
+  }
+  const app = desktopApp();
+  const hostText = (about?.fpvos && profile.meta.diagnostics?.host) || (!session && receiverHost) || null;
+  if (!got && app && !app.needs({ ssh: 2 }).length && /^\d+\.\d+\.\d+\.\d+$/.test(hostText ?? '') && !state.busy) {
+    const host = hostText.split('.').map(Number);
+    const reaches = !app.systemSsh?.length || app.systemSsh.some((h) => h.port === 22 && h.host.join('.') === hostText);
+    if (!reaches) missing.push({ what: UNIT_REPORT, why: `this version of the desktop app does not reach ${hostText} over SSH: update the app` });
+    else {
+      const r = await unitReportSsh(app.ssh, host, { signal, onProgress, log });
+      if (r.files.length) for (let i = missing.length - 1; i >= 0; i--) if (missing[i].what === UNIT_REPORT) missing.splice(i, 1);
+      files.push(...r.files); missing.push(...r.missing);
+    }
+  }
+  const rev = /\/releases\/([0-9a-f]{40})\//.exec(import.meta.url)?.[1] ?? '';
+  files.unshift({ path: 'companion.log', bytes: `${logText()}\n`, from: 'this page\'s log' });
+  return { files, missing, unit: info ? { ...info, model: about?.model ?? '' } : null, unitName: about?.model ?? '', serials: [...serialsSeen],
+    page: { url: `${location.origin}${location.pathname}`, revision: rev, userAgent: navigator.userAgent, app: app ? `fpvOS Companion app ${app.version} (${app.os})` : '' } };
+}
+
+let reportAbort = null;
+async function saveReport() {
+  if (reportAbort) { reportAbort.abort(); return; }
+  reportAbort = new AbortController();
+  state.reportNote = 'Reading the unit…';
+  render();
+  try {
+    const parts = await reportParts({ signal: reportAbort.signal,
+      onProgress: ({ name }) => { const note = `Reading ${name}…`; if (state.reportNote !== note) { state.reportNote = note; renderReport(); } } });
+    const bundle = await buildBundle(parts);
+    saveFile(bundle.bytes, bundle.name, 'application/zip');
+    const lacks = bundle.manifest.missing.length;
+    state.reportNote = `Saved ${bundle.name} (${formatBytes(bundle.bytes.length)}, ${bundle.manifest.files.length} file${bundle.manifest.files.length === 1 ? '' : 's'}`
+      + `${lacks ? `; ${lacks} thing${lacks === 1 ? '' : 's'} could not be read: its manifest.json says why` : ''}). Attach it to your report.`;
+    log(`report saved: ${bundle.name}, ${bundle.manifest.files.map((f) => f.path).join(', ')}`
+      + `${lacks ? `; missing: ${bundle.manifest.missing.map((m) => `${m.what} (${m.why})`).join('; ')}` : ''}`);
+  } catch (e) {
+    state.reportNote = e.message === 'Canceled' ? 'Canceled: no report was saved.' : `No report was saved: ${e.message}`;
+    if (e.message !== 'Canceled') log(`report not saved: ${e.message}`, 'warn');
+  } finally {
+    reportAbort = null;
+    render();
+  }
+}
+function renderReport() {
+  for (const id of ['save-report', 'flow-report', 'result-report']) {
+    $(id).textContent = reportAbort ? 'Cancel the report' : id === 'save-report' ? 'Save a report' : 'Save a report for a bug report (.zip)';
+  }
+  for (const id of ['report-note', 'flow-report-note', 'result-report-note']) $(id).textContent = state.reportNote;
+}
+// The unit a report would read, for the Diagnostics view to say.
+function reportUnit() {
+  const connected = !!state.link && !state.connecting && !!state.info && !!state.profile;
+  const about = connected ? state.profile.meta.describe(state.info) : null;
+  const app = desktopApp();
+  return { connected, name: about?.model || state.profile?.meta.name || '', fpvos: !!about?.fpvos, ground: !!(connected && state.profile.meta.ground),
+    ssh: !!app && !app.needs({ ssh: 2 }).length };
+}
+window.fpvosReport = { parts: reportParts, save: saveFile, unit: reportUnit, log };
 
 // -------------------------------------------------------------- other tabs --
 
@@ -160,18 +284,22 @@ tabs?.addEventListener('message', async (e) => {
   render();
 });
 
-// Plugged in, or this tab shown again: open a unit this page was allowed
-// before, unless this tab is in the background or another one is at work -
-// or the Flasher Companion app has the unit: its installer comes up on
-// fpvOS's USB id, and a port this page held would shut the app out of it.
-// Connect, pressed by hand, still opens it.
-async function autoConnect(port) {
+// The page opens a unit when Connect is pressed, and never by itself: one left
+// open (the desktop app behind a browser, a second tab) would take a unit
+// from the page at work on it - an update lost its unit that way, the app
+// having opened it as it came back from its restart. The exception is a unit
+// this page itself sent away and waits for: an install under way whose unit
+// comes up on USB again (the recovery a stock unit restarts into), and a unit
+// just told to change its mode or restart (for a minute: state.backBy). A
+// port this page was allowed before is opened for it, as it is plugged in or
+// as this tab is shown again. Not while another tab is at work, nor once the
+// Flasher Companion app has the unit: its installer comes up on fpvOS's USB
+// id, and a port this page held would shut the app out of it.
+const BACK_WITHIN = 60000;
+async function openForInstall(port) {
+  if (state.flow?.status !== 'running' && !(Date.now() < (state.backBy ?? 0))) return;
   if (state.busy || state.link || state.connecting || document.visibilityState !== 'visible') return;
   if (state.recoveryApp) return;
-  // a stock unit's card waiting for its Install: another unit plugged in beside
-  // it is not connected under it (the card would show that unit's firmware,
-  // and the install would look its release up there). Connect still opens it.
-  if (stockReady()) return;
   if (await anotherTabAtWork()) return;
   const ports = port ? [port] : await navigator.serial.getPorts().catch(() => []);
   const p = ports.find(isOurs);
@@ -184,10 +312,26 @@ async function autoConnect(port) {
 // no serial port (the P1 AIO in its USB loader).
 const desktopUsb = () => PROFILES.flatMap((p) => (recipeFor(p)?.usb ?? []).map((u) => ({ ...u, profile: p.meta.id })));
 
+// Connect, in a browser: the one unit on USB that this page was allowed
+// before is opened straight away, with no chooser to go through each time.
+// The chooser comes when there is none or more than one, when a stock unit
+// allowed before is there too (Connect may be for it), and for a unit just
+// let go of by hand or whose port did not open (viaChooser): Connect may be
+// for another one, which only the chooser reaches.
+const viaChooser = new WeakSet();
+async function knownUnit() {
+  const ports = await navigator.serial.getPorts().catch(() => []);
+  const ours = ports.filter(isOurs);
+  if (ours.length !== 1 || viaChooser.has(ours[0])) return null;
+  if (ports.some((p) => !isOurs(p) && preparationsForUsb(p.getInfo()).length)) return null;
+  return ours[0];
+}
+
 // picked: a device from the desktop app's list (fpvosDesktop.devices.take),
-// as the chooser would give it; none: the chooser
+// as the chooser would give it; none: the unit this page knows, else the chooser
 async function connect(picked = null) {
   let port = picked;
+  if (!port && !deviceApi()) port = await knownUnit();
   if (!port) {
     const usb = desktopUsb();
     try {
@@ -230,8 +374,35 @@ async function connect(picked = null) {
   await openPort(port);
 }
 
-async function openPort(port) {
+// What may hold a unit's port: said where an open fails.
+const closeHolders = () => `Close ${desktopApp() ? 'any browser tab of fpvOS Companion' : 'the fpvOS Companion app if it is open, any other tab of this page'}, `
+  + "and any program that may use it (the vendor's PC tool, a configurator, a serial terminal)";
+
+// A unit back on USB after its restart whose port is there and does not open
+// (transports/web-serial.js reopen): something else holds it. Said where the
+// wait is seen, not only in the log; the wait goes on, and ends by itself
+// once the port opens.
+function portHeld() {
+  const text = `The unit is back on USB, but its port does not open: something else is holding it. ${closeHolders()}. `
+    + 'This goes on by itself once the port is free.';
+  log(text, 'warn');
+  $('stage-text').textContent = text;
+  $('stage-text').dataset.warn = '';
+  if (state.flow?.status === 'running') setStep('verify', { detail: text });
+}
+
+function portFree(opened) {
+  delete $('stage-text').dataset.warn;
+  const text = opened ? 'The unit\'s port opened' : 'Waiting for the unit to come back on USB…';
+  log(opened ? 'the unit\'s port is free again: going on' : 'the unit whose port was held left USB', 'debug');
+  $('stage-text').textContent = text;
+  if (state.flow?.status === 'running') setStep('verify', { detail: text });
+}
+
+// again: a retry of an open that just failed (its failure is not logged a second time)
+async function openPort(port, { again = false } = {}) {
   if (state.link || state.busy || state.connecting || !isOurs(port)) return;
+  const before = lastOpenError;
   state.connecting = true;
   const usbProfile = profileForUsb(port.getInfo());
   const link = new WebSerialLink(port, {
@@ -244,6 +415,8 @@ async function openPort(port) {
     onNeedPort: askForPort,
     onPortBack: () => { $('reselect').hidden = true; portRequest = null; if (state.flow) setStep('verify', { pick: null }); },
     onOpenFailed: (p) => askTabsToRelease(usbId(p)),
+    onPortHeld: portHeld,
+    onPortFree: portFree,
   });
   setUnitStatus('connecting', 'Connecting…');
   render();
@@ -251,21 +424,23 @@ async function openPort(port) {
     await link.open();
   } catch (first) {
     // another tab of this page may have it: ask, then try once more
-    log(`open: ${first.message}`, 'warn');
+    log(`open: ${first.message}`, again && first.message === before ? 'debug' : 'warn');
     askTabsToRelease(usbId(port));
     await new Promise((r) => setTimeout(r, 1500));
     try {
       await link.open();
     } catch (e) {
       lastOpenError = e.message;
-      setUnitStatus('error', 'Could not open the port. Close any other tab of this page, and any program that '
-        + "may use it (the vendor's PC tool, a configurator, a serial terminal), then press Connect again.");
-      log(`open: ${e.message}`, 'error');
+      setUnitStatus('error', `Could not open the port. ${closeHolders()}, then press Connect again.`);
+      log(`open: ${e.message}`, again && e.message === before ? 'debug' : 'error');
+      viaChooser.add(port);
       state.connecting = false;
       render();
       return;
     }
   }
+  viaChooser.delete(port);
+  state.backBy = 0;
   state.link = link;
   state.session = usbProfile.transport.protocol.createSession(link, log, usbProfile.transport);
   watchLink(link);
@@ -365,6 +540,7 @@ async function disconnect() {
   const link = state.link;
   if (!link || state.busy) return;
   state.link = null;
+  viaChooser.add(link.port);   // let go of by hand (or for another tab): the next Connect asks which
   await link.close();
   disconnected();
 }
@@ -421,7 +597,7 @@ async function showRecoveryAppUi(choice, dl, port) {
   const { ui } = choice;
   // The app takes the unit from here: let go of every port this page holds -
   // a unit it was connected to, and the stock port just picked - so the app
-  // can open them, and autoConnect leaves fpvOS's installer to the app
+  // can open them, and openForInstall leaves fpvOS's installer to the app
   // (marked first, so nothing opens them again in between).
   state.recoveryApp = dl;
   if (state.link) await disconnect();
@@ -831,7 +1007,7 @@ async function sshInstaller(ssh, { ui, password, signal, begin, done }) {
 }
 
 // The recovery's serial port: in the app, the one that appears; in a browser,
-// a port this page was allowed before opens by itself (autoConnect), else the
+// a port this page was allowed before opens by itself (openForInstall), else the
 // row asks for it.
 // The last port that would not open, and why: the install card says when
 // another program has the recovery's port (a browser's page of this site,
@@ -847,8 +1023,9 @@ async function connectRecovery(profile, ui) {
     if (Date.now() > until) throw new Error('The recovery did not come up on USB within two minutes.');
     if (!state.link && !state.connecting) {
       if (desktopApp()) {
-        try { const port = await navigator.serial.requestPort({ filters, desktopAuto: 3000 }); if (isOurs(port)) await openPort(port); } catch { /* not yet */ }
-        if (/busy/i.test(lastOpenError)) setStep('connect', { detail: 'The unit is up, but another program has its port open: close any fpvOS Companion page in your browser (or its other window). The app keeps trying.' });
+        // a second open that fails as the first did is not logged again (one try every two seconds)
+        try { const port = await navigator.serial.requestPort({ filters, desktopAuto: 3000 }); if (isOurs(port)) await openPort(port, { again: !!lastOpenError }); } catch { /* not yet */ }
+        if (heldByAnother(lastOpenError)) setStep('connect', { detail: `The unit is up, but another program has its port open. ${closeHolders()}. The app keeps trying.` });
       } else if (!asked && Date.now() > until - 110000) {
         asked = true;
         flowDevice('connect', async () => { const port = await navigator.serial.requestPort({ filters }); openPort(port); return port; },
@@ -1550,6 +1727,7 @@ function setProgress({ stage, frac, text }) {
   if (frac != null) $('bar').style.width = `${(frac * 100).toFixed(1)}%`;
   $('bar').dataset.state = stage === 'failed' ? 'failed' : stage === 'done' ? 'done' : 'run';
   $('stage-text').textContent = text;
+  delete $('stage-text').dataset.warn;
   $('cancel').hidden = !state.busy || !['unlock', 'clean', 'upload'].includes(stage);
   const idx = STAGES.indexOf(stage);
   document.querySelectorAll('#stages li').forEach((li, i) => {
@@ -1623,6 +1801,7 @@ async function switchDeviceMode(to) {
   // The unit re-enumerates (bridge mode under other USB IDs): this port is done.
   state.notice = restart ? 'The unit is restarting normally. Connect it again in a few seconds.' : DEVICE_MODE_DONE[to]();
   state.expectMode = to;
+  state.backBy = Date.now() + BACK_WITHIN;   // its return is this page's to open (openForInstall)
   await state.link?.close().catch(() => {});
   render();
 }
@@ -1634,7 +1813,7 @@ const clockNote = () => `From this computer: ${hostLocation().zone || 'its time 
 const syncsClock = (profile) => !!profile?.meta.clock || !!profile?.stages?.postflash?.includes(SEND_LOCATION);
 async function syncTime() {
   const session = state.session;
-  if (!session || state.busy || state.syncing) return;
+  if (!session || state.busy || state.syncing || state.reporting) return;
   state.syncing = true; state.clockNote = 'Setting the time…';
   render();
   try {
@@ -1663,7 +1842,7 @@ function hud() {
 }
 async function hudLoad() {
   const h = hud(), session = state.session;
-  if (!session || h.loading || state.busy) return;
+  if (!session || h.loading || state.busy || state.reporting) return;
   h.loading = true; h.error = null; h.said = null;
   render();
   try {
@@ -1680,7 +1859,7 @@ async function hudLoad() {
 }
 async function hudSave() {
   const h = hud(), session = state.session;
-  if (!session || !h.device || h.saving || state.busy) return;
+  if (!session || !h.device || h.saving || state.busy || state.reporting) return;
   h.saving = true; h.error = null; h.said = 'Saving…';
   render();
   try {
@@ -1986,31 +2165,30 @@ async function connectHere(picked = null) {
 // ---------------------------------------------------------- device list --
 // The desktop app has no chooser for Connect: the units on USB are in a
 // select beside Connect, on every view and nowhere else, polled every second
-// while nothing is connected; Connect opens the one chosen. One unit alone
-// connects by itself, once per time it is plugged in: one on fpvOS anywhere,
-// one on stock in the Flasher (its card only says it is ready).
+// while nothing is connected; Connect opens the one chosen (the one there,
+// when it is alone). None connects by itself.
 // Chrome keeps its own chooser (fpvosDesktop.devices is the app's).
 const deviceApi = () => globalThis.fpvosDesktop?.devices ?? null;
-const devices = { rows: [], chosen: null, polling: false, tried: new Set(), looking: false };
+const devices = { rows: [], chosen: null, polling: false, looking: false };
 const LOOK_FOR_LOADERS = '__usb';
 
 // What a row says: the unit (or what it may be) and where it stands.
 function deviceRow(item) {
   const info = { usbVendorId: item.usbVendorId, usbProductId: item.usbProductId };
   if (item.kind === 'usb') {
-    return { name: 'A unit in its USB bootloader', state: '', auto: false };
+    return { name: 'A unit in its USB bootloader', state: '' };
   }
   const profile = profileForUsb(info);
   if (profile) {
     const same = PROFILES.filter((p) => p.meta.usb.some((u) => u.usbVendorId === info.usbVendorId && u.usbProductId === info.usbProductId));
     const name = item.productName || (same.length === 1 ? profile.meta.name : 'fpvOS unit');
-    return { name, state: '', auto: true };
+    return { name, state: '' };
   }
   const stock = preparationsForUsb(info);
-  if (stock.length === 1) return { name: `${stock[0].ui.name} Stock`, state: '', auto: view() === 'flasher' };
+  if (stock.length === 1) return { name: `${stock[0].ui.name} Stock`, state: '' };
   // every stock P1 has the same port: named by the brand they share ("BETAFPV Stock"); Connect asks which unit
   const brands = new Set(stock.map((c) => c.ui.name.split(' ')[0]));
-  return { name: brands.size === 1 ? `${[...brands][0]} Stock` : 'A unit on stock firmware', state: '', auto: false };
+  return { name: brands.size === 1 ? `${[...brands][0]} Stock` : 'A unit on stock firmware', state: '' };
 }
 
 function deviceListShown() {
@@ -2034,25 +2212,19 @@ async function pollDevices() {
   try {
     devices.rows = await api.list({ filters: CONNECT_FILTERS, desktopUsb: desktopUsb() });
   } catch { devices.rows = []; } finally { devices.polling = false; }
-  // a unit unplugged may connect by itself again when it is back
-  for (const id of devices.tried) if (!devices.rows.some((r) => r.id === id)) devices.tried.delete(id);
   renderDevices();
-  autoConnectOne();
-}
-
-function autoConnectOne() {
-  if (devices.rows.length !== 1 || !deviceListShown() || state.connecting || state.recoveryApp
-    || document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+  // the unit this page just sent away (a mode switch, a restart: state.backBy)
+  // is back, alone on USB: opened, once (a tab does it at the port's connect event)
   const [item] = devices.rows;
-  if (devices.tried.has(item.id) || !deviceRow(item).auto) return;
-  devices.tried.add(item.id);
-  log(`connecting the one unit on USB (${item.label})`, 'debug');
-  connectDevice(item);
+  if (devices.rows.length === 1 && Date.now() < (state.backBy ?? 0) && item.kind !== 'usb'
+    && profileForUsb({ usbVendorId: item.usbVendorId, usbProductId: item.usbProductId })) {
+    state.backBy = 0;
+    connectDevice(item);
+  }
 }
 
 async function connectDevice(item) {
   const api = deviceApi();
-  devices.tried.add(item.id);   // disconnected by hand, it stays so
   let picked;
   try { picked = api.take(item); } catch (e) { log(e.message, 'warn'); pollDevices(); return; }
   if (view() === 'flasher') await connect(picked); else await connectHere(picked);
@@ -2119,7 +2291,7 @@ function chooseDevice() {
 // ------------------------------------------------------------------ views --
 // Home and each function are views of this page, named by the address's #:
 // an anchor inside a view (#ratings, in the Flasher) shows that view.
-const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', flasher: 'FLASHER', gallery: 'GALLERY' });
+const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', flasher: 'FLASHER', gallery: 'GALLERY', diagnostics: 'DIAGNOSTICS' });
 // Former names of views: an old link opens the view by its name now.
 const VIEW_RENAMED = Object.freeze({ dvr: 'gallery' });
 function view() {
@@ -2142,7 +2314,7 @@ function renderView() {
   $('app-name').textContent = VIEW_TITLES[v];
   $('app-name').hidden = !VIEW_TITLES[v];
   document.title = v === 'home' ? 'fpvOS Companion'
-    : `${{ flasher: 'Flasher', configure: 'Configuration', gallery: 'Gallery' }[v]} · fpvOS Companion`;
+    : `${{ flasher: 'Flasher', configure: 'Configuration', gallery: 'Gallery', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
   // Connect / Disconnect, on every view (the unit's name and temperature are in its card)
   const connected = !!state.link;
   // none during a stock unit's install: its flow opens and closes the ports itself
@@ -2189,7 +2361,7 @@ function withTemp(node, name) {
 let tempReading = false;
 async function readTemp() {
   const session = state.session;
-  if (!session || !unitTemp() || tempReading || state.busy || state.syncing || state.hud?.loading || state.hud?.saving
+  if (!session || !unitTemp() || tempReading || state.busy || state.syncing || state.reporting || state.hud?.loading || state.hud?.saving
     || document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
   tempReading = true;
   try {
@@ -2225,6 +2397,8 @@ function renderHome() {
   $('go-configure').hidden = !known || !about.fpvos;
   // the Gallery only with a receiver or goggles on fpvOS connected
   $('go-gallery').hidden = !known || !(state.profile.meta.ground && about.fpvos);
+  // Diagnostics too: its logs and screenshots are a receiver's or goggles' on fpvOS
+  $('go-diagnostics').hidden = !known || !(state.profile.meta.ground && about.fpvos);
   $('home-unit').hidden = !badge || !connected;
   if (badge) {
     $('home-unit-name').textContent = badge.kind === 'install' ? 'This unit runs its stock firmware.' : 'A newer fpvOS is available for this unit.';
@@ -2359,16 +2533,21 @@ function chooseOne(title, text, options) {
 
 // ----------------------------------------------------------------- render --
 
-// the start's auto-connect has had its go (a unit allowed before is open, or none was)
-let lookedAtStart = false;
-
 function render() {
   if (noticeGone()) return;   // it rendered
   renderDevices();
   // Configuration and the Gallery are the connected unit's: never open without
-  // one, and closed by Disconnect (home instead), once the start's auto-connect is done
-  if (['configure', 'gallery'].includes(view()) && lookedAtStart && !state.link && !state.connecting) {
+  // one, and closed by Disconnect (home instead)
+  if (['configure', 'gallery'].includes(view()) && !state.link && !state.connecting) {
     history.replaceState(history.state, '', `${location.pathname}${location.search}#home`);
+  }
+  // Diagnostics is a receiver's or goggles' on fpvOS: not open with no unit,
+  // nor with an air unit or a unit on stock connected
+  if (view() === 'diagnostics' && !state.connecting) {
+    const u = reportUnit();
+    if (!state.link || (state.info && state.profile && !(u.fpvos && u.ground))) {
+      history.replaceState(history.state, '', `${location.pathname}${location.search}#home`);
+    }
   }
   const plan = selection();
   const supported = 'serial' in navigator;
@@ -2589,6 +2768,9 @@ function render() {
   $('stage-download').hidden = !fromCatalog && !state.downloading;
   $('result').hidden = !state.flashed;
   $('result-log').hidden = !state.flashed || state.flashed.ok;
+  $('result-report-row').hidden = $('result-log').hidden;
+  renderReport();
+  window.fpvosDiagnostics?.render();
   if (state.flashed) {
     $('result').dataset.ok = state.flashed.ok;
     $('result').textContent = state.flashed.text;
@@ -2794,7 +2976,7 @@ function init() {
   // a build copied into test-firmware/ while the page was open
   window.addEventListener('focus', () => loadTests());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadTests(); });
-  if (!('serial' in navigator)) { lookedAtStart = true; render(); return; }
+  if (!('serial' in navigator)) return;
 
   // the Flasher connects as its Connect does; elsewhere a stock unit's install goes to the Flasher
   // in the desktop app Connect opens the unit chosen beside it, not a chooser
@@ -2831,6 +3013,7 @@ function init() {
   $('card-exit').onclick = leaveFlow;
   $('flow-go').onclick = flowAction;
   $('flow-log').onclick = () => navigator.clipboard.writeText(logText());
+  for (const id of ['save-report', 'flow-report', 'result-report']) $(id).onclick = saveReport;
   $('netmode').onclick = networkMode;
   for (const to of ['normal', 'bridge']) $(`mode-${to}`).onclick = () => { if (deviceModeOf(state.info) !== to) switchDeviceMode(to); };
   $('mode-restart').onclick = () => switchDeviceMode('normal');
@@ -2885,33 +3068,34 @@ function init() {
     if (state.info) logUnit(state.info);
     render();
   };
-  $('save-log').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([logText()], { type: 'text/plain' }));
-    a.download = `fpvos-flasher-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
-    // WebView2 (the Windows app) starts the download after click() returns: a
-    // URL revoked at once is gone by then, and it saves the page instead
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  // in the app, where the file went: its window shows no download (save.js)
+  $('save-log').onclick = async () => {
+    try {
+      const said = await saveText(logText(), `fpvos-flasher-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
+      if (said) log(said);
+    } catch (e) {
+      log(`The log was not saved: ${e.message}`, 'warn');
+    }
   };
 
   window.addEventListener('beforeunload', (e) => { if (state.busy) e.preventDefault(); });
-  // for the page's own reload onto a newer release (index.html): not while it is at work
-  window.fpvosAtWork = () => !!(state.busy || state.preparing || state.connecting || state.downloading || state.syncing
-    || state.hud?.saving || inFlow() || document.querySelector('dialog[open]') || window.fpvosGalleryAtWork?.());
+  // for the page's own reload onto a newer release (index.html): not while it
+  // is at work, nor under a connected unit (it would not come back by itself).
+  // later: the release came out with the page long open, which may hold a
+  // chosen file too.
+  window.fpvosAtWork = (later = false) => !!(state.busy || state.preparing || state.connecting || state.downloading || state.syncing
+    || state.hud?.saving || inFlow() || document.querySelector('dialog[open]') || window.fpvosGalleryAtWork?.()
+    || window.fpvosDiagnostics?.atWork() || state.link || (later && pickedIsFile()));
   // a file dropped anywhere on the page is a local file; the browser would
   // otherwise open it and leave the page
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => { e.preventDefault(); chooseLocal(e.dataTransfer.files[0]); });
 
-  // plug in = connect, for a unit this page was allowed before
-  navigator.serial.addEventListener('connect', (e) => { if (isOurs(e.target)) autoConnect(e.target); });
+  // the unit an install waits for, plugged in (a port this page was allowed before)
+  navigator.serial.addEventListener('connect', (e) => { if (isOurs(e.target)) openForInstall(e.target); });
   // unplugged: the stock unit whose install has not started
   navigator.serial.addEventListener('disconnect', (e) => { if (state.flow?.port && e.target === state.flow.port) stockUnplugged(); });
-  document.addEventListener('visibilitychange', () => autoConnect());
-  autoConnect().finally(() => { lookedAtStart = true; render(); });
+  document.addEventListener('visibilitychange', () => openForInstall());
 }
 
 init();

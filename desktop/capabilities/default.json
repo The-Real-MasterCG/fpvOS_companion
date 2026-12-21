@@ -35,6 +35,7 @@
     "allow-net-write",
     "allow-net-close",
     "allow-blob-put",
-    "allow-ssh-exec"
+    "allow-ssh-exec",
+    "allow-file-save"
   ]
 }

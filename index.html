@@ -9,28 +9,50 @@
 <script>
 // A copy of this page from the HTTP cache (GitHub Pages lets one be kept ten
 // minutes; the desktop app's web view keeps it across restarts too) can be
-// older than the one deployed, and run that older release's code. Ask the
-// server for the page; when it names another release, load that one (once
+// older than the one deployed, and run that older release's code; so can a
+// page left open across a release (a tab, the app's window). Ask the server
+// for the page at the start, every ten minutes after, and when the page is
+// back in view or in use; when it names another release, load that one (once
 // per release, so a server that keeps answering differently cannot loop).
 // tools/version-site.py writes the revision; a checkout has none.
 // Never under work in progress: the answer can come once an install has
 // started (a slow link), and a reload then cut it short. It waits for the
-// page to be idle (app.js says: fpvosAtWork).
-(async () => {
+// page to be idle (app.js says: fpvosAtWork; asked after the start, also
+// while it holds a connected unit or a chosen file, which a reload would
+// lose). Meanwhile the footer says a newer version is out, with its reload.
+(() => {
   const mine = '%SITE_REVISION%';
   if (!/^[0-9a-f]{40}$/.test(mine)) return;
-  try {
-    const page = await (await fetch(location.href, { cache: 'reload' })).text();
-    const live = /releases\/([0-9a-f]{40})\/app\.js/.exec(page)?.[1];
-    const key = 'fpvos-page-reloaded-for';
-    if (!live || live === mine || sessionStorage.getItem(key) === live) return;
-    const reload = () => {
-      if (window.fpvosAtWork?.()) { setTimeout(reload, 2000); return; }
-      sessionStorage.setItem(key, live);
-      location.reload();
-    };
-    reload();
-  } catch { /* offline: this copy it is */ }
+  const key = 'fpvos-page-reloaded-for';
+  let asked = 0, started = false, waiting = false;
+  const check = async () => {
+    if (waiting || Date.now() - asked < 60000) return;   // back in view and in use come together
+    asked = Date.now();
+    const later = started;
+    started = true;
+    try {
+      const page = await (await fetch(location.href, { cache: 'reload' })).text();
+      const live = /releases\/([0-9a-f]{40})\/app\.js/.exec(page)?.[1];
+      if (!live || live === mine) return;
+      const say = () => {
+        const link = document.getElementById('site-newer');
+        if (link) { link.hidden = false; link.onclick = (e) => { e.preventDefault(); location.reload(); }; }
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', say); else say();
+      if (sessionStorage.getItem(key) === live) return;
+      waiting = true;
+      const reload = () => {
+        if (window.fpvosAtWork?.(later)) { setTimeout(reload, 2000); return; }
+        sessionStorage.setItem(key, live);
+        location.reload();
+      };
+      reload();
+    } catch { /* offline: this copy it is */ }
+  };
+  check();
+  setInterval(check, 600000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('focus', check);
 })();
 </script>
 <!-- The fpvOS Companion desktop app's modules under this page (nothing in a browser). -->
@@ -385,7 +407,9 @@
   #flow-password-row label { display: grid; gap: 6px; color: var(--quiet); font-size: 13.5px; }
   #flow-password { max-width: 320px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); color: var(--text); font: inherit; }
   #flow-note { max-width: 440px; margin: 0 auto 6px; }
-  .flow-links { margin: 6px 0 0; }
+  .flow-links { margin: 6px 0 0; display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: baseline; }
+  .report-note:empty { display: none; }
+  .report-note { overflow-wrap: anywhere; }
   #start[data-flow] > details { text-align: left; }
   #tools { margin-top: 16px; }
   #tools[open] > summary { margin-bottom: 6px; }
@@ -582,6 +606,7 @@
   #bar[data-state="done"] { background: repeating-linear-gradient(90deg, var(--accent) 0 12px, transparent 12px 16px); }
   #bar[data-state="failed"] { background: repeating-linear-gradient(90deg, var(--error) 0 12px, transparent 12px 16px); }
   #stage-text { margin-top: 10px; }
+  #stage-text[data-warn] { color: var(--warn); }
   #stages {
     list-style: none; padding: 0; margin: 10px 0 0; display: flex; gap: 6px 20px; flex-wrap: wrap;
     color: var(--quiet); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
@@ -643,6 +668,7 @@
   main a { color: var(--accent); }
   footer a { color: var(--accent); text-decoration: none; }
   footer a:hover { text-decoration: underline; }
+  #site-newer { color: var(--warn); }
 
   dialog {
     border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px;
@@ -688,6 +714,7 @@
   }
 </style>
 <link rel="stylesheet" href="export/export.css">
+<link rel="stylesheet" href="report/report.css">
 </head>
 <body>
 <header class="top"><div class="in">
@@ -740,22 +767,28 @@
       <a id="home-unit-badge" class="strip-badge" href="#flasher"></a>
     </div>
     <nav class="functions" aria-label="Functions">
+      <a class="function" href="#gallery" id="go-gallery">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/></svg>
+        <span class="function-name">Gallery</span>
+        <p>The recordings on your fpvOS receiver: watch them with their HUD, and export them with it drawn in.</p>
+        <span class="function-go">Open →</span>
+      </a>
       <a class="function" href="#configure" id="go-configure">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
         <span class="function-name">Configuration</span>
         <p>Change the settings of goggles running fpvOS: what each spot of the Canopy HUD shows, or hide it.</p>
         <span class="function-go">Open →</span>
       </a>
+      <a class="function" href="#diagnostics" id="go-diagnostics">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 14l2-3 2 4 2-2"/><path d="M9 18h6"/></svg>
+        <span class="function-name">Diagnostics</span>
+        <p>Something went wrong? Save the flight logs and the unit's own logs as one file to attach to a bug report.</p>
+        <span class="function-go">Open →</span>
+      </a>
       <a class="function" href="#flasher" id="go-flasher">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
         <span class="function-name">Flasher</span>
         <p>Install or update fpvOS on an air unit, receiver or goggles, or take a unit back to stock.</p>
-        <span class="function-go">Open →</span>
-      </a>
-      <a class="function" href="#gallery" id="go-gallery">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/></svg>
-        <span class="function-name">Gallery</span>
-        <p>The recordings on your fpvOS receiver: watch them with their HUD, and export them with it drawn in.</p>
         <span class="function-go">Open →</span>
       </a>
     </nav>
@@ -849,6 +882,9 @@
   <!-- Gallery: the receiver's recordings, exported with the HUD drawn in (export/export-view.js builds it). -->
   <div id="gallery" data-view="gallery" hidden></div>
 
+  <!-- Diagnostics: the logs a bug report needs, saved as one .zip (report/report-view.js builds it). -->
+  <div id="diagnostics" data-view="diagnostics" hidden></div>
+
   <!-- Flasher: Connect and the supported units, then the connected unit. -->
   <div id="flasher" data-view="flasher" hidden>
   <!-- back home, and (flashing can leave a unit to recover by hand) the Flasher's Experimental tag -->
@@ -877,7 +913,9 @@
         <button id="flow-go" class="solid big">Install fpvOS</button>
       </div>
       <p id="flow-note" class="note"></p>
-      <p class="flow-links" id="flow-links" hidden><button id="flow-log" class="link">Copy the log for a bug report</button></p>
+      <p class="flow-links" id="flow-links" hidden><button id="flow-log" class="link">Copy the log for a bug report</button>
+        <button id="flow-report" class="link">Save a report for a bug report (.zip)</button>
+        <span id="flow-report-note" class="note report-note" role="status"></span></p>
     </div>
     <div id="landing-head" class="landing-head landing">
       <h1>Install fpvOS on your device</h1>
@@ -1082,6 +1120,8 @@
     </div>
     <div id="result" hidden></div>
     <button id="result-log" class="link" hidden>Copy the log for a bug report</button>
+    <p id="result-report-row" class="flow-links" hidden><button id="result-report" class="link">Save a report for a bug report (.zip)</button>
+      <span id="result-report-note" class="note report-note" role="status"></span></p>
     <!-- what a stock unit reports of itself, on one line -->
     <div id="unit-more"><dl id="unit-info" hidden></dl></div>
     <!-- Back to the unit's stock firmware: a bank switch where stock is kept
@@ -1110,7 +1150,9 @@
         <button id="copy-log" class="link">Copy</button>
         <button id="save-log" class="link">Save</button>
         <button id="clear-log" class="link">Clear</button>
+        <button id="save-report" class="link" title="One .zip: this log and, from the unit connected, its own logs. Saved on this computer; nothing is sent.">Save a report</button>
       </div>
+      <p id="report-note" class="note report-note" role="status"></p>
       <div id="log" role="log"></div>
     </details>
   </section>
@@ -1119,6 +1161,8 @@
     <a href="https://github.com/gehee/fpvOS">fpvOS</a> · open firmware for FPV VRX and VTX
     <!-- the deployed commit, filled in by tools/version-site.py -->
     <span id="site-commit"></span>
+    <!-- shown by the page's first script when the site has a newer release than this page -->
+    <a id="site-newer" href="" hidden>· a newer version is out: reload</a>
   </footer>
 </main>
 
@@ -1145,5 +1189,6 @@
 </dialog>
 <script type="module" src="app.js"></script>
 <script type="module" src="export/export-view.js"></script>
+<script type="module" src="report/report-view.js"></script>
 </body>
 </html>

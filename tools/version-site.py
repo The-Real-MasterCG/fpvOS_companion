@@ -44,6 +44,11 @@ def version_site(site, revision):
                         '<link rel="stylesheet" href="export/export.css">'):
         if html.count(unversioned) == 1:
             html = html.replace(unversioned, unversioned.replace('"export/', f'"{prefix}/export/'))
+    # Diagnostics (report/): the same.
+    for unversioned in ('<script type="module" src="report/report-view.js"></script>',
+                        '<link rel="stylesheet" href="report/report.css">'):
+        if html.count(unversioned) == 1:
+            html = html.replace(unversioned, unversioned.replace('"report/', f'"{prefix}/report/'))
     # The footer names the commit this page was deployed from.
     commit = '<span id="site-commit"></span>'
     if html.count(commit) == 1:

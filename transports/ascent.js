@@ -31,6 +31,8 @@ export const CMD = Object.freeze({
   STOCK_ROOT: 202,       // fpvOS VRX: its stock system's SHA-256 (stages/vrx-stock-restore.js)
   GET_CONFIG: 203,       // fpvOS goggles: the settings this page may change, "key: value" lines (hud-config.js)
   SET_CONFIG: 204,       // fpvOS goggles: a change to them, applied whole or refused (hud-config.js)
+  REPORT_LIST: 207,      // fpvOS: the unit's report made anew and its files listed (report/sources.js)
+  REPORT_READ: 208,      // fpvOS: a piece of one of them
 });
 
 const CMD_NAME = Object.fromEntries(Object.entries(CMD).map(([k, v]) => [v, k]));

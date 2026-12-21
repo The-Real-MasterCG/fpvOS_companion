@@ -11,6 +11,11 @@
 //   - an app with no built-in password (a development build): the card asks
 //     for it; left empty, the bootloader steps
 //
+//   - a report (app.js reportParts, report/sources.js): with no unit on a
+//     serial port, a receiver's own logs are read over fpvOS's SSH at the
+//     address its card is read at, by the page's fixed commands;
+//     an app that does not list that address is not asked
+//
 //   CHROME=/path/to/chrome node test/desktop-ssh-check.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,7 +37,8 @@ const FPVOS = { path: '/dev/cu.usbmodem3101', usbVendorId: 0x1d6b, usbProductId:
 const FAKE_APP = `(() => {
   const fake = JSON.parse(sessionStorage.getItem('fake') ?? '{}');
   Object.defineProperty(globalThis, 'FPVOS_DESKTOP', { value: Object.freeze({ version: '1.2.7', os: fake.os ?? 'macos',
-    modules: { serial: 1, usb: 1, driver: 1, net: 1, ssh: 2 }, usb: [{ vendorId: 0x1d6b, productId: 0x0100 }], net: [{ vendorId: 0x1d6b, productId: 0x0101 }], secrets: fake.secrets ?? [] }) });
+    modules: { serial: 1, usb: 1, driver: 1, net: 1, ssh: 2 }, usb: [{ vendorId: 0x1d6b, productId: 0x0100 }], net: [{ vendorId: 0x1d6b, productId: 0x0101 }], secrets: fake.secrets ?? [],
+    ...(fake.systemSsh ? { systemSsh: fake.systemSsh } : {}) }) });
   const calls = window.__calls = [], execs = window.__execs = [], blobs = new Map();
   window.__ports = [${JSON.stringify(SIRIUS)}];
   window.__TAURI__ = { core: { Channel: class { onmessage = null; }, invoke: async (cmd, args) => {
@@ -46,6 +52,16 @@ const FAKE_APP = `(() => {
       case 'blob_put': { const id = blobs.size + 1; blobs.set(id, args.length ?? args.byteLength ?? 0); return id; }
       case 'ssh_exec': {
         const e = args.exec;
+        // fpvOS's own SSH, on the computer's network (fake.fpvos: a receiver there, answering a report's commands)
+        if (e.system) {
+          execs.push({ command: e.command, user: e.user, password: e.password, system: e.system.host.join('.') + ':' + e.system.port });
+          if (!fake.fpvos) throw 'no answer from ' + e.system.host.join('.') + ':22';
+          if (/fpvos-version/.test(e.command)) return { exitStatus: 0, text: '2026.12.alpha9\\n' };
+          if (/^fpvos-diag/.test(e.command)) return { exitStatus: 0, text: '===== fpvos-diag =====\\nmodel: a fake receiver\\n' };
+          if (/^dmesg/.test(e.command)) return { exitStatus: 0, text: '[    0.000000] Booting Linux\\n' };
+          if (/kestrel-gnd\\/current\\.log/.test(e.command)) return { exitStatus: 0, text: 'kestrel: started\\n' };
+          return { exitStatus: 3, text: '' };
+        }
         execs.push({ command: e.command, user: e.user, secret: e.secret, password: e.password, remote: e.link?.remote, input: args.input ? blobs.get(args.input) : 0 });
         args.onEvent.onmessage?.({ hostKey: 'fake' });
         if (/reboot/.test(e.command) && fake.reboot) throw fake.reboot;   // the link gone since the staging
@@ -89,6 +105,33 @@ async function card(fake, unit = 'P1 HD VRX') {
 
 try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_APP });
+
+  // 0. a report with no unit on a serial port: the receiver's own logs over
+  // fpvOS's SSH, where its card is read; fixed commands, root
+  // (first: the last install below leaves the page at work, and it then asks before it is left)
+  const report = async (fake) => {
+    runs += 1;
+    await cdp('Page.navigate', { url: `${harness.origin}/?run=${runs}#nothing` });
+    await until(`document.readyState === 'complete'`, 10000, 'blank load (report)');
+    await js(`sessionStorage.setItem('fake', ${JSON.stringify(JSON.stringify(fake))}); localStorage.clear()`);
+    await cdp('Page.navigate', { url: `${harness.origin}/?run=${runs}b#flasher` });
+    await until(`document.readyState === 'complete' && !!globalThis.fpvosDesktop?.devices && !!window.fpvosReport`, 10000, 'page loaded (report)');
+    return js(`window.fpvosReport.parts({ receiverHost: '192.168.3.1' }).then((p) => ({ files: p.files.map((f) => f.path + ' <- ' + f.from), missing: p.missing, app: p.page.app, execs: window.__execs }))`);
+  };
+  const both = [{ host: [192, 168, 2, 1], port: 22 }, { host: [192, 168, 3, 1], port: 22 }];
+  const got = await report({ fpvos: true, systemSsh: both });
+  check(got.files.join('; ') === 'companion.log <- this page\'s log; unit/diag.txt <- the unit, over SSH (192.168.3.1); unit/dmesg.txt <- the unit, over SSH (192.168.3.1); unit/kestrel-gnd.log <- the unit, over SSH (192.168.3.1)',
+    `report over SSH: ${got.files.join('; ')}`);
+  check(got.missing.length === 0, `report over SSH, missing: ${JSON.stringify(got.missing)}`);
+  check(/^fpvOS Companion app 1\.2\.7 \(macos\)$/.test(got.app), `report: the app named "${got.app}"`);
+  check(got.execs.length === 11 && got.execs.every((x) => x.system === '192.168.3.1:22' && x.user === 'root' && x.password === 'root'), `report over SSH: ${JSON.stringify(got.execs.slice(0, 2))} (${got.execs.length})`);
+  check(/fpvos-version/.test(got.execs[0]?.command ?? ''), `report over SSH: first asked ${got.execs[0]?.command}`);
+  // nobody answers there: said, and the page's log alone
+  const silent = await report({ systemSsh: both });
+  check(silent.files.length === 1 && silent.missing.some((m) => /not read over SSH at 192\.168\.3\.1: .*no answer/.test(m.why)) && silent.execs.length === 1, `report, no answer: ${JSON.stringify(silent)}`);
+  // an app from before it reached a receiver's address: not asked, and why
+  const older = await report({ fpvos: true, systemSsh: [{ host: [192, 168, 2, 1], port: 22 }] });
+  check(older.execs.length === 0 && older.files.length === 1 && older.missing.some((m) => /does not reach 192\.168\.3\.1 over SSH: update the app/.test(m.why)), `report, an older app: ${JSON.stringify(older)}`);
 
   // 1. staged with the app's secret: no bootloader, on to the installer's port
   await card({ secrets: ['betafpv-p1-stock-root'] });

@@ -9,16 +9,28 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const script = /<script>((?:(?!<\/script>)[\s\S])*%SITE_REVISION%(?:(?!<\/script>)[\s\S])*)<\/script>/.exec(html)?.[1];
 const MINE = 'a'.repeat(40), LIVE = 'b'.repeat(40);
 
+// later(): the page's next look at the server (its ten-minute timer, the tab
+// back in view, the window in use again), with the clock moved on by ms.
 async function run({ live = LIVE, atWork, stored = {} }) {
-  const timers = [];
-  const env = { reloads: 0, stored, timers,
-    fetch: async () => ({ text: async () => `<script type="module" src="releases/${live}/app.js"></script>` }),
+  const timers = [], listeners = {};
+  const link = { hidden: true, onclick: null };
+  const listen = (on) => (type, fn) => { (listeners[`${on}:${type}`] ??= []).push(fn); };
+  const env = { reloads: 0, stored, timers, link, live, now: 1e12, every: null, asks: 0,
+    fetch: async () => { env.asks++; return { text: async () => `<script type="module" src="releases/${env.live}/app.js"></script>` }; },
     location: { href: 'https://example.test/', reload: () => { env.reloads++; } },
     sessionStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
-    window: { fpvosAtWork: atWork },
-    setTimeout: (fn, ms) => { timers.push({ fn, ms }); } };
-  new Function('fetch', 'location', 'sessionStorage', 'window', 'setTimeout', script.replace('%SITE_REVISION%', MINE))(
-    env.fetch, env.location, env.sessionStorage, env.window, env.setTimeout);
+    window: { fpvosAtWork: atWork, addEventListener: listen('window') },
+    document: { readyState: 'complete', hidden: false, getElementById: (id) => (id === 'site-newer' ? link : null), addEventListener: listen('document') },
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); },
+    setInterval: (fn, ms) => { env.every = { fn, ms }; },
+    Date: { now: () => env.now } };
+  env.later = async (ms, by = 'timer') => {
+    env.now += ms;
+    if (by === 'timer') env.every.fn(); else for (const fn of listeners[by] ?? []) fn();
+    await new Promise((r) => setImmediate(r));
+  };
+  new Function('fetch', 'location', 'sessionStorage', 'window', 'document', 'setTimeout', 'setInterval', 'Date', script.replace('%SITE_REVISION%', MINE))(
+    env.fetch, env.location, env.sessionStorage, env.window, env.document, env.setTimeout, env.setInterval, env.Date);
   await new Promise((r) => setImmediate(r));
   return env;
 }
@@ -47,4 +59,51 @@ test('a newer release found while an install runs: no reload until the page is i
   env.timers.shift().fn();
   assert.equal(env.reloads, 1);
   assert.equal(env.stored['fpvos-page-reloaded-for'], LIVE);
+});
+
+test('a page left open across a release: asked again every ten minutes and back in view, then reloaded', async () => {
+  const env = await run({ live: MINE, atWork: () => false });
+  assert.equal(env.every.ms, 600000);
+  assert.equal(env.reloads, 0);
+  assert.equal(env.link.hidden, true, 'said newer on the deployed release');
+  await env.later(600000);
+  assert.equal(env.asks, 2);
+  assert.equal(env.reloads, 0);
+  env.live = LIVE;                                  // released while the page was open
+  await env.later(5000, 'document:visibilitychange');
+  assert.equal(env.asks, 2, 'asked again within the minute');
+  await env.later(60000, 'window:focus');
+  assert.equal(env.asks, 3);
+  assert.equal(env.reloads, 1);
+  assert.equal(env.stored['fpvos-page-reloaded-for'], LIVE);
+});
+
+test('found after the start, the page says so and waits for what a reload would lose', async () => {
+  const how = [];
+  let holds = true;                                 // a connected unit, a chosen file: app.js counts them when asked "later"
+  const env = await run({ live: MINE, atWork: (later) => { how.push(later); return later && holds; } });
+  env.live = LIVE;
+  await env.later(600000);
+  assert.deepEqual(how, [true], 'not asked as later than the start');
+  assert.equal(env.reloads, 0, 'reloaded under a connected unit');
+  assert.equal(env.link.hidden, false, 'a newer version is not said in the footer');
+  let stopped = false;
+  env.link.onclick({ preventDefault: () => { stopped = true; } });   // its link: the reload, now
+  assert.equal(stopped && env.reloads, 1);
+  env.reloads = 0;
+  await env.later(600000);                          // no second look while it waits
+  assert.equal(env.asks, 2);
+  holds = false;
+  env.timers.shift().fn();
+  assert.equal(env.reloads, 1);
+});
+
+test('at the start, the first look is not a later one; a release already reloaded for is said, not reloaded again', async () => {
+  const how = [];
+  const first = await run({ atWork: (later) => { how.push(later); return false; } });
+  assert.deepEqual(how, [false]);
+  assert.equal(first.reloads, 1);
+  const again = await run({ atWork: () => false, stored: { 'fpvos-page-reloaded-for': LIVE } });
+  assert.equal(again.reloads, 0);
+  assert.equal(again.link.hidden, false);
 });

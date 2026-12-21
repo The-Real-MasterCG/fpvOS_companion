@@ -219,6 +219,18 @@ read over its USB network (the VRX Pro: kestrel-gnd's web server at
 192.168.3.1, from kestrel-gnd b02e3a57, some 14 MB/s). Design, formats and
 limits: [docs/EXPORT.md](docs/EXPORT.md).
 
+## Diagnostics
+
+**Diagnostics** (`#diagnostics`) collects what a bug report needs into one
+`.zip` saved on this computer: a receiver's logs of the last flights (kept on
+its card while SYSTEM › Debug is on; over USB, or from the card's folder), the
+connected unit's own logs (in its memory: its app's log, `fpvos-diag`'s report,
+the kernel's log), screenshots of the receiver's screen taken there (the video
+with the HUD over it) and this page's log. **Save a report**, under the page's
+log, saves the same without the card. Serial numbers and network hardware
+addresses are replaced by a short hash, recordings are never included, and
+nothing is sent anywhere: [docs/LOGS.md](docs/LOGS.md).
+
 ## What the page checks
 
 - Archives: `.zip` (zip64 too), `.xz`, `.gz`, `.tar` and any nesting; their

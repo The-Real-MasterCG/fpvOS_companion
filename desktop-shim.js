@@ -6,7 +6,8 @@
 // names) and carries bytes.
 //
 //   fpvosDesktop       the app: { version, os, modules, needs(), usb, driver,
-//                      net, ssh } for the page's recipes (desktop-*.js)
+//                      net, ssh } for the page's recipes (desktop-*.js), and
+//                      file for its Save buttons (save.js)
 //   navigator.serial   Web Serial on the `serial` module (ports, a chooser,
 //                      connect/disconnect events polled once a second)
 //   navigator.hid      WebHID on the `usb` module, for the devices the app
@@ -151,6 +152,12 @@
       });
     },
   });
+  const file = Object.freeze({
+    // Text as a file where the user says (file 1): the system's Save dialog,
+    // on Downloads with `name` filled in. Resolves the path it was written
+    // to, null when cancelled.
+    saveText: (name, text) => call('file_save', { name, text }),
+  });
 
   const app = Object.freeze({
     version: given.version ?? '0',
@@ -159,10 +166,13 @@
     secrets: Object.freeze([...(given.secrets ?? [])]),
     usbIds: Object.freeze([...(given.usb ?? [])]),
     netIds: Object.freeze([...(given.net ?? [])]),
+    // the hosts `ssh` 2 reaches on this computer's own network: [{ host: [a, b, c, d], port }]
+    // ([] from an app that does not say: the page then asks, and the app answers)
+    systemSsh: Object.freeze([...(given.systemSsh ?? [])]),
     // What `wanted` ({ module: version }) this app lacks: [] when it has it all.
     needs: (wanted = {}) => Object.entries(wanted).filter(([m, v]) => !((modules[m] ?? 0) >= v)).map(([m, v]) => `${m} ${v}`),
     rawHid: modules.usb >= 1,
-    serial: serialModule, usb, driver, net, ssh,
+    serial: serialModule, usb, driver, net, ssh, file,
     // the page's device list (below, with navigator.serial)
     get devices() { return devices; },
   });

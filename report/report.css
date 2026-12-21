@@ -1,0 +1,34 @@
+/* Diagnostics (report/report-view.js): the page's own panels and buttons
+   (index.html), and what is its own here. */
+#diagnostics .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
+#diagnostics .panel-head h2 { flex: none; }
+#diag-start .lead { max-width: 640px; }
+.diag-say { margin: 10px 0 0; color: var(--text); font-size: 14px; line-height: 1.45; }
+.diag-say:empty { display: none; }
+.diag-sessions { display: grid; gap: 6px; margin-top: 12px; }
+.diag-sessions:empty { display: none; }
+.diag-session {
+  display: grid; grid-template-columns: auto 240px 1fr; gap: 4px 12px; align-items: baseline;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 14px;
+}
+.diag-session:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.diag-session input { accent-color: var(--accent); margin: 0; align-self: center; }
+.diag-when { font-variant-numeric: tabular-nums; }
+.diag-what { color: var(--quiet); font-size: 13px; }
+.diag-tools { margin: 10px 0 0; display: flex; gap: 18px; }
+.diag-tools[hidden] { display: none; }
+#diag-save-panel .flash-row { margin-top: 0; }
+.diag-result { flex: 1; min-width: 220px; font-size: 14px; overflow-wrap: anywhere; }
+.diag-missing { margin: 12px 0 0; padding: 0 0 0 18px; color: var(--quiet); font-size: 13.5px; line-height: 1.45; }
+.diag-missing[hidden] { display: none; }
+.diag-missing b { color: var(--text); font-weight: 600; }
+.diag-about { margin-top: 14px; font-size: 13px; line-height: 1.45; }
+@media (max-width: 560px) { .diag-session { grid-template-columns: auto 1fr; } .diag-what { grid-column: 2; } }
+.diag-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+.diag-shots:empty { display: none; }
+.diag-shot { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--ground); }
+.diag-shot a { display: block; line-height: 0; }
+.diag-shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.diag-shot figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 10px; font-size: 13px; color: var(--quiet); }
+.diag-shot figcaption label { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.diag-shot input { accent-color: var(--accent); margin: 0; }

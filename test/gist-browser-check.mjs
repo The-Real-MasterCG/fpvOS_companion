@@ -100,7 +100,10 @@ const text = (selector) => js(`document.querySelector(${JSON.stringify(selector)
 
 async function open(query) {
   await cdp('Page.navigate', { url: `${base}${query}` });
-  await until("document.readyState === 'complete' && document.querySelector('#unit-info') && !document.querySelector('#unit-info').hidden", 10000, 'auto-connect');
+  // Connect, by hand: the page opens no unit by itself
+  await until("document.readyState === 'complete' && !document.querySelector('#header-connect').hidden", 10000, 'the page, before Connect');
+  await js("document.querySelector('#header-connect').click()");
+  await until("document.querySelector('#unit-info') && !document.querySelector('#unit-info').hidden", 10000, 'the unit\'s card');
 }
 async function choose(value) {
   await js("document.querySelector('#release-button').click()");

@@ -50,3 +50,10 @@ opt-level = 2
 # app already open. macOS hands links over itself (src/handover.rs).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
+# Windows: WebView2's own "Save as" (Ctrl+S, the right-click menu) off
+# (src/page_save.rs), through WebView2's events. Tauri hands over its
+# controller as these crates' types: the versions are Tauri's own.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

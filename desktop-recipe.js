@@ -4,6 +4,11 @@
 // unit goes to the Flasher Companion as before.
 export const desktopApp = (app = globalThis.fpvosDesktop) => (app?.needs ? app : null);
 
+// A port that would not open because something else has it open, by what the
+// system says: "Access is denied" on Windows (COM11: Access is denied.),
+// "Resource busy" on macOS and Linux.
+export const heldByAnother = (message) => /busy|access is denied|in use/i.test(String(message ?? ''));
+
 // The recipe a profile offers here, or null (a browser, or none).
 export const recipeFor = (profile, app = desktopApp()) => (app && profile?.meta.preparation?.recipe) || null;
 

@@ -57,6 +57,8 @@ jobs:
         run: node test/gist-browser-check.mjs
       - name: Browser integration (the desktop app, a unit in its bootloader)
         run: node test/desktop-loader-check.mjs
+      - name: Browser integration (the desktop app, Save)
+        run: node test/desktop-save-check.mjs
       - name: Browser check screenshots
         # what the page showed when a step failed
         if: failure()

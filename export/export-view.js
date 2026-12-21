@@ -27,6 +27,7 @@ import { copyToComputer, forgetCopies } from './copies.js';
 import { SoftPlayer } from './soft-player.js';
 import { filmstrip } from './filmstrip.js';
 import { listHttp, HttpFile, DEFAULT_HOST, deleteHttp, thumbUrl } from './receiver-http.js';
+import { saveText, DOWNLOADS } from '../save.js';
 
 // The receiver's web server (?dvrHost= for another, as the browser check's)
 const HTTP_HOST = new URLSearchParams(location.search).get('dvrHost') || DEFAULT_HOST;
@@ -175,6 +176,7 @@ function html() {
           <div class="dvr-data-buttons"><button type="button" id="dvr-csv" class="pill">Save CSV</button></div>
         </div>
       </div>
+      <div id="dvr-saved" class="note" role="status"></div>
     </div>
     <div id="export-result" hidden></div>
     <div class="dvr-foot">
@@ -741,6 +743,7 @@ async function edit(r) {
   state.current = r;
   $('export-name').textContent = r.name;
   $('export-result').hidden = true;
+  $('dvr-saved').textContent = '';
   renderGo();
   const video = $('export-video'), canvas = $('export-overlay');
   video.pause();
@@ -815,14 +818,18 @@ async function renderDetails(r, token) {
   $('dvr-readings-row').hidden = !tracks.meta;
 }
 const stem = (name) => name.replace(/\.mp4$/i, '');
-function saveText(text, name, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+// A recording's data saved as a file (save.js), and in the app where it went:
+// its window shows no download.
+async function saveData(text, name) {
+  const note = $('dvr-saved');
+  note.textContent = '';
+  delete note.dataset.state;
+  try {
+    note.textContent = await saveText(await text, name, 'text/csv') ?? '';
+  } catch (e) {
+    note.textContent = `Not saved: ${e.message}`;
+    note.dataset.state = 'failed';
+  }
 }
 // The gyro as Gyroflow's .gcsv; the readings as CSV. Returned as text (the browser check).
 async function gyroCsv(r) {
@@ -1149,7 +1156,10 @@ async function exportCurrent({ toMemory = false, decode = 'auto' } = {}) {
     try {
       handle = await window.showSaveFilePicker({ id: 'fpvos-export', suggestedName: name,
         types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }] });
-    } catch { return null; }
+    } catch (e) {
+      // cancelled; a picker that fails otherwise: exported to memory and downloaded
+      if (e.name === 'AbortError') return null;
+    }
   }
   state.exporting = true;
   pausePreview();
@@ -1184,11 +1194,13 @@ async function exportCurrent({ toMemory = false, decode = 'auto' } = {}) {
   $('dvr-back-list').hidden = false;
   $('export-cancel').hidden = true;
   renderGo();
+  // the app's window shows no download: said where it went
+  const downloaded = res.ok && res.blob && !toMemory && inDesktopApp();
   const result = $('export-result');
   result.hidden = false;
   result.dataset.ok = String(res.ok);
   const message = res.ok
-    ? `Exported ${name}: ${size(res.bytes)}, ${res.pictures} pictures in ${res.seconds.toFixed(1)} s (${(keptUs(r) / 1e6 / res.seconds).toFixed(1)}× real time${res.decoder === 'software' ? ', decoded in software' : ''})${handle ? ', saved.' : '.'}`
+    ? `Exported ${name}: ${size(res.bytes)}, ${res.pictures} pictures in ${res.seconds.toFixed(1)} s (${(keptUs(r) / 1e6 / res.seconds).toFixed(1)}× real time${res.decoder === 'software' ? ', decoded in software' : ''})${handle ? ', saved.' : downloaded ? `, saved in ${DOWNLOADS}.` : '.'}`
     : /canceled/i.test(res.message) ? 'Export canceled.' : `Export failed: ${res.message}`;
   result.textContent = message;
   // the data tracks: kept in the copy, or left out and why
@@ -1209,6 +1221,7 @@ async function exportCurrent({ toMemory = false, decode = 'auto' } = {}) {
     a.textContent = `Save ${name}`;
     a.className = 'export-save';
     result.append(' ', a);
+    if (downloaded) a.addEventListener('click', (e) => { if (e.isTrusted) a.textContent = `Saved ${name} again in ${DOWNLOADS}`; });
     if (!toMemory) a.click();
   }
   state.last = { ok: res.ok, message, blob: res.blob || null, decoder: res.decoder || null, seconds: res.seconds, pictures: res.pictures, tracks: res.tracks || null };
@@ -1269,8 +1282,8 @@ function init() {
   $('dvr-copy-cancel').addEventListener('click', () => { $('dvr-copy-cancel').textContent = 'Cancel'; toList(); });
   const cur = () => state.current;
   $('dvr-hud').addEventListener('click', () => { cur().edit.hud = !cur().edit.hud; cur().edit.touched = true; edit(cur()); });
-  $('dvr-gcsv').addEventListener('click', async () => saveText(await gyroCsv(cur()), `${stem(cur().name)}.gcsv`, 'text/csv'));
-  $('dvr-csv').addEventListener('click', async () => saveText(await readingsText(cur()), `${stem(cur().name)}-data.csv`, 'text/csv'));
+  $('dvr-gcsv').addEventListener('click', () => saveData(gyroCsv(cur()), `${stem(cur().name)}.gcsv`));
+  $('dvr-csv').addEventListener('click', () => saveData(readingsText(cur()), `${stem(cur().name)}-data.csv`));
   for (const id of ['export-codec', 'export-quality']) {
     $(id).addEventListener('click', (e) => {
       const b = e.target.closest('button');

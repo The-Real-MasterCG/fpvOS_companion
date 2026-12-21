@@ -28,6 +28,9 @@
   // ?openFails=N: after the user picks a port again, it fails to open N times
   // (held by something else), then opens
   fake.openFailsLeft = Number(params.get('openFails') ?? 0);
+  // ?held=MS: the unit back from its first restart is in getPorts(), and its
+  // port does not open for MS (something else has it), then does
+  const heldMs = Number(params.get('held') ?? 0);
   fake.starts = []; fake.rebootPayloads = [];
   const serial = new EventTarget();
   let A = null;   // protocol module, loaded on first use
@@ -55,6 +58,7 @@
       fake.opens = (fake.opens ?? 0) + 1;
       if (!this.dev.present || this.dev.port !== this) throw new DOMException('Failed to open serial port.', 'NetworkError');
       if (fake.requested && fake.openFailsLeft > 0) { fake.openFailsLeft--; throw new DOMException('Failed to open serial port.', 'NetworkError'); }
+      if (Date.now() < (fake.heldUntil ?? 0)) throw new DOMException('Failed to open serial port.', 'NetworkError');
       if (this.readable) throw new DOMException('The port is already open.', 'InvalidStateError');
       A = A || await import('/transports/ascent.js');
       this.readable = new ReadableStream({ start: (c) => { this.ctrl = c; } });
@@ -300,6 +304,30 @@
         out.set(body, 4);
         return this.send(f, out);
       }
+      // an fpvOS unit's own report (report/sources.js), as fpvOS's receiver.c
+      // answers REPORT_LIST and REPORT_READ; ?noReport for an fpvOS from
+      // before them ("invalid command or state"). window.__fake.report: its files.
+      if ((f.cmd === C.REPORT_LIST || f.cmd === C.REPORT_READ) && this.custom) {
+        const refuse = (text) => this.send(f, this.struct(68, (i32, str) => { i32(0, -1); str(4, text); }));
+        if (params.has('noReport')) return refuse('invalid command or state');
+        const files = fake.report ??= {
+          'kestrel-gnd.log': `kestrel: started\n${'link: 40 Mbit/s, the picture is clean\n'.repeat(4000)}kestrel: the last line\n`,
+          'diag.txt': '===== fpvos-diag =====\nmodel: a fake unit\ng1 1d6b:0104 serial=fpvos-ar9311 udc=musb\n    link/ether 02:1a:2b:3c:4d:5e brd ff:ff:ff:ff:ff:ff\n===== end =====\n',
+          'dmesg.txt': '[    0.000000] Booting Linux\n',
+        };
+        (fake.reportRequests ??= []).push(f.cmd);
+        const reply = (body) => { const out = new Uint8Array(4 + body.length); out.set(body, 4); return this.send(f, out); };
+        if (f.cmd === C.REPORT_LIST) {
+          return reply(new TextEncoder().encode(Object.entries(files).map(([n, t]) => `${n}\t${new TextEncoder().encode(t).length}\n`).join('')));
+        }
+        const v = new DataView(f.payload.buffer, f.payload.byteOffset, f.payload.byteLength);
+        if (f.payload.length < 14 || f.payload.at(-1) !== 0) return refuse('invalid read');
+        const offset = v.getUint32(0, true), length = v.getUint32(8, true);
+        const wanted = files[new TextDecoder().decode(f.payload.subarray(12, -1))];
+        if (!length || length > 60 * 1024) return refuse('invalid read');
+        if (wanted === undefined) return refuse('no such report file');
+        return reply(new TextEncoder().encode(wanted).subarray(offset, offset + length));
+      }
       // ?stockRoot=SHA256: a VRX on fpvOS that reports the stock system it keeps
       if (f.cmd === C.STOCK_ROOT && this.custom && params.get('stockRoot')) {
         return this.send(f, this.struct(68, (i32, str) => { i32(0, 0); str(4, params.get('stockRoot')); }));
@@ -318,6 +346,7 @@
       setTimeout(() => {
         device = new FakeUnit(mode);
         fake.mode = mode;
+        if (heldMs && fake.heldUntil == null) fake.heldUntil = Date.now() + heldMs;
         if (fake.regrant) {
           granted.push(device.port);
           fire('connect', device.port);
@@ -336,6 +365,13 @@
     old.port.lose();
     granted = granted.filter((p) => p !== old.port);
     fire('disconnect', old.port);
+  };
+  // The unit plugged in again after fake.unplug(): a new port, allowed as before.
+  fake.plug = () => {
+    device = new FakeUnit(params.get('airMode') ?? 'normal');
+    fake.mode = device.mode;
+    granted.push(device.port);
+    fire('connect', device.port);
   };
   // Another unit plugged in beside the first: a port this page was allowed
   // before, on fpvOS (the first stays as it is).

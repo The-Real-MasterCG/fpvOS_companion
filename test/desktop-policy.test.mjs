@@ -50,6 +50,21 @@ test('the stock passwords: named by the page only where the app sends them', () 
   assert.ok(!remotes.includes('192.168.2.1'));
 });
 
+test('fpvOS\'s SSH on the computer\'s network: every address the page asks, and no other', () => {
+  const body = /pub const SYSTEM_SSH: &\[\(\[u8; 4\], u16, &str\)\] = &\[([\s\S]*?)\n\];/.exec(policy)?.[1];
+  assert.ok(body, 'policy.rs has no SYSTEM_SSH');
+  const app = [...body.matchAll(/\(\[(\d+), (\d+), (\d+), (\d+)\], (\d+),/g)].map((m) => `${m.slice(1, 5).join('.')}:${m[5]}`);
+  // a report's read of a unit's own logs (app.js reportParts): where each fpvOS profile says its unit is
+  const page = new Set(PROFILES.map((p) => p.meta.diagnostics?.host).filter(Boolean).map((h) => `${h}:22`));
+  // and the P1 AIO's recipe, to fpvOS on its USB network
+  for (const m of read('../recipes/p1-aio-recipe.js').matchAll(/system: \{ host: \[(\d+), (\d+), (\d+), (\d+)\], port: (\d+)/g)) page.add(`${m.slice(1, 5).join('.')}:${m[5]}`);
+  assert.deepEqual([...page].sort(), ['192.168.2.1:22', '192.168.3.1:22']);
+  assert.deepEqual([...app].sort(), [...page].sort());
+  // the report's commands are the page's own, each whole; it logs in as fpvOS's root
+  const sources = read('../report/sources.js');
+  assert.match(sources, /system: \{ host, port: 22, connectTimeoutMs: 4000 \}, user: 'root', password: 'root', command \}/);
+});
+
 test('the app\'s commands: the site, and no page on this computer by default', () => {
   const urls = JSON.parse(read('../desktop/capabilities/default.json')).remote.urls;
   assert.deepEqual(urls, ['https://gehee.github.io/*']);

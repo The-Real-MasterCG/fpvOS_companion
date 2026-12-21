@@ -11,6 +11,8 @@
 //!   net     TCP to a unit over its USB network (RNDIS), the app's own stack
 //!   ssh     a command on a unit over `net`, with the app's named secrets;
 //!           2: or on fpvOS over the system's own network (policy::SYSTEM_SSH)
+//!   file    text the page saves (the log, a recording's data): the system's
+//!           Save dialog, then the file written where it says
 //!
 //! The app injects only `FPVOS_DESKTOP` (desktop_info: version, modules) into
 //! the page; the page's shim builds its APIs on the commands below.
@@ -34,6 +36,9 @@ mod gist;
 mod handover;
 mod helper;
 mod net;
+// (its two rules are tested on every system; only Windows has the webview they are for)
+#[cfg_attr(not(windows), allow(dead_code))]
+mod page_save;
 mod policy;
 mod scramble;
 mod serial;
@@ -54,7 +59,7 @@ const LIVE_PAGE: &str = "https://gehee.github.io/fpvOS_companion/";
 /// The module API's versions. A module's version goes up when the page can
 /// do something with it that an older app cannot; the page's recipes say
 /// which they need, and ask for a newer app when this one is older.
-const MODULES: &[(&str, u32)] = &[("serial", 1), ("usb", 1), ("driver", 1), ("net", 1), ("ssh", 2)];
+const MODULES: &[(&str, u32)] = &[("serial", 1), ("usb", 1), ("driver", 1), ("net", 1), ("ssh", 2), ("file", 1)];
 
 /// A checkout's page the app was started on (--page http://127.0.0.1:PORT/):
 /// its origin, "http://127.0.0.1:8781". The one address on this computer that
@@ -374,6 +379,42 @@ fn ssh_exec(blobs: State<'_, Blobs>, exec: net::Exec, input: Option<u32>, on_eve
     )
 }
 
+// ---- file ------------------------------------------------------------------
+
+/// A file's name alone, whatever the page sent: nothing that names a folder,
+/// and no character Windows refuses.
+fn file_name(name: &str) -> String {
+    let name: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
+    let name = name.trim().trim_start_matches('.');
+    if name.is_empty() { "fpvos.txt".into() } else { name.into() }
+}
+
+/// Text the page saves as a file (the log, a recording's gyro or readings):
+/// the system's Save dialog, opened on Downloads with the page's name for the
+/// file, then the file written. The path it went to; none when cancelled.
+///
+/// The window's own download is no Save: with no download handler of the
+/// app's, wry's default one allows every download, which on every system
+/// writes it into Downloads with no dialog, and on Windows also marks it
+/// handled, which hides WebView2's download dialog (ICoreWebView2
+/// DownloadStartingEventArgs, Handled). A click on Save then showed nothing.
+#[tauri::command(async)]
+fn file_save(window: tauri::WebviewWindow, name: String, text: String) -> Result<Option<String>, String> {
+    let name = file_name(&name);
+    let mut dialog = window.dialog().file().set_parent(&window).set_file_name(&name);
+    if let Ok(dir) = window.path().download_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    // the file's own kind first in the dialog's list, so Windows keeps its extension
+    if let Some((_, ext)) = name.rsplit_once('.').filter(|(_, e)| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric())) {
+        dialog = dialog.add_filter(format!(".{ext}"), &[ext]);
+    }
+    let Some(picked) = dialog.blocking_save_file() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(path.display().to_string()))
+}
+
 /// The page to start on, and, for a checkout on this computer, its origin
 /// (DEV_PAGE).
 fn page_url(args: &[String]) -> (Url, Option<String>) {
@@ -522,12 +563,13 @@ fn main() {
             net_close,
             blob_put,
             ssh_exec,
+            file_save,
         ])
         .setup(move |app| {
             if let Some(origin) = &dev_page {
                 app.add_capability(dev_capability(origin))?;
             }
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(page.clone()))
+            let _window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(page.clone()))
                 .title("fpvOS Companion")
                 .inner_size(900.0, 860.0)
                 .min_inner_size(420.0, 500.0)
@@ -550,6 +592,10 @@ fn main() {
                     false
                 })
                 .build()?;
+            // Ctrl+S and the right-click menu's "Save as" would save the web
+            // page itself, not what the page's Save buttons save.
+            #[cfg(windows)]
+            page_save::turn_off(&_window);
             // fpvos-companion:// links. Windows and Linux know the scheme from
             // the installer (setup.exe, the .deb); the zip and the AppImage
             // register it here, for this copy of the app, on every start.
@@ -739,6 +785,16 @@ mod acl_tests {
         assert_eq!(super::start_page(Some("http://192.168.1.10:8781/")), (Url::parse(super::LIVE_PAGE).unwrap(), None));
         assert_eq!(super::start_page(Some("https://gehee.github.io/fpvOS_companion/preview/")).1, None);
         assert_eq!(super::start_page(Some("http://localhost:8781/")).1.as_deref(), Some("http://localhost:8781"));
+    }
+
+    #[test]
+    fn a_saved_file_is_named_without_a_folder() {
+        assert_eq!(super::file_name("fpvos-flasher-2026-12-20T19-12-34-622Z.log"), "fpvos-flasher-2026-12-20T19-12-34-622Z.log");
+        assert_eq!(super::file_name("DVR 12.gcsv"), "DVR 12.gcsv");
+        assert_eq!(super::file_name("../../etc/passwd"), "-..-etc-passwd");
+        assert_eq!(super::file_name("C:\\Windows\\a.log"), "C--Windows-a.log");
+        assert_eq!(super::file_name(" .. "), "fpvos.txt");
+        assert_eq!(super::file_name(""), "fpvos.txt");
     }
 
     fn quoted_after<'a>(text: &'a str, start: &str, end: &str) -> Vec<&'a str> {

@@ -5,8 +5,10 @@
 //     administrator prompt) until asked for
 //   - a stock P1 (Sirius): listed, never connected by itself (it asks which
 //     unit); its row asks, then the chosen unit's install
-//   - one SteadyDigital on stock, in the Flasher: connected by itself, once
-//   - one fpvOS unit: connected by itself, and not again once that failed
+//   - one SteadyDigital on stock, in the Flasher: listed, not connected by
+//     itself; Connect opens its install card
+//   - one fpvOS unit: listed and left alone, also back from a restart (a
+//     browser tab may be installing on it); Connect opens it
 //   - two units: neither connected by itself
 //   - the plug opens the same list as a menu; Escape closes it
 //   - "Look for it": the USB access asked for, then a unit in its bootloader
@@ -96,9 +98,13 @@ try {
   await until(`!document.querySelector('#device').hidden && document.querySelector('#device-title').textContent === 'Install fpvOS' && /P1 HD VRX/.test(document.querySelector('#from-sub').textContent)`, 5000, 'the chosen unit\'s install');
   check(await js(`document.querySelector('#device-select').disabled && !document.querySelector('#device-select').hidden`), 'the select open to change during an install');
 
-  // one SteadyDigital on stock, in the Flasher: its install card by itself, once
+  // one SteadyDigital on stock, in the Flasher: listed, not connected by itself; Connect opens its install card
   await page('#flasher', [STEADY]);
-  await until(`!document.querySelector('#device').hidden && document.querySelector('#device-title').textContent === 'Install fpvOS' && /SteadyDigital/.test(document.querySelector('#from-sub').textContent)`, 6000, 'one stock unit connected by itself');
+  await until(listed(1), 4000, 'one stock unit listed in the Flasher');
+  await sleep(2500);
+  check(await js(`document.querySelector('#flow').hidden && document.querySelector('#device').hidden`), 'the Flasher: a stock unit connected by itself');
+  await click('#header-connect');
+  await until(`!document.querySelector('#device').hidden && document.querySelector('#device-title').textContent === 'Install fpvOS' && /SteadyDigital/.test(document.querySelector('#from-sub').textContent)`, 6000, 'Connect: the stock unit\'s install card');
   // home: a stock unit is not taken to the Flasher by itself
   await page('#home', [STEADY]);
   await until(listed(1), 4000, 'the select lists it on home');
@@ -106,15 +112,28 @@ try {
   check(await js(`document.body.dataset.view === 'home' && document.querySelector('#flow').hidden && document.querySelector('#device').hidden`), 'home: a stock unit connected by itself');
   await harness.screenshot('devices-home');
 
-  // one fpvOS unit: connected by itself (the fake port refuses), and not again
+  // one fpvOS unit: listed and left alone, also as it comes back from a
+  // restart (a browser tab may be installing on it: the app left open must
+  // not take its port); Connect opens it (the fake port refuses), once
   await page('#home', [FPVOS]);
-  await until(`window.__calls.includes('serial_open')`, 6000, 'one fpvOS unit connected by itself');
+  await until(listed(1), 4000, 'the fpvOS unit listed');
+  check(JSON.stringify(await rows()) === JSON.stringify(['P1 ground unit - fpvOS']), `fpvOS row: ${await rows()}`);
+  check(!await js(`!!document.querySelector('#auto-connect')`), 'an Auto-connect switch is in the page');
+  await sleep(2500);
+  check(await count('serial_open') === 0, 'the app opened the one unit by itself');
+  await js(`window.__ports = []`);
+  await until(listed(0), 4000, 'the unit gone');
+  await js(`window.__ports = [${JSON.stringify(FPVOS)}]`);   // back from its restart
+  await until(listed(1), 4000, 'the unit back');
+  await sleep(2500);
+  check(await count('serial_open') === 0, 'the app opened the unit as it came back');
+  await click('#header-connect');
+  await until(`window.__calls.includes('serial_open')`, 4000, 'Connect opened the unit');
   await until(`!document.querySelector('#header-connect').disabled`, 8000, 'the failed open settled');
   const opens = await count('serial_open');
   await sleep(3000);
-  check(await count('serial_open') === opens, 'the same unit connected by itself again after it failed');
+  check(await count('serial_open') === opens, 'the unit whose open failed was opened again by itself');
   await harness.screenshot('devices-fpvos-failed');
-  check(JSON.stringify(await rows()) === JSON.stringify(['P1 ground unit - fpvOS']), `fpvOS row: ${await rows()}`);
   check(!await js(`document.querySelector('#header-connect').hasAttribute('data-connected')`) && await js(`document.querySelector('#header-connect .label').textContent`) === 'Connect', 'Connect says connected after a failed open');
 
   // two units: neither by itself; Connect opens the one chosen

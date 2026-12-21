@@ -2,9 +2,14 @@
 // the caller; this module only owns port/stream lifetime and reconnection.
 import { LinkLostError, sleep } from './ascent.js';
 
+// A port that is there and has not opened for this long is held by something
+// else (another program, the desktop app, a tab of another browser): a unit
+// just back from a restart opens at once, or is not listed yet.
+export const HELD_MS = 4000;
+
 export class WebSerialLink {
   constructor(port, { serial = { baudRate: 115200, bufferSize: 65536 }, acceptPort = () => true,
-    filters = [], onNeedPort, onPortBack, onOpenFailed, log = () => {} } = {}) {
+    filters = [], onNeedPort, onPortBack, onOpenFailed, onPortHeld, onPortFree, log = () => {} } = {}) {
     this.port = port;
     this.serial = serial;
     this.acceptPort = acceptPort;
@@ -13,6 +18,10 @@ export class WebSerialLink {
     this.onPortBack = onPortBack;
     // a port that would not open (another tab or program may hold it)
     this.onOpenFailed = onOpenFailed;
+    // while a unit is waited for (reopen): its port is there and stays shut
+    // (onPortHeld), then opened or left USB (onPortFree(opened))
+    this.onPortHeld = onPortHeld;
+    this.onPortFree = onPortFree;
     this.log = log;
     this.onBytes = null;
     this.onClose = null;
@@ -78,14 +87,21 @@ export class WebSerialLink {
     const seen = new Set();
     const once = (msg) => { if (!seen.has(msg)) { seen.add(msg); this.log(msg, 'debug'); } };
     let lastStatus = 0, pickedFails = 0;
+    // A port this page may open, there and not opening: since when, and the
+    // one said to be held. No pick is asked for meanwhile (the page has the
+    // port: picking it again changes nothing), and the wait is the long one.
+    const failing = new Map();
+    let held = null, everHeld = false;
     for (;;) {
       if (signal?.aborted) throw new Error('Cancelled.');
       const waited = Date.now() - start;
-      if (!asked && this.onNeedPort && (requireSelection || waited > 10000)) {
+      if (!asked && !held && this.onNeedPort && (requireSelection || waited > 10000)) {
         asked = true;
         this.onNeedPort().then((p) => { picked = p; pickedFails = 0; this.log(`reconnect: port picked, USB ${id(p)}`, 'debug'); });
       }
-      if (waited > (asked ? Math.max(timeoutMs, 5 * 60000) : timeoutMs)) throw new Error('The device did not come back.');
+      if (waited > (asked || everHeld ? Math.max(timeoutMs, 5 * 60000) : timeoutMs)) {
+        throw new Error(held ? 'The device came back, but its port did not open: something else is holding it.' : 'The device did not come back.');
+      }
       const allowed = requireSelection ? [] : await navigator.serial.getPorts();
       const ports = allowed.filter((p) => this.acceptPort(p.getInfo()));
       if (waited - lastStatus >= 15000) {
@@ -102,6 +118,8 @@ export class WebSerialLink {
       const candidates = picked ? [picked] : ports.includes(originalPort)
         ? [originalPort] : ports.length <= 1 ? ports : [];
       if (!picked && !candidates.length && ports.length > 1) once(`reconnect: ${ports.length} ports of this kind; waiting for a pick`);
+      for (const p of failing.keys()) if (!candidates.includes(p)) failing.delete(p);
+      if (held && !failing.has(held)) { held = null; this.onPortFree?.(false); }
       for (const p of candidates) {
         if (!this.acceptPort(p.getInfo())) continue;
         try {
@@ -114,6 +132,7 @@ export class WebSerialLink {
             continue;
           }
           if (asked) this.onPortBack?.();
+          if (held) this.onPortFree?.(true);
           this.log(`reconnect: opened USB ${id(p)} after ${Math.round((Date.now() - start) / 1000)} s`, 'debug');
           return;
         } catch (e) {
@@ -121,11 +140,20 @@ export class WebSerialLink {
             + `did not open: ${e?.name ?? 'Error'}: ${e?.message ?? e}`);
           await this.close(); /* not up yet, or the old dead port */
           this.onOpenFailed?.(p, e);
+          // there, allowed, and shut for seconds: held (a picked port has its own words below)
+          if (p !== picked) {
+            if (!failing.has(p)) failing.set(p, Date.now());
+            if (held !== p && Date.now() - failing.get(p) >= HELD_MS) {
+              held = p; everHeld = true;
+              this.log(`reconnect: USB ${id(p)} is there and has not opened for ${Math.round((Date.now() - failing.get(p)) / 1000)} s: held by something else`, 'debug');
+              this.onPortHeld?.(p, e);
+            }
+          }
           // The port the user picked keeps failing: say why, where they see
           // it, and offer the pick again rather than retrying it in silence.
           if (p === picked && ++pickedFails >= 6) {
             this.log(`The port you picked (USB ${id(p)}) does not open: ${e?.message ?? e} `
-              + 'Close any other flasher tab or program using it, then select the device again.', 'warn');
+              + 'Close the fpvOS Companion app if it is open, and any other flasher tab or program using the port, then select the device again.', 'warn');
             picked = null; asked = false; pickedFails = 0;
           }
         }

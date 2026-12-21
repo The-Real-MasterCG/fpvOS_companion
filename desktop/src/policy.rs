@@ -35,7 +35,12 @@ pub const NET: &[(u16, u16, &str)] = &[
 /// `ssh` over the computer's own network (not a USB link of the app's):
 /// fpvOS on a unit's USB network, which every system brings up itself
 /// (CDC NCM/ECM). (address, port, what it is)
-pub const SYSTEM_SSH: &[([u8; 4], u16, &str)] = &[([192, 168, 2, 1], 22, "fpvOS on a P1 unit's USB network")];
+pub const SYSTEM_SSH: &[([u8; 4], u16, &str)] = &[
+    ([192, 168, 2, 1], 22, "fpvOS on an air unit's USB network"),
+    // (a report's read of a receiver's own logs, where its fpvOS is older than
+    // the report over the serial port: report/sources.js unitReportSsh)
+    ([192, 168, 3, 1], 22, "fpvOS on a receiver's USB network"),
+];
 
 pub fn system_ssh_allowed(host: [u8; 4], port: u16) -> bool {
     SYSTEM_SSH.iter().any(|&(h, p, _)| (h, p) == (host, port))
@@ -141,6 +146,16 @@ mod tests {
         assert!(serial_allowed(0x1d6b, 0x0104) && serial_allowed(0x1d77, 0xa4a2));
         // a USB-serial adapter, a 3D printer's board: not ours
         assert!(!serial_allowed(0x0403, 0x6001) && !serial_allowed(0x1a86, 0x7523) && !serial_allowed(0x1d6b, 0x0100));
+    }
+    #[test]
+    fn system_ssh_is_fpvos_on_usb_only() {
+        assert!(system_ssh_allowed([192, 168, 2, 1], 22) && system_ssh_allowed([192, 168, 3, 1], 22));
+        // another port there, a stock unit's address, a home network's usual gateways
+        assert!(!system_ssh_allowed([192, 168, 3, 1], 80) && !system_ssh_allowed([192, 168, 3, 1], 2222));
+        assert!(!system_ssh_allowed([192, 168, 3, 100], 22) && !system_ssh_allowed([192, 168, 3, 99], 22));
+        assert!(!system_ssh_allowed([192, 168, 1, 1], 22) && !system_ssh_allowed([192, 168, 0, 1], 22) && !system_ssh_allowed([10, 0, 0, 1], 22));
+        assert!(!system_ssh_allowed([127, 0, 0, 1], 22));
+        assert_eq!(SYSTEM_SSH.len(), 2);
     }
     #[test]
     fn a_secret_only_goes_to_its_unit() {

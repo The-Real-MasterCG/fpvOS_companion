@@ -4,7 +4,7 @@
 // The P1 AIO recipe itself: p1-aio-recipe.test.mjs, p1-aio-loader.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { desktopApp, recipeFor, stepsOf, runRecipe } from '../desktop-recipe.js';
+import { desktopApp, heldByAnother, recipeFor, stepsOf, runRecipe } from '../desktop-recipe.js';
 import { FPVOS_P1_AIO } from '../devices/fpvos-p1-aio.js';
 import { PROFILES } from '../devices/index.js';
 import { P1_AIO_RECIPE } from '../recipes/p1-aio-recipe.js';
@@ -50,4 +50,11 @@ test('the panel\'s .fwu and password go to the recipe', async () => {
 
 test('a browser gets no run', async () => {
   await assert.rejects(runRecipe(P1_AIO_RECIPE, 'check', { fwu: new Blob([]), app: null }), /desktop app/);
+});
+
+test('a port something else has open, as each system says it', () => {
+  for (const said of ['COM11: Access is denied.', 'the fake port is busy', '/dev/cu.usbmodem1101: Resource busy', 'Device or resource busy'])
+    assert.equal(heldByAnother(said), true, said);
+  for (const said of ['', undefined, 'COM11: The system cannot find the file specified.', 'No such file or directory'])
+    assert.equal(heldByAnother(said), false, String(said));
 });
