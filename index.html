@@ -499,6 +499,7 @@
   .view-top .view-back { margin: 0; }
   #home { padding: 4px 0 8px; }
   #home .lead { max-width: 560px; }
+  #home .home-gap { min-height: 2lh; }
   .functions { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 26px 0 10px; }
   .function { display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; padding: 18px 18px 16px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line); color: var(--text); text-decoration: none;
@@ -727,7 +728,8 @@
   <!-- Home: the Companion's functions, one card each. A later one is one
        more card and one more view. -->
   <section id="home" data-view="home">
-    <p class="lead">Set up your fpvOS goggles and receivers, and install fpvOS on supported units, from this browser over USB; watch and export your recordings with the HUD.</p>
+    <!-- Where the introduction was: its two lines' space, kept so the cards stay put -->
+    <p class="lead home-gap" aria-hidden="true"></p>
     <!-- News for the unit plugged in (its name, firmware and Connect are in the top bar):
          a newer fpvOS for it, or fpvOS for a unit still on stock -->
     <div class="unit-strip" id="home-unit" data-kind="ok" hidden>
