@@ -294,8 +294,12 @@ with its own copy of the workflow: one from before `/alpha/` drops that page
 until the workflow is run by hand from `main` (`gh workflow run pages.yml --ref main`).
 
 The live page lists every fpvOS release, unless its commit has
-`tools/live-catalog.json` (`{"releases": []}`): then it publishes none and says
-so; a test catalog (a gist's id in the catalog box) still installs.
+`tools/live-catalog.json`. With `{"releases": []}` it publishes none and says
+so; a test catalog (a gist's id in the catalog box) still installs. With
+`{"catalog": "https://..."}` it offers that catalog instead, as another page's
+`tools/<page>-catalog.json` does: a gist's `catalog.json` pinned to one revision
+(`https://gist.githubusercontent.com/<user>/<id>/raw/<revision>/catalog.json`,
+made with `tools/make-gist-catalog.mjs`), its images beside it.
 To publish the releases again, delete that file and move `live` to the commit.
 
 ## License
