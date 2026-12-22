@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import { enterDracoBootloader, enterP1Bootloader, loadDracoRecovery, prepareDracoRecovery,
   DRACO_RECOVERY_MANIFEST_SHA256 } from '../stages/p1-bootstrap.js';
 import { DRACO_RAM_FILES, sha256 } from '../transports/p1-hid.js';
+import { FPVOS_DRACO } from '../devices/fpvos-draco.js';
 
 const fetchAssets = async (url) => new Response(await fs.readFile(new URL('../assets/fpvos-draco-updater/browser-v1/' + new URL(url).pathname.split('/').pop(), import.meta.url)));
 const portAt = (productId, events = []) => ({ getInfo: () => ({ usbVendorId: 0x1d6b, usbProductId: productId }),
@@ -46,4 +47,10 @@ test('a tampered Draco manifest or image stops before any device is opened', asy
 test('the SteadyDigital recovery set is never accepted for a Draco (wrong board, wrong hashes)', async () => {
   const sd = async (url) => new Response(await fs.readFile(new URL('../assets/steadydigital-updater/browser-v1/' + new URL(url).pathname.split('/').pop(), import.meta.url)));
   await assert.rejects(loadDracoRecovery({ fetcher: sd }), /Draco recovery manifest SHA-256 mismatch/);
+});
+
+test('the Draco is a receiver, and its recovery names the stock it is for as the unit does', async () => {
+  assert.equal(FPVOS_DRACO.meta.ground, true, 'Configuration and the Gallery take it');
+  const { manifest } = await loadDracoRecovery({ fetcher: fetchAssets });
+  assert.deepEqual(manifest.supported_stock_firmware, ['HGLRC_VRXPro_V2.0.0B07']);
 });

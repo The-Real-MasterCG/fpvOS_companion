@@ -7,7 +7,7 @@
   "source_commit": "1f0d97e891e6c7b2b351f92369b1bd6fad1f6960",
   "build_config": "draco_defconfig",
   "supported_stock_firmware": [
-    "V2.0.0_2007"
+    "HGLRC_VRXPro_V2.0.0B07"
   ],
   "files": {
     "kernel.img": {

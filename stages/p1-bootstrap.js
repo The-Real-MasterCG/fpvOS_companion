@@ -8,7 +8,7 @@ export const P1_GND_RECOVERY_MANIFEST_SHA256 = '859f81890502beb8728d8b7227695323
 export const STEADYDIGITAL_RECOVERY_BASE = new URL('../assets/steadydigital-updater/browser-v1/', import.meta.url);
 export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'c4fd120a5f9cd2f40c56f1ba945a4026e845892894792424fdeee57ac2dd38f6';
 export const DRACO_RECOVERY_BASE = new URL('../assets/fpvos-draco-updater/browser-v1/', import.meta.url);
-export const DRACO_RECOVERY_MANIFEST_SHA256 = 'b9cd19ab4700061180da961c9fb1761ee2130376088320554585a8c2bbc707c5';
+export const DRACO_RECOVERY_MANIFEST_SHA256 = '430cc8ffcffbc60b4b92a3eb19851811292e7c75196c11690c7a536da9c2b344';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {
   const response = await fetcher(new URL(name, base), { signal, cache: 'no-store' });
   if (!response.ok) throw new Error(`Cannot load ${label} recovery ${name}: HTTP ${response.status}.`);
