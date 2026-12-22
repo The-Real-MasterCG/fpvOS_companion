@@ -6,9 +6,9 @@ export const P1_RECOVERY_MANIFEST_SHA256 = 'f4ae4fd24001e835b70102c6fb5dde95ab21
 export const P1_GND_RECOVERY_BASE = new URL('../assets/p1-gnd-updater/browser-v1/', import.meta.url);
 export const P1_GND_RECOVERY_MANIFEST_SHA256 = '859f81890502beb8728d8b722769532313066f26870419b6bf560c5bb149bd2c';
 export const STEADYDIGITAL_RECOVERY_BASE = new URL('../assets/steadydigital-updater/browser-v1/', import.meta.url);
-export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'f5861b397fad63d70493bc1da4963a28759fe882b53c71cd01e6d7813ec1fcb3';
+export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'c4fd120a5f9cd2f40c56f1ba945a4026e845892894792424fdeee57ac2dd38f6';
 export const DRACO_RECOVERY_BASE = new URL('../assets/fpvos-draco-updater/browser-v1/', import.meta.url);
-export const DRACO_RECOVERY_MANIFEST_SHA256 = 'c05fea8ca47ec7002b43bf97722b2988af420f608b6724e91b9fbdf05ba3c5f3';
+export const DRACO_RECOVERY_MANIFEST_SHA256 = 'b9cd19ab4700061180da961c9fb1761ee2130376088320554585a8c2bbc707c5';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {
   const response = await fetcher(new URL(name, base), { signal, cache: 'no-store' });
   if (!response.ok) throw new Error(`Cannot load ${label} recovery ${name}: HTTP ${response.status}.`);
