@@ -6,7 +6,8 @@
 //   - a stock P1 (Sirius): listed, never connected by itself (it asks which
 //     unit); its row asks, then the chosen unit's install
 //   - one SteadyDigital on stock, in the Flasher: listed, not connected by
-//     itself; Connect opens its install card
+//     itself; Connect asks which unit it is (the Draco looks the same on
+//     stock), then opens its install card
 //   - one fpvOS unit: listed and left alone, also back from a restart (a
 //     browser tab may be installing on it); Connect opens it
 //   - two units: neither connected by itself
@@ -104,6 +105,8 @@ try {
   await sleep(2500);
   check(await js(`document.querySelector('#flow').hidden && document.querySelector('#device').hidden`), 'the Flasher: a stock unit connected by itself');
   await click('#header-connect');
+  await until(`document.querySelector('#unit-choice').open`, 6000, 'Connect: which unit');
+  await js(`[...document.querySelectorAll('#unit-choice-options button')].find((b) => b.textContent === 'Skyzone SteadyDigital').click()`);
   await until(`!document.querySelector('#device').hidden && document.querySelector('#device-title').textContent === 'Install fpvOS' && /SteadyDigital/.test(document.querySelector('#from-sub').textContent)`, 6000, 'Connect: the stock unit\'s install card');
   // home: a stock unit is not taken to the Flasher by itself
   await page('#home', [STEADY]);
