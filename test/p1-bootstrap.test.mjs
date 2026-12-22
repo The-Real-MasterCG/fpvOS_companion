@@ -467,6 +467,24 @@ test('a failed SteadyDigital preparation writes the HID trace into the log, befo
   assert.equal(d.writes.filter((w) => w.address !== d.layout.magic).length, 0);
 });
 
+test('SteadyDigital: the whole recovery lands byte for byte in 15-byte frames, then boots', async () => {
+  const d = new FakeHid('v2'), fingerprints = await d.fingerprints();
+  // lengths that end on a full frame, one byte over it, and on 16 left (a
+  // 16-byte body is a transfer setup to the loader, never data)
+  const images = { 'kernel.img': 15 * 200, 'skyzone-steadydigital.dtb': 15 * 80 + 1, 'recovery-initrd.img': 15 * 70 + 16 };
+  const files = Object.entries(images).map(([name, n]) => ({ name, bytes: Uint8Array.from({ length: n }, (_, i) => (i * 7 + n) & 255) }));
+  await prepareSteadyDigitalRecovery(d, { assets: { manifest: { bootloaders: { v2: { fingerprints } } }, files }, readTimeout: 20 });
+  const at = { 'kernel.img': 0x24400000, 'skyzone-steadydigital.dtb': 0x22080000, 'recovery-initrd.img': 0x26000000 };
+  for (const { name, bytes } of files) {
+    assert.deepEqual(d.get(at[name], bytes.length), bytes, name);
+    const sent = d.writes.filter((w) => w.address >= at[name] && w.address < at[name] + bytes.length);
+    assert.equal(sent.length, Math.ceil(bytes.length / 15), `${name}: frames`);
+    assert.ok(sent.every((w) => w.bytes <= 15), `${name}: a frame over one packet`);
+  }
+  assert.deepEqual(d.booted.args.map((a) => parseInt(a, 16)), [0x24400000, 0x26000000, 0x22080000]);
+  assert.equal(d.opened, false);
+});
+
 // Detection ('auto'): the v1 probe first, the v2 one only once v1 got no reply.
 const V1_MAGIC = MAGIC, V2_MAGIC = 0x2febebd0;
 async function autoPolicy(device) {

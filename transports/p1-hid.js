@@ -261,7 +261,7 @@ export class P1HidRecovery {
       const count = Math.min(this.readChunk, size - offset);
       // Input report 4 is only 64 bytes. The protocol adds 48 bytes of headers.
       // readChunk is the data bytes per reply (P1: 16 → 64-byte report; the
-      // SteadyDigital's bootloader answers 8 → 56-byte report).
+      // SteadyDigital is asked for 8 → 56-byte report).
       let finish, fail;
       const reply = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
       reply.catch(() => {}); // A disconnect can reject while sendReport is still pending.
@@ -393,8 +393,8 @@ export class P1HidRecovery {
     await this.send(4, setup('uftr', data.length, address));
     for (let offset = 0; offset < data.length;) {
       // The vendor handler treats every 16-byte body as a transfer setup.
-      // writeChunk is the data bytes per frame (P1: 960; the SteadyDigital's
-      // bootloader only commits 8 per frame — a 56-byte report, like its reads).
+      // writeChunk is the data bytes per frame (v1: 960; the v2 loader takes
+      // one 64-byte packet per frame: 15).
       let count = Math.min(this.writeChunk, data.length - offset); if (count === 16) count = 8;
       await this.send(4, data.subarray(offset, offset + count)); offset += count;
       if (data.length > 1024) this.progress({ address, bytes: offset, total: data.length });

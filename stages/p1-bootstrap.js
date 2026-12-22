@@ -77,15 +77,17 @@ async function prepareP1(device, { stockVersion, signal, fetcher, assets: preloa
 // The Draco GND: the same v2 bootloader and steps as the P1 (16-byte reads,
 // 15-byte write frames, crc32-verified uploads), with its own recovery set.
 export const prepareDracoRecovery = (device, options = {}) => prepareP1(device, options, DRACO_RAM_FILES, loadDracoRecovery, 'Draco');
-// SteadyDigital: same v2 bootloader, but it reads and commits 8 data bytes per
-// frame and truncates commands over 16 characters, so the images are written
-// directly (bootm checks the uImage CRCs) and booted with short `set` commands.
+// SteadyDigital: the same v2 bootloader, which takes frames of one 64-byte
+// packet: 15 data bytes a write (the layout's own size) and commands of 15
+// characters, so the images are booted with short `set` commands. It is read
+// 8 bytes at a time. Its frames are at most 1000 a second: at 8 bytes a write,
+// as this was until 2026-12-21, the recovery took 12 minutes.
 export async function prepareSteadyDigitalRecovery(device, { signal, fetcher, assets: preloaded, progress = () => {}, log = () => {}, readTimeout } = {}) {
   progress('Downloading and checking SteadyDigital recovery…');
   const assets = preloaded ?? await loadSteadyDigitalRecovery({ fetcher, signal });
   const all = assets.files.reduce((n, f) => n + f.bytes.length, 0);
   let base = 0;
-  const link = new P1HidRecovery(device, { stockVersion: '2.1.2', ramFiles: STEADYDIGITAL_RAM_FILES, readChunk: 8, writeChunk: 8, label: 'SteadyDigital', signal, log, ...(readTimeout && { readTimeout }),
+  const link = new P1HidRecovery(device, { stockVersion: '2.1.2', ramFiles: STEADYDIGITAL_RAM_FILES, readChunk: 8, label: 'SteadyDigital', signal, log, ...(readTimeout && { readTimeout }),
     progress: ({ bytes }) => progress(`Loading SteadyDigital recovery: ${Math.round((base + bytes) * 100 / all)}% (the kernel takes a few minutes)`, (base + bytes) / all) });
   const command = async (text) => { await link.send(6, new TextEncoder().encode(text)); await new Promise((r) => setTimeout(r, 200)); };
   try {
