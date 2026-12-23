@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
-  ASSET_NAMES, loadAssets, fromOd, readOf, tailFor, headFor, unitOf, updaterForm, bundleTar, imagesOf,
+  ASSET_NAMES, loadAssets, fromOd, readOf, tailFor, headFor, unitOf, updaterForm, tooOldFor, bundleTar, imagesOf,
   command, READ_COMMAND, DIAG_COMMAND, stopReason, parseP1AioBundle,
 } from '../recipes/p1-aio.js';
+import { crc32 } from '../checksum.js';
 import { P1_AIO_RECIPE, SECRET } from '../recipes/p1-aio-recipe.js';
 
 const runStep = (step, options) => P1_AIO_RECIPE.run(step, options);
@@ -46,6 +47,7 @@ test('boot records: mkgptbank.py\'s for each stock layout', () => {
   assert.deepEqual(tailFor(assets.record0, assets), assets.tail);
   assert.deepEqual(tailFor(assets.record0u, assets), assets.tailu);
   assert.deepEqual(headFor(assets.tail1, assets), assets.head1);
+  assert.deepEqual(headFor(assets.tail1f, assets), assets.head1f);
   assert.equal(updaterForm(assets.record0u, assets), true);
   assert.equal(updaterForm(unit2, assets), false);
 });
@@ -57,6 +59,44 @@ test('a record that is not stock\'s, or whose CRC fails, is refused', () => {
   assert.throws(() => tailFor(crc, assets), /header's CRC/);
   const tail = Uint8Array.from(assets.tail1); tail[0x10] ^= 1;
   assert.throws(() => headFor(tail, assets), /differ at byte 0x10/);
+});
+
+// A tester's unit (2026-12-22): stock on bank 1 by a record 1 in the factory's
+// form. What it answered, from its log.
+const unit4 = fs.readFileSync(new URL('test/fixtures/p1-aio/unit4-read.txt', root), 'utf8');
+
+test('stock on bank 1 by a factory-form record: read from the unit\'s log, fpvOS goes on bank 0', () => {
+  const read = readOf(unit4);
+  assert.equal(read.stockBank, 1);
+  assert.deepEqual(read.tail, assets.tail1f);
+  assert.ok(read.record0.every((b) => b === 0xff));
+  const unit = unitOf(read, assets);
+  assert.deepEqual([unit.fpvosBank, unit.recordName, unit.stockName], [0, 'gpt-head.bin', 'gpt1.sha256']);
+  assert.deepEqual(unit.record, assets.head1f);
+  // the factory's record 0, but for the generation, env1 and uboot1 left active, GUIDs and CRCs
+  const guids = (i) => (i >= 528 && i < 532) || (i >= 568 && i < 584) || (i >= 600 && i < 604)
+    || (i >= 1024 && i < 1024 + 13 * 128 && i % 128 >= 16 && i % 128 < 32);
+  const differs = [...assets.record0.keys()].filter((i) => !guids(i) && unit.record[i] !== assets.record0[i]);
+  assert.deepEqual(differs, [532, ...[3, 4, 5, 6].map((e) => 1024 + e * 128 + 53)]);
+});
+
+test('a factory-form bank-1 record with anything else changed is refused', () => {
+  const crcs = (t) => {
+    const v = new DataView(t.buffer);
+    v.setUint32(0x4e00 + 88, crc32(t.subarray(0xe00, 0x4e00)), true);
+    v.setUint32(0x4e00 + 16, 0, true);
+    v.setUint32(0x4e00 + 16, crc32(t.subarray(0x4e00, 0x4e00 + 92)), true);
+    return t;
+  };
+  const other = Uint8Array.from(assets.tail1f);
+  other[0x4e00 + 56] ^= 1; other[0xe00 + 16] ^= 1;   // another unit's GUIDs
+  assert.throws(() => headFor(other, assets), /header's CRC/);
+  assert.equal(headFor(crcs(other), assets)[1024 + 16], other[0xe00 + 16]);
+  for (const [at, value] of [[0xe00 + 120, 1], [0xe00 + 124, 0x55], [0xe00 + 5 * 128 + 53, 0x80], [0xe00 + 8 * 128 + 32, 0x81], [0x4e00 + 20, 2], [0x4e00 + 92, 0xff], [0x100, 0]]) {
+    const t = Uint8Array.from(assets.tail1f);
+    t[at] = value;
+    assert.throws(() => headFor(crcs(t), assets), new RegExp(`and at 0x${at.toString(16)} from the factory's form`));
+  }
 });
 
 test('od\'s output, folded lines and all, is read back', () => {
@@ -85,7 +125,7 @@ const od = (b) => {
 };
 const answer = (record0, bank = 0) => `== cmdline\nconsole=ttyS0 root=/dev/mtdblock${16 + bank} rootfstype=squashfs\n== gpt0\n${od(record0)}== tail\n${od(new Uint8Array(0x5000).fill(0xff))}== end\n`;
 
-function fakeApp({ os = 'macos', secrets = [SECRET], modules = { driver: 1, net: 1, ssh: 1 }, unit = unit2, refuse = 0, installer = null } = {}) {
+function fakeApp({ os = 'macos', secrets = [SECRET], modules = { driver: 1, net: 1, ssh: 1 }, unit = unit2, refuse = 0, installer = null, read = null } = {}) {
   const calls = [];
   let refusals = refuse;
   const app = {
@@ -98,7 +138,7 @@ function fakeApp({ os = 'macos', secrets = [SECRET], modules = { driver: 1, net:
         if (refusals > 0) { refusals--; throw 'no answer from 192.168.3.99:22'; }   // as Tauri rejects: a string
         x.onEvent({ link: 'RNDIS 1d6b:0101' });
         x.onEvent({ hostKey: 'ab:cd' });
-        if (x.command === READ_COMMAND) return { exitStatus: 0, text: answer(unit) };
+        if (x.command === READ_COMMAND) return { exitStatus: 0, text: read ?? answer(unit) };
         if (x.command === DIAG_COMMAND) { x.onEvent({ line: 'mtd4 gpt' }); return { exitStatus: 0, text: 'mtd4 gpt' }; }
         x.onEvent({ sent: x.input.length });
         const lines = installer ?? ['fpvOS: checking the unit', 'fpvOS: writing kernel.img', 'fpvOS: bank 1 written and verified.', 'fpvOS: selecting it', 'fpvOS: selected. Power-cycle the AIO.', 'fpvOS: restarting the AIO'];
@@ -125,6 +165,28 @@ test('install: reads the unit, sends this unit\'s bundle with the built-in passw
   const steps = seen.filter((u) => u.step).map((u) => u.step);
   assert.deepEqual(steps, ['driver', 'connect', 'send', 'check', 'write', 'switch']);
   assert.ok(seen.some((u) => u.progress?.total === run.input.length));
+});
+
+test('install: that bank-1 unit is sent the bundle with its own record 0', async () => {
+  const { app, calls } = fakeApp({ read: unit4 });
+  assert.match(await runStep('install', { app, fwu, assets, wait: async () => {} }), /fpvOS is installed/);
+  const { input } = calls.at(-1)[1];
+  assert.equal(sha(input), sha(await bundleTar({ images, assets, unit: unitOf(readOf(unit4), assets) })));
+  assert.ok(Buffer.from(input).includes(Buffer.from(assets.head1f)));
+});
+
+test('that unit is not given a release whose updater would not know it', async () => {
+  const unit = unitOf(readOf(unit4), assets);
+  for (const v of ['2026.12.alpha11', '2026.12.alpha1', '2026.12.alpha11-hdz100hz', '2026.11.beta1', '2026.10']) assert.match(tooOldFor(unit, v, assets), /2026\.12\.beta1 or newer/, v);
+  for (const v of ['2026.12.beta1', '2026.12.beta1-2', '2026.12', '2027.01.alpha1', '2026.12.alpha11+g1234567', '2026.11.beta1+g1234567', 'development', '2026.12.test']) assert.equal(tooOldFor(unit, v, assets), null, v);
+  for (const read of [{ stockBank: 1, record0: new Uint8Array(34 * 512), tail: assets.tail1 }, { stockBank: 0, record0: unit2, tail: new Uint8Array(0x5000) }]) {
+    assert.equal(tooOldFor(unitOf(read, assets), '2026.12.alpha11', assets), null);
+  }
+  for (const step of ['check', 'install']) {
+    const { app, calls } = fakeApp({ read: unit4 });
+    await assert.rejects(runStep(step, { app, fwu: makeFwu('2026.12.alpha11'), assets, wait: async () => {} }), /Nothing was written: this AIO's boot record/);
+    assert.deepEqual(calls.map((c) => c[1].command), [READ_COMMAND]);
+  }
 });
 
 test('a unit not yet answering is tried at both addresses until it does; a typed password goes as is', async () => {

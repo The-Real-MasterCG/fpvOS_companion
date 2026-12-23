@@ -14,7 +14,7 @@
 //                         stock: to the loader by crashes (ssh 2), then
 //                         loader-stock
 import {
-  parseP1AioBundle, loadAssets, imagesOf, bundleTar, unitOf, readOf, updaterForm, sha256, command, outcome, stopReason,
+  parseP1AioBundle, loadAssets, imagesOf, bundleTar, unitOf, readOf, updaterForm, factoryForm1, tooOldFor, sha256, command, outcome, stopReason,
   READ_COMMAND, DIAG_COMMAND,
 } from './p1-aio.js';
 import {
@@ -140,16 +140,18 @@ async function bundleForUnit(c, run, images) {
   }
   c.status(unit.fpvosBank === 1
     ? `Stock runs from bank 0 (GPT record 0: SHA-256 ${await sha256(unit.stock)}, stock 2.1.2's layout, ${updaterForm(unit.stock, c.assets) ? 'as stock\'s own updater writes it' : 'as the factory writes it'}): fpvOS goes to bank 1`
-    : `Stock runs from bank 1 (GPT record 1: SHA-256 ${await sha256(unit.stock)}, a bank-1 stock 2.1.2 unit's layout): fpvOS goes to bank 0`);
+    : `Stock runs from bank 1 (GPT record 1: SHA-256 ${await sha256(unit.stock)}, a bank-1 stock 2.1.2 unit's layout, ${factoryForm1(unit.stock, c.assets) ? 'in the factory\'s form' : 'as stock\'s own updater writes it'}): fpvOS goes to bank 0`);
   return { unit, tar: await bundleTar({ images, unit, assets: c.assets }) };
 }
 
 // ------------------------------------------------- the installer's steps --
 async function installerStep(c) {
-  const { images } = await firmware(c);
+  const { parsed, images } = await firmware(c);
   await windowsDriver(c, STOCK_USB);
   const run = onStock(c);
-  const { tar } = await bundleForUnit(c, run, images);
+  const { unit, tar } = await bundleForUnit(c, run, images);
+  const old = tooOldFor(unit, parsed.versionText, c.assets);
+  if (old) throw new Error(`Nothing was written: ${old}.`);
   c.status(`running on the unit: ${command(c.step)}`);
   const lines = [];
   let result;

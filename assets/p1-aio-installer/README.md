@@ -13,6 +13,9 @@ the fpvOS build makes. None of it is firmware:
 - `stock-2.1.2-gpt-backup-bank1.bin`, `gpt-head.bin`: the pair for a unit
   whose stock runs from bank 1 (record 1), and the gpt partition's first
   0x5000 bytes that select bank 0 there.
+- `stock-2.1.2-gpt-backup-bank1-factory.bin`, `gpt-head-factory.bin`: the same
+  pair for such a unit whose record 1 is in the factory's form, not the one
+  stock's updater writes.
 - `proc-mtd.expected`: stock 2.1.2's `/proc/mtd`, which the installer checks.
 - `README.txt`: the bundle's README, for whoever unpacks it by hand.
 

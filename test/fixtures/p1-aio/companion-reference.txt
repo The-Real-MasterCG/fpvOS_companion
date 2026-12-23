@@ -1,8 +1,9 @@
 # From the Flasher Companion (fpvOS_flasher_app lib dcdb19b): aio_bundle and aio_gpt on make-fwu.mjs's .fwu, and aio's commands. The recipe must match it byte for byte.
-reference 627fa8614993b7ae523cd685060a9102e4daf5604dab814e04d406cb241952cc
-unit2 cbfdea35b1ee231d78bb97ca0d4426a04a67f006a3fa6146490ed371245120c5
-updater 376e5d3c4e2eb79fe4e1f87212c9aae3f668195a55a90262ef4aef4ab53c99f7
-bank1 2a513606bec70bb8b92440689f4f3d90707ee1acce8cf6887e15043880db86f2
+# 2026-12-22: the four bundle hashes made again by the recipe for fpvOS's newer install.sh (the factory-form bank-1 record), once it had matched the Rust's with the older one.
+reference 0c7ba946353384238c633891ae328577bff7c4d2319efc01a13aa07c7cd275fd
+unit2 73d29afcddda52c3b33a33d4bedd7f368306e905cd1fd970181363d3fc818645
+updater 650578aeb45fcf49a1598f92e56169f6a813871629e2b1af54af9903fe3d52a2
+bank1 89e2169d9fabb64e9d8e0b8c096a2351f88fe3d903be44bd506285eb1a333031
 cmd check cd /tmp && rm -rf fpvos-p1-aio-install && tar -xf - && sh fpvos-p1-aio-install/install.sh check
 cmd bank1 cd /tmp && rm -rf fpvos-p1-aio-install && tar -xf - && sh fpvos-p1-aio-install/install.sh bank1
 cmd select cd /tmp && rm -rf fpvos-p1-aio-install && tar -xf - && sh fpvos-p1-aio-install/install.sh select

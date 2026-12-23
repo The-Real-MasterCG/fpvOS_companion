@@ -50,6 +50,7 @@ export const ASSET_NAMES = Object.freeze({
   record0: 'stock-2.1.2-gpt-primary.bin', tail: 'gpt-tail.bin',
   record0u: 'stock-2.1.2-gpt-primary-updater.bin', tailu: 'gpt-tail-updater.bin',
   tail1: 'stock-2.1.2-gpt-backup-bank1.bin', head1: 'gpt-head.bin',
+  tail1f: 'stock-2.1.2-gpt-backup-bank1-factory.bin', head1f: 'gpt-head-factory.bin',
 });
 
 export async function loadAssets(fetchAsset = (name) => fetch(new URL(`../assets/p1-aio-installer/${name}`, import.meta.url))) {
@@ -157,13 +158,13 @@ function masked(record, leftovers) {
   return m;
 }
 
-function maskedTail(tail) {
+function maskedTail(tail, leftovers) {
   const m = Uint8Array.from(tail);
   for (const [at, n] of [[TAIL_HDR + 16, 4], [TAIL_HDR + 56, 16], [TAIL_HDR + 88, 4]]) m.fill(0, at, at + n);
   for (let i = 0; i < USED; i++) {
     const at = RECORD_AT + i * ENTRY;
     m.fill(0, at + 16, at + 32);
-    m.fill(0, at + 124, at + 128);
+    if (leftovers) m.fill(0, at + 124, at + 128);
   }
   return m;
 }
@@ -198,14 +199,20 @@ export function tailFor(record, a) {
 }
 
 // The gpt partition's first 0x5000 bytes that select bank 0 on a unit whose
-// stock runs from bank 1 by record 1 (in `tail`, the flash's last 0x5000).
+// stock runs from bank 1 by record 1 (in `tail`, the flash's last 0x5000):
+// record 1 as stock's updater writes it, or in the factory's form (its record
+// 0's layout with bank 1 active; a tester's, 2026-12-22). Record 0 is made in
+// the form of the record 1 it comes from.
 export function headFor(tail, a) {
   if (tail.length !== TAIL_SIZE) throw new Error(`${tail.length} bytes read, not ${TAIL_SIZE}`);
-  const at = firstDiff(maskedTail(tail), maskedTail(a.tail1));
-  if (at >= 0) throw new Error(`it is not that layout: the flash's last 0x5000 bytes differ at byte 0x${at.toString(16)} (GUIDs aside)`);
+  const at = firstDiff(maskedTail(tail, true), maskedTail(a.tail1, true));
+  const f = firstDiff(maskedTail(tail, false), maskedTail(a.tail1f, false));
+  if (at >= 0 && f >= 0) {
+    throw new Error(`it is not that layout: the flash's last 0x5000 bytes differ at byte 0x${at.toString(16)} (GUIDs aside), and at 0x${f.toString(16)} from the factory's form`);
+  }
   if (headerCrc(tail.subarray(TAIL_HDR)) !== le32(tail, TAIL_HDR + 16)) throw new Error('its header\'s CRC does not hold');
   if (crc32(tail.subarray(RECORD_AT, TAIL_HDR)) !== le32(tail, TAIL_HDR + 88)) throw new Error('its entries\' CRC does not hold');
-  const head = Uint8Array.from(a.head1);
+  const head = Uint8Array.from(at >= 0 ? a.head1f : a.head1);
   if (head.length !== TAIL_SIZE) throw new Error('the installer\'s boot record template is damaged');
   head.set(tail.subarray(TAIL_HDR + 56, TAIL_HDR + 72), R0_HDR + 56);
   for (let i = 0; i < USED; i++) {
@@ -234,6 +241,22 @@ export function splValid(header, entries, backup) {
 
 // The generation the SPL compares two valid records by (the higher wins).
 export const generation = (header) => le32(header, 20);
+
+// Whether record 1 is in the factory's form.
+export const factoryForm1 = (tail, a) => tail.length === TAIL_SIZE && same(maskedTail(tail, false), maskedTail(a.tail1f, false));
+
+// The first fpvOS whose updater (nor.c) knows a unit with a factory-form
+// record 1. An older release would install, then refuse every update and the
+// return to stock there: the reason not to install it, or null. A build
+// between releases (2026.12.alpha11+g...) says nothing of what it knows: let go.
+export function tooOldFor(unit, versionText, a) {
+  if (unit.fpvosBank !== 0 || !factoryForm1(unit.stock, a)) return null;
+  const m = /^(\d{4})\.(\d{1,2})(?:\.(alpha|beta|rc)(\d+))?/.exec(versionText);
+  if (!m || versionText.includes('+')) return null;
+  const month = Number(m[1]) * 12 + Number(m[2]), first = 2026 * 12 + 12;
+  const old = month < first || (month === first && m[3] === 'alpha');
+  return old ? `this AIO's boot record (stock on bank 1, in the factory's form) needs fpvOS 2026.12.beta1 or newer: the updater in ${versionText} does not know it and would refuse later updates and the return to stock` : null;
+}
 
 // A unit fpvOS can go on: { fpvosBank, recordName, record, stockName, stock }.
 export function unitOf(read, a) {

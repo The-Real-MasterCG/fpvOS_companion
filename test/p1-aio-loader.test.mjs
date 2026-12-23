@@ -146,8 +146,8 @@ test('back to stock from the loader erases fpvOS\'s record and nothing else', as
 // A unit whose stock runs from bank 1: stock's record at the flash's end,
 // fpvOS's in the gpt partition. The erase's address is a variable the read of
 // the flash's end set last.
-test('back to stock on a bank-1 unit erases the gpt partition, and nothing when the address did not arrive', async () => {
-  const bank1 = () => { const f = new Uint8Array(0x2000000).fill(0xff); f.set(assets.tail1, 0x1ffb000); f.set(headFor(assets.tail1, assets), 0x90000); return f; };
+for (const [form, tail1] of [['stock\'s updater\'s', assets.tail1], ['the factory\'s', assets.tail1f]]) test(`back to stock on a bank-1 unit (a record in ${form} form) erases the gpt partition, and nothing when the address did not arrive`, async () => {
+  const bank1 = () => { const f = new Uint8Array(0x2000000).fill(0xff); f.set(tail1, 0x1ffb000); f.set(headFor(tail1, assets), 0x90000); return f; };
   const flash = bank1(), before = Uint8Array.from(flash);
   let seen = 0;
   const u = uboot({ flash, lose: (t) => t === 'set o 90000' && ++seen === 2 });   // the erase's own
