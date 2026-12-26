@@ -53,9 +53,10 @@ a level until its fix is checked on hardware.
 | Ascent GT Pro 4W | 2 Boots |
 | Ascent VRX | 2 Boots |
 | BETAFPV VR04 HD and HD Pro goggles | 2 Boots |
+| HGLRC Draco A2 Pro Air | 2 Boots (not installed from this page yet: fpvOS's own update tool) |
 | HGLRC Draco VRX | 2 Boots |
 
-Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19, the GT Pro 4W's 2026-12-26). Where a hardware check behind a rating left no stock
+Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19, the GT Pro 4W's and the Draco A2 Pro Air's 2026-12-26; the Draco air unit's from its port's author, on one unit: installed beside stock, video and the link up from a cold start). Where a hardware check behind a rating left no stock
 version or host OS, the tables below keep ☑️ for it.
 
 ### Stock → fpvOS
