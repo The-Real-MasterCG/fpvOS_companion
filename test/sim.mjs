@@ -175,6 +175,10 @@ export class SimUnit {
       }
       // The GT Pro's settings over a flash (kept-settings.js): opts.kept is what
       // it says, opts.keptRefuse why it does not take them back.
+      // banks.js: opts.banks is what the other bank holds; an updater from before it does not know
+      case CMD.BANKS:
+        if (this.opts.banks == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
+        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(`keeps-stock 1\nbank 1\nother ${this.opts.banks}\n`)]));
       case CMD.KEEP_SAVE:
         if (this.opts.kept == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
         return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.kept)]));

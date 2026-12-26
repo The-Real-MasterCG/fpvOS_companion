@@ -185,5 +185,13 @@ export async function ASCENT_LEAVES_STOCK(ctx) {
     : 'The unit is back on stock\'s USB port and does not answer: it does not run fpvOS. Unplug it and its power, plug it back in and press Connect.');
 }
 
+// Such a unit already on fpvOS comes back on the port it left; from stock it
+// does not.
+export async function ASCENT_BACK_ON_FPVOS(ctx) {
+  if (!ctx.profile.meta.describe(ctx.originalDevice).fpvos) return ASCENT_LEAVES_STOCK(ctx);
+  await ASCENT_RECONNECT(ctx);
+  return VERIFY_INSTALLED_FIRMWARE(ctx);
+}
+
 export const ASCENT_FLASH_STEPS = Object.freeze([ASCENT_START_FIRMWARE, ASCENT_SEND_FIRMWARE, ASCENT_FINALIZE_FIRMWARE, ASCENT_WAIT_INSTALL]);
 export const ASCENT_POSTFLASH_STEPS = Object.freeze([ASCENT_RECONNECT, VERIFY_INSTALLED_FIRMWARE]);

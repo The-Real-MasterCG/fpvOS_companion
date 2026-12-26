@@ -1,18 +1,18 @@
 // Caddx Ascent GT Pro air unit (G_Sky, board 4, type 4861), from stock to fpvOS.
 //
-// Bank 0 always keeps stock and fpvOS goes in bank 1. Stock's updater does that
-// by itself when started from bank 0: it writes the bank it does not run from,
+// fpvOS goes on the bank stock is not on, whichever that is, and stock stays.
+// Stock's updater does that by itself: it writes the bank it does not run from,
 // skips the sections whose update flag is off, and selects the new bank last.
-// Nothing in its protocol says which bank it runs from, so the page asks.
+// fpvOS's own rewrites the bank it runs from, from RAM.
 //
 // The identities below are what the updater of stock 17.5.16 answers, run
 // under emulation (2026-12-23). fpvOS's own (gtpro-serial) answers with the same
-// name and hardware, says its device mode, and switches back to stock; it never
-// installs, as the bank it would write is stock's.
+// name and hardware, in update mode too, says its device mode, and switches back
+// to stock. One from before it kept stock's bank (banks.js) does not install.
 import { ASCENT_TRANSPORT } from '../transports/ascent.js';
 import { defineDevice, aswImage, sameFactoryIdentity, stockFirmware, fpvosVersion } from './common.js';
 import { parseSkyImage, skyImageChecks, runsFpvos } from './ascent-air.js';
-import { ASCENT_ENTER_UPDATE, VERIFY_UPDATE_MODE, ASCENT_FLASH_STEPS, ASCENT_LEAVES_STOCK } from '../stages/ascent.js';
+import { ASCENT_ENTER_UPDATE, VERIFY_UPDATE_MODE, ASCENT_FLASH_STEPS, ASCENT_BACK_ON_FPVOS } from '../stages/ascent.js';
 
 const LAYOUT = [0, 1, 2, 4, 5];   // boot, env, kernel, rootfs, fpv
 
@@ -38,14 +38,20 @@ export function parseGtImage(bytes, fileName = '') {
 const FIRMWARE = /^Ascent_G_Sky_\d+_\d+_\d+$/;
 const matchesGtPro = (info) => info.name === 'Ascent_GT_pro' && FIRMWARE.test(info.firmware ?? '')
   && /^FPV-Ascent-Sky-486-V\d+\.\d+-\d+\.\d+$/.test(info.hardware ?? '');
-const normalMatches = (current, before) => matchesGtPro(current) && matchesGtPro(before) && sameFactoryIdentity(current, before);
+// fpvOS reads the serial number from the app volume: it is empty behind its
+// prefix ("1_") in the RAM system, and after an install until it is given back.
+const noNumber = (info) => runsFpvos(info) && /^\d*_?$/.test(info.serial ?? '');
+const normalMatches = (current, before) => matchesGtPro(current) && matchesGtPro(before)
+  && (sameFactoryIdentity(current, before) || current.hardware === before.hardware && (noNumber(current) || noNumber(before)));
 // In update mode it is started without its board and radio versions; the serial
 // number stays. It is read from another file there: a unit that lost one of the
 // two copies has a number in one mode only.
 const inUpdateMode = (info) => info.name === 'Ascent' && info.hardware === 'FPV-Ascent-Sky-486-V0.0-0.0'
   && FIRMWARE.test(info.firmware ?? '');
-const updateMatches = (current, before, phase) => matchesGtPro(before) && phase === 'clean' && inUpdateMode(current)
-  && (!current.serial || !before.serial || current.serial === before.serial) && current.firmware === before.firmware && current.status === 0;
+const inFpvosUpdateMode = (info) => matchesGtPro(info) && info.detail === 'clean RAM mode';
+const updateMatches = (current, before, phase) => matchesGtPro(before) && phase === 'clean' && (inFpvosUpdateMode(current)
+  ? runsFpvos(before) && normalMatches(current, before) && current.status === 0 : inUpdateMode(current)
+  && (!current.serial || !before.serial || current.serial === before.serial) && current.firmware === before.firmware && current.status === 0);
 
 export const ASCENT_GT_PRO = defineDevice({
   meta: {
@@ -53,18 +59,17 @@ export const ASCENT_GT_PRO = defineDevice({
     // stock's port, then fpvOS's
     usb: [{ usbVendorId: 0x1d76, usbProductId: 0x0101 }, { usbVendorId: 0x1d6b, usbProductId: 0x0104 }],
     describe: (info) => ({ model: 'Caddx Ascent GT Pro', fpvos: runsFpvos(info), firmware: runsFpvos(info) ? fpvosVersion(info) : stockFirmware(info) }),
-    stockReturn: (info) => (runsFpvos(info) ? 'bank' : null),
-    installIssues: (info) => (runsFpvos(info)
-      ? [{ level: 'error', action: 'stock', text: 'This unit runs fpvOS, and an install from here would write over the stock kept on its other bank. Switch it to stock below, then install.' }] : []),
+    readsBanks: runsFpvos,
+    stockReturn: (info) => (runsFpvos(info) && ['stock', null].includes(info.banks?.other ?? null) ? 'bank' : null),
+    installIssues: (info) => (runsFpvos(info) && !info.banks?.keepsStock
+      ? [{ level: 'error', action: 'stock', text: 'This unit\'s fpvOS is from before updates over fpvOS. Switch it to stock below, then install.' }] : []),
     keepsSettings: true,   // an install erases them: kept-settings.js
-    leftInUpdateMode: inUpdateMode,
+    leftInUpdateMode: (info) => inUpdateMode(info) || inFpvosUpdateMode(info),
     updateModeModel: 'Caddx Ascent GT',
     identity: { matches: matchesGtPro, normalMatches, updateMatches },
     image: aswImage({ prefix: 'Ascent_G_Sky', board: 4, parse: parseGtImage, checks: skyImageChecks }),
     notices: {
-      flash: 'Before the first install, make sure the unit runs stock from bank 0 (fpvbsel=0 in /proc/cmdline): the update writes the other bank, '
-        + 'and started from bank 1 it would erase the stock kept in bank 0. This page cannot read the bank. '
-        + 'If fpvOS then does not start, going back to stock needs the UART. Keep the unit powered and connected until it restarts.',
+      flash: 'fpvOS goes on the bank stock is not on, and stock stays on the other. If fpvOS then does not start, going back to stock needs the UART. Keep the unit powered and connected until it restarts.',
       network: 'The air unit leaves serial mode until it reboots, and this page loses it. On fpvOS: SSH at 192.168.2.1 (root); if no computer uses the network, the serial port comes back after 40 seconds.',
     },
     // fpvOS is another USB device than stock: the browser asks for its port anew
@@ -72,5 +77,5 @@ export const ASCENT_GT_PRO = defineDevice({
   },
   transport: Object.freeze({ ...ASCENT_TRANSPORT, allowZeroDataAckLength: true,
     timeouts: Object.freeze({ ...ASCENT_TRANSPORT.timeouts, stockBack: 45000 }) }),
-  stages: { preflash: [ASCENT_ENTER_UPDATE, VERIFY_UPDATE_MODE], flash: ASCENT_FLASH_STEPS, postflash: [ASCENT_LEAVES_STOCK] },
+  stages: { preflash: [ASCENT_ENTER_UPDATE, VERIFY_UPDATE_MODE], flash: ASCENT_FLASH_STEPS, postflash: [ASCENT_BACK_ON_FPVOS] },
 });

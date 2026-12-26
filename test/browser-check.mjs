@@ -335,7 +335,7 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   return fail;
 }
 
-// The GT Pro: told of the bank before anything is sent, and once flashed it is
+// The GT Pro: told that stock stays, and once flashed it is
 // not asked to be picked again: stock not coming back is how it went well.
 async function gtPro() {
   const file = path.join(out, 'Ascent_G_Sky_17_5_16.img'), full = path.join(out, 'stock', 'Ascent_G_Sky_17_5_16.img');
@@ -355,7 +355,7 @@ async function gtPro() {
     await until("!document.querySelector('#flash').disabled", 5000, 'flash enabled');
     await js("document.querySelector('#flash').click()");
     await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
-    if (!/runs stock from bank 0/.test(await js("document.querySelector('#ask-text').textContent"))) fail.push('gt pro: the confirmation does not speak of the bank');
+    if (!/stock stays on the other/.test(await js("document.querySelector('#ask-text').textContent"))) fail.push('gt pro: the confirmation does not speak of the bank');
     await shot(`gt-pro-confirm`);
     await js("document.querySelector('#ask-ok').click()");
     let asked = false;
@@ -373,7 +373,7 @@ async function gtPro() {
   return fail;
 }
 
-// The GT Pro on fpvOS: named, no install over its stock, and back to stock.
+// The GT Pro on an fpvOS that installs nothing yet: named, no install, and back to stock.
 async function gtProStock() {
   console.log('--- gt pro on fpvOS: back to stock');
   const fail = [], file = path.join(out, 'Ascent_G_Sky_17_5_16.img');
@@ -418,6 +418,44 @@ async function gtProKept() {
   await sleep(1500);
   if (!await js("document.querySelector('#header-connect').hasAttribute('data-connected')")) fail.push('gt pro: the page lost the unit after its settings came back');
   await shot('gt-pro-kept');
+  return fail;
+}
+
+// An update over fpvOS: the GT Pro with its pairing carried over, the Lite, and a
+// Lite whose fpvOS would write over stock, until it says it has none.
+async function overFpvos() {
+  const fail = [], gt = path.join(out, 'Ascent_G_Sky_17_5_16.img'), lite = img;
+  fs.writeFileSync(gt, airImage([17, 5, 16], 4, [0, 0, 1, 1, 1]));
+  const install = async (what) => {
+    await until("!document.querySelector('#flash').disabled", 5000, `${what}: flash enabled`);
+    await js("document.querySelector('#flash').click()");
+    await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+    await js("document.querySelector('#ask-ok').click()");
+    await until("!document.querySelector('#result').hidden", 90000, `${what}: finished`);
+    const r = await js("({ ok: document.querySelector('#result').dataset.ok, text: document.querySelector('#result').textContent, md5: window.__fake.md5ok })");
+    console.log(`${what}: ${r.text}`);
+    if (r.ok !== 'true' || !r.md5 || /Stock did not come back/.test(r.text)) fail.push(`${what}: ${r.text}`);
+  };
+  console.log('--- update over fpvOS');
+  await connectedPage('?device=gtpro&airFpvos=2026.12.beta2&banks=stock&kept=full');
+  await chooseFile(gt);
+  await install('gt pro over fpvOS');
+  if (await js('window.__fake.restores') !== 1 || !/^file factory\/user_cfg\.json /m.test(await js('window.__fake.kept'))) fail.push('gt pro over fpvOS: the pairing did not come back');
+  await shot('over-fpvos-gt');
+  await connectedPage('?airFpvos=2026.12.beta2&banks=stock');
+  await chooseFile(lite);
+  await install('lite over fpvOS');
+  await connectedPage('?airFpvos=2026.12.beta1&airOtherBank=fpvos');
+  await chooseFile(lite);
+  await until("/Switch it to stock/.test(document.querySelector('#checks').textContent)", 5000, 'install over stock refused');
+  if (!await js("document.querySelector('#flash').disabled")) fail.push('lite: an install that writes over stock is offered');
+  await shot('over-fpvos-old');
+  await js("document.querySelector('#stock-switch').click()");
+  await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("document.querySelector('#ask').open && /No stock firmware/.test(document.querySelector('#ask-title').textContent)", 5000, 'said to have none');
+  await js("document.querySelector('#ask').close('')");
+  await install('lite without stock left');
   return fail;
 }
 
@@ -2097,7 +2135,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { gtPro, gtProStock, gtProKept, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { catalogInstall, catalogInstallStillStock, gtPro, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2124,6 +2162,7 @@ try {
   failures.push(...await gtPro());
   failures.push(...await gtProStock());
   failures.push(...await gtProKept());
+  failures.push(...await overFpvos());
   failures.push(...await wrongUnitRecovery());
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
   failures.push(...await staleBootstrap());

@@ -146,11 +146,23 @@ export const ASCENT_AIR = defineDevice({
     usb: [{ usbVendorId: 0x1d76, usbProductId: 0x0101 }, { usbVendorId: 0x4152, usbProductId: 0x8030 },
       { usbVendorId: 0x1d6b, usbProductId: 0x8030 }],
     deviceModes: keepsBridgeMode,
+    readsBanks: runsFpvos,
     // fpvOS installed over stock leaves stock on the other bank, which the
-    // updater switches back to from fpvOS 2026.11.beta1 on (it refuses
-    // once an fpvOS update has written over that bank); else Caddx's own
-    // update, flashed here
-    stockReturn: (info) => (switchesToStockBank(info) ? 'bank-if-kept' : 'flash'),
+    // updater switches back to from fpvOS 2026.11.beta1 on, and keeps over
+    // updates when it says so (banks.js: an earlier one writes over it, and
+    // refuses the switch then); else Caddx's own update, flashed here
+    stockReturn: (info) => (info.banks?.keepsStock ? info.banks.other === 'stock' ? 'bank' : 'flash'
+      : switchesToStockBank(info) ? 'bank-if-kept' : 'flash'),
+    // an updater that would write over stock: through stock, unless it has none
+    installIssues: (info) => {
+      if (!runsFpvos(info) || !info.banks || info.banks.keepsStock || info.banks.stockGone) return [];
+      if (!switchesToStockBank(info)) {
+        return [{ level: 'warn', text: 'This unit\'s fpvOS is too old to keep the stock firmware on its other bank: this install writes over it. '
+          + 'Caddx\'s own update, installed here, brings stock back.' }];
+      }
+      return [{ level: 'error', action: 'stock', text: 'This unit\'s fpvOS would write over the stock firmware kept on its other bank. Switch it to stock below, then install: '
+        + 'stock then stays on its bank. A unit that has no stock left says so, and the install goes on from here.' }];
+    },
     // Whether a unit on this fpvOS release says it runs fpvOS (its updater's
     // device mode). Releases before fpvOS's own updater for the Lite (all up
     // to beta4) keep stock's, which answers as stock does: no telling then.

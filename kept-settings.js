@@ -1,7 +1,7 @@
-// Settings carried over a flash. Stock's updater erases the whole app volume of
-// the bank it writes, the pairing with the receiver included, and an install goes
-// through stock (devices/ascent-gt-pro.js). So the page reads them before the
-// switch to stock, keeps them in this browser, and gives them back to the same
+// Settings carried over a flash. An install erases the whole app volume of the
+// bank it writes, the pairing with the receiver included
+// (devices/ascent-gt-pro.js). So the page reads them before an install over
+// fpvOS or a switch to stock, keeps them in this browser, and gives them back to the same
 // unit once it runs fpvOS again.
 //
 // The text is the unit's (fpvOS: gtpro-settings). Only its "unit", "fresh" and

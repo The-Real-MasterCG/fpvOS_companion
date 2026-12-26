@@ -35,6 +35,7 @@ export const CMD = Object.freeze({
   REPORT_READ: 208,      // fpvOS: a piece of one of them
   KEEP_SAVE: 209,        // fpvOS GT Pro: the settings an install erases, as text (kept-settings.js)
   KEEP_RESTORE: 210,     // fpvOS GT Pro: them back, then it restarts (kept-settings.js)
+  BANKS: 211,            // fpvOS Caddx air units: whether an install keeps stock's bank, and what that holds (banks.js)
 });
 
 const CMD_NAME = Object.fromEntries(Object.entries(CMD).map(([k, v]) => [v, k]));

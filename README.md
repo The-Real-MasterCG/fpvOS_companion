@@ -68,7 +68,7 @@ image without a version check, so other Lite versions may work).
 | Ascent Lite | 17.5.3 | ☑️ | ☑️ | ☑️ | |
 | | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23 |
 | Ascent Lite+ | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23; keeps its serial number |
-| Ascent GT Pro | 17.5.16 | | | | your own bank 1 `.img` only, no release; flashed on a unit from a Mac, 2026-12-23; the pairing kept over an install: not run on a unit |
+| Ascent GT Pro | 17.5.16 | | | | your own `.img` only, no release; stock → fpvOS flashed on a unit from a Mac, 2026-12-23. fpvOS goes on the bank stock is not on. Not run on a unit: stock on bank 1, updates over fpvOS |
 | Ascent VRX | 17.5.3 | ☑️ | ☑️ | ☑️ | checked on hardware (rated Boots); stock version and host OS not recorded |
 | | 17.5.8 | ☑️ | ☑️ | ☑️ | |
 | | 18.21.10 | ☑️ | ☑️ | ☑️ | |

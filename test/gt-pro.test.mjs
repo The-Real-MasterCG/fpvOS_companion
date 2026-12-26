@@ -7,6 +7,7 @@ import { parseGtImage } from '../devices/ascent-gt-pro.js';
 import { evaluateSelection, flashFirmware, prepareFirmware } from '../flasher.js';
 import { WebSerialLink } from '../transports/web-serial.js';
 import { ASCENT_LEAVES_STOCK } from '../stages/ascent.js';
+import { readBanks } from '../banks.js';
 import { openSimulatedDevice } from './sim.mjs';
 import { airImage } from './fixtures.mjs';
 
@@ -57,6 +58,7 @@ test('update mode: the same serial number, or one the unit has in one mode only'
 
 async function flash(opts = {}) {
   const { session, link, info, unit: sim } = await openSimulatedDevice(profile, { ...unit, cleanInfo, dataAckLength: 0, reopenCapMs: 300, ...opts }, () => {});
+  if (opts.banks) info.banks = await readBanks(session);   // as Connect does
   const image = await prepareFirmware(new File([bank1()], NAME), { profile });
   // flashFirmware takes the registry's own profile (by its meta): the quick one shares it
   return { sim, link, after: await flashFirmware(session, quick, image, { info, usbInfo: usb }) };
@@ -92,7 +94,7 @@ test('the wait for stock asks for no port, and gives the prompt back', async () 
 });
 
 const onFpvos = { ...unit, serial: '1_', sdk: '2026.12.alpha11+gabcdef12', detail: 'normal mode' }, fpvosUsb = profile.meta.usb[1];
-test('on fpvOS: recognised, back to stock offered, no install', async () => {
+test('on fpvOS: recognised, back to stock offered, no install by one that cannot', async () => {
   assert.equal(profileForDevice(onFpvos, fpvosUsb), profile);
   assert.deepEqual(profile.meta.describe(onFpvos), { model: 'Caddx Ascent GT Pro', fpvos: true, firmware: 'fpvOS 2026.12.alpha11+gabcdef12' });
   assert.equal(profile.meta.describe({ ...unit, detail: 'OK' }).fpvos, false);
@@ -103,10 +105,27 @@ test('on fpvOS: recognised, back to stock offered, no install', async () => {
   const { canFlash, issues } = evaluateSelection({ info: onFpvos, profile, image });
   assert.equal(canFlash, false);
   assert.ok(issues.some((i) => i.action === 'stock' && /Switch it to stock/.test(i.text)));
+  const keeps = { ...onFpvos, banks: { keepsStock: true, other: 'stock' } };
+  assert.equal(evaluateSelection({ info: keeps, profile, image }).canFlash, true);
+  assert.equal(profile.meta.stockReturn(keeps), 'bank');
+  assert.equal(profile.meta.stockReturn({ ...keeps, banks: { keepsStock: true, other: 'none' } }), null);
   // the AR9311 boards share fpvOS's USB id: still themselves
   assert.equal(profileForDevice({ name: 'fpvOS updater', hardware: 'ASCENT_LITE' }, fpvosUsb), null);
 });
 test('flash: fpvOS back on a port the page already has says so', async () => {
   const { after } = await flash({ afterInstall: onFpvos });
   assert.equal(after.detail, 'normal mode');
+});
+
+test('an update over fpvOS: from its RAM system, and back on the same port', async () => {
+  const { sim, after } = await flash({ ...onFpvos, serial: '1_GT0001', banks: 'stock',
+    cleanInfo: { ...onFpvos, serial: '1_', detail: 'clean RAM mode' }, afterInstall: { ...onFpvos, sdk: '2026.12.beta2', serial: '1_' } });
+  assert.equal(after.sdk, '2026.12.beta2');
+  assert.equal(sim.file.path, `/tmp/pc/${NAME}`);
+  const { updateMatches, normalMatches } = profile.meta.identity, now = { ...onFpvos, detail: 'clean RAM mode', status: 0 };
+  assert.equal(updateMatches(now, onFpvos, 'clean'), true);
+  assert.equal(updateMatches({ ...now, serial: '1_OTHER' }, { ...onFpvos, serial: '1_GT0001' }, 'clean'), false);
+  assert.equal(updateMatches(now, unit, 'clean'), false, 'stock does not become fpvOS by a restart');
+  assert.equal(normalMatches({ ...unit, serial: '1_', detail: 'OK' }, unit), false, 'stock always says its number');
+  assert.equal(leftInUpdateMode(now, fpvosUsb), profile);
 });

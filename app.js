@@ -9,6 +9,7 @@
 // Configuration: the connected fpvOS goggle's settings, read from it and sent
 // back over the same updater session (hud-config.js: the Canopy HUD layout).
 import { keepSettings, giveBackSettings } from './kept-settings.js';
+import { readBanks } from './banks.js';
 import { LinkLostError, deviceModeOf, deviceModeRequest, CMD, rebootPayload, withTimeout, wrongUnitOf, wrongUnitText } from './transports/ascent.js';
 import { WebSerialLink } from './transports/web-serial.js';
 import {
@@ -479,6 +480,7 @@ async function openPort(port, { again = false } = {}) {
       state.info = await state.session.deviceInfo({ timeoutMs: 3000 });
     }
     if (want) log(`the unit says ${deviceModeOf(state.info) ?? state.info.detail}`);
+    await askBanks();
     if (state.profile?.meta.keepsSettings) await putBackSettings();
     if (state.stranded) log(`this ${state.stranded.meta.updateModeModel} is still in update mode from an earlier attempt: `
       + 'unplug it and its power, plug it back in, then press Connect again', 'warn');
@@ -1703,6 +1705,7 @@ async function flash({ confirmed = false } = {}) {
       progress({ stage: 'download', frac: null, text: 'Downloading the AR9311 RAM updater' });
       bootstrapAssets = await loadAr9311Bootstrap({ signal: abort.signal });
     }
+    if (profile.meta.keepsSettings && profile.meta.describe(info).fpvos && !await keepBeforeInstall(session)) throw new Error('Cancelled: nothing was sent to the unit.');
     const after = await flashFirmware(session, profile, img, {
       info, usbInfo: state.link.port.getInfo(),
       unlock, developer: developerPage(), unit: flowUnit(),
@@ -1715,11 +1718,11 @@ async function flash({ confirmed = false } = {}) {
       ? installResult({ model, release: img.catalog.release, secs, now: after ? meta.describe(after) : null,
         answers: profile.meta.releaseAnswers })
       : { ok: true, text: after ? `Flashed in ${secs} s. The device now reports ${after.firmware || after.name}.`
-        : `Flashed in ${secs} s. ${profile.meta.afterFlash ? `Stock did not come back, as expected. ${profile.meta.afterFlash}` : 'The device is restarting; reconnect to check it.'}` };
+        : `Flashed in ${secs} s. ${profile.meta.afterFlash && !profile.meta.describe(info).fpvos ? `Stock did not come back, as expected. ${profile.meta.afterFlash}` : 'The device is restarting; reconnect to check it.'}` };
     if (after) { state.info = after; state.profile = profileForDevice(after, state.link.port.getInfo()); state.unlockOverride = null; }
     log(state.flashed.text);
     // the install is done whatever becomes of this
-    if (after) await putBackSettings().catch((e) => log(`settings from before the install: ${e.message}`, 'warn'));
+    if (after) await askBanks().then(putBackSettings).catch((e) => log(`settings from before the install: ${e.message}`, 'warn'));
   } catch (e) {
     state.flashed = { ok: false, text: e?.wrongUnit ? wrongUnitWhole(e.wrongUnit) : e.message, writing: !!e?.updateTriggered, wrongUnit: e?.wrongUnit ?? null };
     log(`flash failed${stage ? ` at ${stage}` : ''}: ${e.message}`, 'error');
@@ -2463,8 +2466,8 @@ const STOCK_RETURN_SHORT = Object.freeze({
   card: 'Take out the fpvOS SD card: it starts stock',
 });
 const STOCK_RETURN_MORE = Object.freeze({
-  // the Lite: stock stays on the other bank after fpvOS went on over it, until an fpvOS update
-  'bank-if-kept': 'An fpvOS update writes over that bank, and the unit then refuses; to go back to stock after one, '
+  // the Lite on an fpvOS from before updates kept stock's bank
+  'bank-if-kept': 'An update of this fpvOS may have written over that bank, and the unit then refuses; to go back to stock after one, '
     + CADDX_AIR_UPDATE,
 });
 const STOCK_SWITCH = new Set(['bank', 'bank-if-kept']);
@@ -2473,6 +2476,33 @@ const stockReturnOf = (profile, info) => {
   const r = profile?.meta.stockReturn;
   return (typeof r === 'function' ? r(info ?? {}) : r) ?? null;
 };
+
+// Whether an install keeps the stock on the other bank (banks.js), for the
+// profile's installIssues and stockReturn.
+async function askBanks() {
+  if (!state.session || !state.profile?.meta.readsBanks?.(state.info) || deviceModeOf(state.info) === 'update') return;
+  const banks = await readBanks(state.session);
+  log(`banks: ${banks.keepsStock ? `an install keeps the other one (${banks.other})` : 'this fpvOS installs over the other one'}`);
+  state.info = { ...state.info, banks };
+}
+
+// Before anything erases a unit's settings: read and kept, or the user says go on.
+async function keepBeforeInstall(session, goOn = 'Install anyway') {
+  let why;
+  try {
+    const store = storage();
+    if (!store) throw new Error('this browser keeps no data for this page');
+    const kept = await keepSettings(session, store);
+    log(`settings kept in this browser for the next install${kept.paired ? ', the pairing included' : ' (no paired receiver)'}`);
+    return true;
+  } catch (e) {
+    if (e instanceof LinkLostError) throw e;
+    why = e.message;
+    log(`settings not kept: ${why}`, 'warn');
+  }
+  return ask('Its settings could not be kept', `Installing fpvOS again erases the unit's pairing and settings, and they could not be read first (${why}). `
+    + 'You would have to pair it with your receiver again.', goOn);
+}
 
 // A unit whose install erases its settings gets the kept ones back
 // (kept-settings.js). It restarts then: waited for, and asked again who it is.
@@ -2498,6 +2528,7 @@ async function putBackSettings() {
     await link.reopen({ timeoutMs: 60000 });
     session.attach(link);
     state.info = await session.deviceInfo({ timeoutMs: 15000 });
+    await askBanks();
     await giveBackSettings(session, store);   // it has them now: the copy goes
   } finally {
     if (alone) { state.operation = null; if (link.writer) watchLink(link); }
@@ -2514,18 +2545,12 @@ async function switchToStock() {
   if (state.session !== session || state.busy) return;
   state.stockError = null;
   if (state.profile.meta.keepsSettings) {
-    let why = null;
     try {
-      const store = storage();
-      if (!store) throw new Error('this browser keeps no data for this page');
-      const kept = await keepSettings(session, store);
-      log(`settings kept in this browser for the next install${kept.paired ? ', the pairing included' : ' (no paired receiver)'}`);
+      if (!await keepBeforeInstall(session, 'Switch anyway')) return;
     } catch (e) {
-      why = e.message;
-      log(`settings not kept: ${why}`, 'warn');
+      log(`stock: ${e.message}`, 'warn');
+      return;
     }
-    if (why && !await ask('Its settings could not be kept', `Installing fpvOS again erases the unit's pairing and settings, and they could not be read first (${why}). `
-      + 'You would have to pair it with your receiver again.', 'Switch anyway')) return;
     if (state.session !== session || state.busy) return;
   }
   try {
@@ -2540,6 +2565,8 @@ async function switchToStock() {
         const cause = /holds fpvOS/.test(why) ? 'an fpvOS update wrote over the stock kept there'
           : 'the stock kept there is damaged';
         state.stockGone = true;
+        // nothing left to write over: an install may go on from here
+        if (state.info?.banks) state.info = { ...state.info, banks: { ...state.info.banks, stockGone: true } };
         state.stockError = `No stock firmware on the other bank: ${cause}. To go back to stock, ${CADDX_AIR_UPDATE}`;
         render();
         if (await ask('No stock firmware on the other bank', `The unit cannot switch back: ${cause} ("${why}"). `

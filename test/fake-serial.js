@@ -264,13 +264,14 @@
         }));
         if (!failed && this.status >= 100) {
           firmware = this.nextFirmware;
+          if (gtpro && fake.kept) fake.kept = ['gtpro-settings 1', 'unit 0123456789abcdef', 'fresh yes', 'autostart on', 'end', ''].join('\n');
           if (type === 'air' && !gtpro) {
             if (params.get('installsFpvos')) fake.fpvosInstalled = params.get('installsFpvos');
             const lite = firmware === 'Ascent_H_Sky_18_21_10';
             Object.assign(factory, { name: lite ? 'Ascent_lite' : 'Ascent_H_Sky', serial: lite ? '1_FAKE0001' : 'FAKE0001',
               hardware: `FPV-Ascent-Sky-482-V1.3-${lite ? '1.1' : '1.0'}` });
           }
-          if (!this.custom) setTimeout(() => (gtpro && !params.has('stockAgain') ? fake.unplug() : reboot('normal')), 50);
+          if (!this.custom) setTimeout(() => (gtpro && !params.has('stockAgain') && !params.get('airFpvos') ? fake.unplug() : reboot('normal')), 50);
         }
         return undefined;
       }
@@ -282,6 +283,10 @@
         return this.send(f, this.struct(68, (i32, str) => {
           i32(0, 0); str(4, f.cmd === C.SET_TIME ? params.get('noBatteryClock') ? 'set until power-off: no battery clock' : 'set, and kept by the battery clock' : 'OK');
         }));
+      }
+      // ?banks=stock|fpvos: an fpvOS that keeps stock's bank (banks.js), and what that holds
+      if (f.cmd === C.BANKS && params.has('banks') && !fake.stockBooted) {
+        return this.send(f, Uint8Array.from([0, 0, 0, 0, ...new TextEncoder().encode(`keeps-stock 1\nbank 1\nother ${params.get('banks')}\n`)]));
       }
       // the GT Pro's settings over a flash (kept-settings.js): ?kept=full has a
       // pairing, ?kept=empty was just erased; without it, an fpvOS from before them
