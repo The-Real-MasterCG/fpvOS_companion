@@ -50,11 +50,12 @@ a level until its fix is checked on hardware.
 | Ascent VRX Pro | 4 Proven (from an SD card, not this page) |
 | BETAFPV P1 Air, P1 AIO, P1 HD VRX (Standard, Nano) | 3 Tested |
 | Skyzone SteadyDigital | 3 Tested |
+| Ascent GT Pro 4W | 2 Boots |
 | Ascent VRX | 2 Boots |
 | BETAFPV VR04 HD and HD Pro goggles | 2 Boots |
 | HGLRC Draco VRX | 2 Boots |
 
-Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19). Where a hardware check behind a rating left no stock
+Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19, the GT Pro 4W's 2026-12-26). Where a hardware check behind a rating left no stock
 version or host OS, the tables below keep ☑️ for it.
 
 ### Stock → fpvOS
@@ -68,7 +69,7 @@ image without a version check, so other Lite versions may work).
 | Ascent Lite | 17.5.3 | ☑️ | ☑️ | ☑️ | |
 | | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23 |
 | Ascent Lite+ | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23; keeps its serial number |
-| Ascent GT Pro | 17.5.16 | | | | your own `.img` only, no release; stock → fpvOS flashed on a unit from a Mac, 2026-12-23. fpvOS goes on the bank stock is not on. Not run on a unit: stock on bank 1, updates over fpvOS |
+| Ascent GT Pro 4W | 17.5.16 | | | | your own `.img` only, no release; on one unit, from a Mac: stock → fpvOS and Switch to stock 2026-12-23, an update over fpvOS 2026-12-26 (rated Boots). fpvOS goes on the bank stock is not on. Not run on a unit: stock on bank 1 |
 | Ascent VRX | 17.5.3 | ☑️ | ☑️ | ☑️ | checked on hardware (rated Boots); stock version and host OS not recorded |
 | | 17.5.8 | ☑️ | ☑️ | ☑️ | |
 | | 18.21.10 | ☑️ | ☑️ | ☑️ | |
