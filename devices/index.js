@@ -10,7 +10,9 @@ import { FPVOS_P1_GND } from './fpvos-p1-gnd.js';
 import { FPVOS_STEADYDIGITAL } from './fpvos-steadydigital.js';
 import { FPVOS_VRX_PRO } from './fpvos-vrx-pro.js';
 
-export const PROFILES = Object.freeze([ASCENT_AIR, ASCENT_GT_PRO, ASCENT_VRX, FPVOS_AR9311, FPVOS_DRACO, FPVOS_P1_AIR, FPVOS_P1_AIO, FPVOS_P1_GND, FPVOS_STEADYDIGITAL, FPVOS_VRX_PRO]);
+// The first with a USB id gives the transport until FIND_DEVICE has named the
+// board: the GT Pro, on stock's id and fpvOS's, comes after the units on either.
+export const PROFILES = Object.freeze([ASCENT_AIR, ASCENT_VRX, FPVOS_AR9311, FPVOS_DRACO, FPVOS_P1_AIR, FPVOS_P1_AIO, FPVOS_P1_GND, FPVOS_STEADYDIGITAL, FPVOS_VRX_PRO, ASCENT_GT_PRO]);
 export const USB_FILTERS = [...new Map(PROFILES.flatMap((p) => p.meta.usb).map((u) => [`${u.usbVendorId}:${u.usbProductId}`, u])).values()];
 // Stock units a profile can prepare in the browser (the P1's Sirius serial port)
 // are offered by Connect too, so a first-time unit is recognised rather than

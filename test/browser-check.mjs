@@ -368,8 +368,32 @@ async function gtPro() {
     console.log(r.text);
     if (asked) fail.push('gt pro: asked to pick a port');
     if (!r.md5 || r.path !== '/tmp/pc/Ascent_G_Sky_17_5_16.img') fail.push(`gt pro: sent ${r.path}, md5 ${r.md5}`);
-    if (r.ok !== String(!again) || !(again ? /restarted on stock/ : /fpvos-gtpro/).test(r.text)) fail.push(`gt pro: ${r.text}`);
+    if (r.ok !== String(!again) || !(again ? /restarted on stock/ : /press Connect and choose it/).test(r.text)) fail.push(`gt pro: ${r.text}`);
   }
+  return fail;
+}
+
+// The GT Pro on fpvOS: named, no install over its stock, and back to stock.
+async function gtProStock() {
+  console.log('--- gt pro on fpvOS: back to stock');
+  const fail = [], file = path.join(out, 'Ascent_G_Sky_17_5_16.img');
+  fs.writeFileSync(file, airImage([17, 5, 16], 4, [0, 0, 0, 1, 1]));
+  await connectedPage('?device=gtpro&airFpvos=2026.12.alpha11%2Bgabcdef12');
+  const title = () => js("document.querySelector('#header-unit-name').firstChild.textContent");
+  if (await title() !== 'Caddx Ascent GT Pro') fail.push(`gt pro on fpvOS: called ${await title()}`);
+  await chooseFile(file);
+  await until("/Switch it to stock/.test(document.querySelector('#checks').textContent)", 5000, 'install over stock refused');
+  if (!await js("document.querySelector('#flash').disabled")) fail.push('gt pro on fpvOS: an install is offered');
+  if (await js("document.querySelector('#stock-switch').hidden")) return [...fail, 'gt pro on fpvOS: no switch to stock'];
+  await shot('gt-pro-fpvos');
+  await js("document.querySelector('#stock-switch').click()");
+  await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("window.__fake.stockBooted && window.__fake.rebootPayloads.includes('stock')", 5000, 'stock asked for');
+  await until("document.querySelector('#stock-return').hidden", 10000, 'the page sees it left fpvOS');
+  await sleep(2500);
+  console.log(await js("document.querySelector('#unit-status').textContent + ' | ' + document.body.innerText.match(/Ascent[^\\n]*17[^\\n]*/)?.[0]"));
+  await shot('gt-pro-stock');
   return fail;
 }
 
@@ -2049,7 +2073,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { gtPro, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { gtPro, gtProStock, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2074,6 +2098,7 @@ try {
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
   failures.push(...await leftInUpdateMode('gt pro left in update mode', '?device=gtpro&airMode=clean', 'Caddx Ascent GT'));
   failures.push(...await gtPro());
+  failures.push(...await gtProStock());
   failures.push(...await wrongUnitRecovery());
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
   failures.push(...await staleBootstrap());

@@ -6,10 +6,12 @@
 // Nothing in its protocol says which bank it runs from, so the page asks.
 //
 // The identities below are what the updater of stock 17.5.16 answers, run
-// under emulation (2026-12-23); no GT Pro has been flashed from here yet.
+// under emulation (2026-12-23). fpvOS's own (gtpro-serial) answers with the same
+// name and hardware, says its device mode, and switches back to stock; it never
+// installs, as the bank it would write is stock's.
 import { ASCENT_TRANSPORT } from '../transports/ascent.js';
-import { defineDevice, aswImage, sameFactoryIdentity } from './common.js';
-import { parseSkyImage, skyImageChecks } from './ascent-air.js';
+import { defineDevice, aswImage, sameFactoryIdentity, stockFirmware, fpvosVersion } from './common.js';
+import { parseSkyImage, skyImageChecks, runsFpvos } from './ascent-air.js';
 import { ASCENT_ENTER_UPDATE, VERIFY_UPDATE_MODE, ASCENT_FLASH_STEPS, ASCENT_LEAVES_STOCK } from '../stages/ascent.js';
 
 const LAYOUT = [0, 1, 2, 4, 5];   // boot, env, kernel, rootfs, fpv
@@ -48,7 +50,12 @@ const updateMatches = (current, before, phase) => matchesGtPro(before) && phase 
 export const ASCENT_GT_PRO = defineDevice({
   meta: {
     id: 'ascent-gt-pro', name: 'Ascent GT Pro air unit', models: ['Ascent GT Pro air unit'],
-    usb: [{ usbVendorId: 0x1d76, usbProductId: 0x0101 }],
+    // stock's port, then fpvOS's
+    usb: [{ usbVendorId: 0x1d76, usbProductId: 0x0101 }, { usbVendorId: 0x1d6b, usbProductId: 0x0104 }],
+    describe: (info) => ({ model: 'Caddx Ascent GT Pro', fpvos: runsFpvos(info), firmware: runsFpvos(info) ? fpvosVersion(info) : stockFirmware(info) }),
+    stockReturn: (info) => (runsFpvos(info) ? 'bank' : null),
+    installIssues: (info) => (runsFpvos(info)
+      ? [{ level: 'error', action: 'stock', text: 'This unit runs fpvOS, and an install from here would write over the stock kept on its other bank. Switch it to stock below, then install.' }] : []),
     leftInUpdateMode: inUpdateMode,
     updateModeModel: 'Caddx Ascent GT',
     identity: { matches: matchesGtPro, normalMatches, updateMatches },
@@ -57,11 +64,10 @@ export const ASCENT_GT_PRO = defineDevice({
       flash: 'Before the first install, make sure the unit runs stock from bank 0 (fpvbsel=0 in /proc/cmdline): the update writes the other bank, '
         + 'and started from bank 1 it would erase the stock kept in bank 0. This page cannot read the bank. '
         + 'If fpvOS then does not start, going back to stock needs the UART. Keep the unit powered and connected until it restarts.',
-      network: 'The air unit leaves serial mode until it reboots, and this page loses it.',
+      network: 'The air unit leaves serial mode until it reboots, and this page loses it. On fpvOS: SSH at 192.168.2.1 (root); if no computer uses the network, the serial port comes back after 40 seconds.',
     },
-    // this fpvOS has a root shell on its serial port, not the updater
-    afterFlash: 'fpvOS shows up as a USB serial port named fpvos-gtpro, with a root shell: '
-      + 'open it in a terminal program, not with Connect.',
+    // fpvOS is another USB device than stock: the browser asks for its port anew
+    afterFlash: 'fpvOS shows up as another USB serial port, "Ascent GT Pro Air Unit - fpvOS": press Connect and choose it.',
   },
   transport: Object.freeze({ ...ASCENT_TRANSPORT, allowZeroDataAckLength: true,
     timeouts: Object.freeze({ ...ASCENT_TRANSPORT.timeouts, stockBack: 45000 }) }),

@@ -145,10 +145,10 @@ export function VERIFY_INSTALLED_FIRMWARE(ctx) {
   ctx.runtime.postflashVerified = true;
 }
 
-// For an fpvOS that does not speak the updater's protocol yet (the GT Pro's):
-// it comes back under another USB id, so what is watched for is stock coming
-// back on its own port, which says the update did not take. No port is asked
-// for: there is none for the user to pick when all went well.
+// For an fpvOS that comes back under another USB id (the GT Pro's): a port this
+// page was given before may open, and then the unit says what it runs. When
+// none does, all went well too: stock would be back on the port it had. No
+// port is asked for.
 export async function ASCENT_LEAVES_STOCK(ctx) {
   ctx.step('restart', 0.98, 'Unit is restarting into fpvOS');
   const link = ctx.session.link, { reboot, stockBack } = ctx.profile.transport.timeouts;
@@ -175,7 +175,12 @@ export async function ASCENT_LEAVES_STOCK(ctx) {
   }
   ctx.session.attach(link);
   await sleep(500);
-  const { firmware } = await ctx.session.deviceInfo({ timeoutMs: 15000 }).catch(() => ({}));
+  const now = await ctx.session.deviceInfo({ timeoutMs: 15000 }).catch(() => ({})), { firmware } = now;
+  if (firmware && ctx.profile.meta.identity.matches(now) && ctx.profile.meta.describe(now).fpvos) {
+    ctx.runtime.finalInfo = now;
+    ctx.runtime.postflashVerified = true;
+    return;
+  }
   throw new Error(firmware ? `The unit restarted on stock (${firmware}), not on fpvOS: the update did not take.`
     : 'The unit is back on stock\'s USB port and does not answer: it does not run fpvOS. Unplug it and its power, plug it back in and press Connect.');
 }

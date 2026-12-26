@@ -90,3 +90,23 @@ test('the wait for stock asks for no port, and gives the prompt back', async () 
     if (before) Object.defineProperty(globalThis, 'navigator', before); else delete globalThis.navigator;
   }
 });
+
+const onFpvos = { ...unit, serial: '1_', sdk: '2026.12.alpha11+gabcdef12', detail: 'normal mode' }, fpvosUsb = profile.meta.usb[1];
+test('on fpvOS: recognised, back to stock offered, no install', async () => {
+  assert.equal(profileForDevice(onFpvos, fpvosUsb), profile);
+  assert.deepEqual(profile.meta.describe(onFpvos), { model: 'Caddx Ascent GT Pro', fpvos: true, firmware: 'fpvOS 2026.12.alpha11+gabcdef12' });
+  assert.equal(profile.meta.describe({ ...unit, detail: 'OK' }).fpvos, false);
+  assert.equal(profile.meta.stockReturn(onFpvos), 'bank');
+  assert.equal(profile.meta.stockReturn({ ...unit, detail: 'OK' }), null);
+  assert.ok(!profile.meta.deviceModes?.(onFpvos));
+  const image = await prepareFirmware(new File([bank1()], NAME));
+  const { canFlash, issues } = evaluateSelection({ info: onFpvos, profile, image });
+  assert.equal(canFlash, false);
+  assert.ok(issues.some((i) => i.action === 'stock' && /Switch it to stock/.test(i.text)));
+  // the AR9311 boards share fpvOS's USB id: still themselves
+  assert.equal(profileForDevice({ name: 'fpvOS updater', hardware: 'ASCENT_LITE' }, fpvosUsb), null);
+});
+test('flash: fpvOS back on a port the page already has says so', async () => {
+  const { after } = await flash({ afterInstall: onFpvos });
+  assert.equal(after.detail, 'normal mode');
+});

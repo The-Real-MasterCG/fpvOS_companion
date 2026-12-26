@@ -117,7 +117,8 @@ test('fpvOS replies must carry the exact hardware, serial, name and a zero statu
 
 test('USB IDs choose a transport only: the shared fpvOS ID is claimed by exactly the fpvOS boards', () => {
   assert.deepEqual(profilesForUsb(FPVOS_SHARED_USB).map((p) => p.meta.id).sort(),
-    ['fpvos-ar9311', 'fpvos-draco', 'fpvos-p1-aio', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital']);
+    ['ascent-gt-pro', 'fpvos-ar9311', 'fpvos-draco', 'fpvos-p1-aio', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital']);
+  assert.equal(profileForUsb(FPVOS_SHARED_USB), getProfile('fpvos-ar9311'), 'its transport until the board is known');
   assert.equal(profileForUsb(HARDWARE['ascent-vrx'].usb), getProfile('ascent-vrx'));
   assert.equal(profileForUsb(HARDWARE['ascent-air'].usb), getProfile('ascent-air'));
   assert.equal(profileForUsb({ usbVendorId: 0x1d6b, usbProductId: 0x0210 }), null, 'a stock SteadyDigital is not an fpvOS device');

@@ -78,7 +78,8 @@ export class SimUnit {
     switch (f.cmd) {
       case CMD.FIND_DEVICE:
         const info = this.mode === 'unlocked' ? { ...this.opts, firmware: 'Ascent_G_Gnd_0_0_0', serial: '', hardware: 'FPV-Ascent-Gnd-485-V0.0-0.0', sdk: '0.0.0' }
-          : this.mode === 'clean' ? { ...this.opts, ...this.opts.cleanInfo } : this.opts;
+          : this.mode === 'clean' ? { ...this.opts, ...this.opts.cleanInfo }
+          : this.installed && this.opts.afterInstall ? { ...this.opts, ...this.opts.afterInstall } : this.opts;
         return this.reply(f, struct(300, ({ i32, str }) => {
           i32(0, 1 << 20);
           str(4, info.sdk ?? 'v1.0');
@@ -147,6 +148,7 @@ export class SimUnit {
         if (this.opts.goneAt && this.status >= this.opts.goneAt) { this.present = false; setTimeout(() => this.link?.lost(), 5); return undefined; }
         if (this.status >= 100 && !this.rollbackRejected && !(this.opts.installStatus < 0)) {
           if (this.opts.installFirmware) this.opts.firmware = this.file.path.slice(this.file.path.lastIndexOf('/') + 1).replace(/\.img$/, '');
+          this.installed = true;   // afterInstall: what it answers from then on
           // leavesUsb: it restarts into a system this protocol does not reach
           setTimeout(() => (this.opts.leavesUsb ? (this.present = false, this.link?.lost()) : this.reboot('normal')), 20);
         }
