@@ -9,7 +9,9 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const readyAt = Date.now() + Number(params.get('startupDelay') ?? 0);
-  const type = params.get('device') ?? 'air';
+  // gtpro: an air unit as the GT Pro's stock updater answers; once flashed it leaves stock's port for good (?stockAgain: it comes back on stock)
+  const gtpro = params.get('device') === 'gtpro';
+  const type = gtpro ? 'air' : params.get('device') ?? 'air';
   const rejectData = params.has('rejectData');
   // ?wrongUnit=IS:CHOSEN: an fpvOS recovery loaded on a unit it is not for (the
   // CHOSEN unit's, on an IS): its flash check failed at its start, which it
@@ -27,9 +29,10 @@
   const name = type === 'air' ? 'Ascent_H_Sky' : type === 'vrx' ? 'Ascent_VRX' : 'Ascent_VRX_Pro';
   const factory = { name, serial: 'FAKE0001', hardware: type === 'air' ? 'FPV-Ascent-Sky-482-V1.3-1.0'
     : type === 'vrx' ? 'FPV-Ascent-Gnd-485-V1.2-1.0' : 'HW_V1.0' };
+  if (gtpro) Object.assign(factory, { name: 'Ascent_GT_pro', serial: '1_FAKE0001', hardware: 'FPV-Ascent-Sky-486-V1.0-1.0' });
   // ?installed=SHA256: an fpvOS updater that reports the bundle it installed
   let firmware = params.get('installed')
-    ?? `${type === 'air' ? 'Ascent_H_Sky' : 'Ascent_G_Gnd'}_${params.get('fw') ?? (type === 'air' ? '18_21_10' : '17_5_3')}`;
+    ?? `${gtpro ? 'Ascent_G_Sky' : type === 'air' ? 'Ascent_H_Sky' : 'Ascent_G_Gnd'}_${params.get('fw') ?? (gtpro ? '17_5_16' : type === 'air' ? '18_21_10' : '17_5_3')}`;
   const staged = new Map();
   const fake = window.__fake = Object.assign({ regrant: true, bootMs: 600, log: [] }, window.__fake || {});
   // ?openFails=N: after the user picks a port again, it fails to open N times
@@ -155,8 +158,8 @@
         const airClean = type === 'air' && this.mode === 'clean' && !airFpvos;
         return this.send(f, this.struct(300, (i32, str) => {
           i32(0, 1 << 20); str(4, airFpvos || (airClean ? '' : current.split('_').slice(-3).join('.'))); str(36, airClean ? 'Ascent' : factory.name); i32(100, airClean ? 0 : 51);
-          str(104, current); str(168, airClean || type === 'vrx' && this.mode !== 'normal' ? '' : factory.serial);
-          str(200, airClean ? 'FPV-Edu-Sky-V0.0-0.0' : type === 'vrx' && this.mode !== 'normal' ? 'FPV-Ascent-Gnd-485-V0.0-0.0' : factory.hardware);
+          str(104, current); str(168, airClean && !gtpro || type === 'vrx' && this.mode !== 'normal' ? '' : factory.serial);
+          str(200, airClean ? gtpro ? 'FPV-Ascent-Sky-486-V0.0-0.0' : 'FPV-Edu-Sky-V0.0-0.0' : type === 'vrx' && this.mode !== 'normal' ? 'FPV-Ascent-Gnd-485-V0.0-0.0' : factory.hardware);
           if (this.mode === 'unbridging' && ++this.answers > Number(params.get('modeLag'))) this.mode = 'normal';
           str(236, airFpvos ? ({ clean: 'clean RAM mode', bridge: 'bridge mode', unbridging: 'bridge mode' }[this.mode] ?? 'normal mode') : 'OK');
         }));
@@ -260,13 +263,13 @@
         }));
         if (!failed && this.status >= 100) {
           firmware = this.nextFirmware;
-          if (type === 'air') {
+          if (type === 'air' && !gtpro) {
             if (params.get('installsFpvos')) fake.fpvosInstalled = params.get('installsFpvos');
             const lite = firmware === 'Ascent_H_Sky_18_21_10';
             Object.assign(factory, { name: lite ? 'Ascent_lite' : 'Ascent_H_Sky', serial: lite ? '1_FAKE0001' : 'FAKE0001',
               hardware: `FPV-Ascent-Sky-482-V1.3-${lite ? '1.1' : '1.0'}` });
           }
-          if (!this.custom) setTimeout(() => reboot('normal'), 50);
+          if (!this.custom) setTimeout(() => (gtpro && !params.has('stockAgain') ? fake.unplug() : reboot('normal')), 50);
         }
         return undefined;
       }

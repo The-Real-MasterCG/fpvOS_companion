@@ -145,5 +145,40 @@ export function VERIFY_INSTALLED_FIRMWARE(ctx) {
   ctx.runtime.postflashVerified = true;
 }
 
+// For an fpvOS that does not speak the updater's protocol yet (the GT Pro's):
+// it comes back under another USB id, so what is watched for is stock coming
+// back on its own port, which says the update did not take. No port is asked
+// for: there is none for the user to pick when all went well.
+export async function ASCENT_LEAVES_STOCK(ctx) {
+  ctx.step('restart', 0.98, 'Unit is restarting into fpvOS');
+  const link = ctx.session.link, { reboot, stockBack } = ctx.profile.transport.timeouts;
+  await withTimeout(link.closed, reboot, 'The unit did not restart after the update.');
+  ctx.session.reset();
+  const { onNeedPort } = link;
+  link.onNeedPort = null;
+  try {
+    await link.reopen({ timeoutMs: stockBack });
+  } catch (e) {
+    if (/did not come back/.test(e.message)) {
+      // gone before it said it was done: a pulled cable looks the same
+      if (ctx.runtime.lostAt != null) {
+        throw new Error(`The unit went away at ${ctx.runtime.lostAt}%, before it said the install was done, and stock did not come back. `
+          + `It may run fpvOS or still be writing: leave it powered for 10 minutes. ${ctx.profile.meta.afterFlash ?? ''}`.trim());
+      }
+      ctx.report.log(`stock did not come back within ${stockBack / 1000} s, as expected`);
+      ctx.runtime.postflashVerified = true;
+      return;
+    }
+    throw new Error(`The unit is back on stock's USB port instead of fpvOS's: ${e.message}`);
+  } finally {
+    link.onNeedPort = onNeedPort;
+  }
+  ctx.session.attach(link);
+  await sleep(500);
+  const { firmware } = await ctx.session.deviceInfo({ timeoutMs: 15000 }).catch(() => ({}));
+  throw new Error(firmware ? `The unit restarted on stock (${firmware}), not on fpvOS: the update did not take.`
+    : 'The unit is back on stock\'s USB port and does not answer: it does not run fpvOS. Unplug it and its power, plug it back in and press Connect.');
+}
+
 export const ASCENT_FLASH_STEPS = Object.freeze([ASCENT_START_FIRMWARE, ASCENT_SEND_FIRMWARE, ASCENT_FINALIZE_FIRMWARE, ASCENT_WAIT_INSTALL]);
 export const ASCENT_POSTFLASH_STEPS = Object.freeze([ASCENT_RECONNECT, VERIFY_INSTALLED_FIRMWARE]);

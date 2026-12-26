@@ -25,6 +25,8 @@ const FPVOS_INFO = { name: 'fpvOS updater', status: 0, maxChunk: 1024, detail: '
 const HARDWARE = {
   'ascent-air': { info: { name: 'Ascent_H_Sky', firmware: 'Ascent_H_Sky_18_21_10', hardware: 'FPV-Ascent-Sky-482-V1.3-1.0', serial: 'AIR0001' },
     usb: { usbVendorId: 0x1d76, usbProductId: 0x0101 } },
+  'ascent-gt-pro': { info: { name: 'Ascent_GT_pro', firmware: 'Ascent_G_Sky_17_5_16', hardware: 'FPV-Ascent-Sky-486-V1.0-1.0', serial: '1_GT0001' },
+    usb: { usbVendorId: 0x1d76, usbProductId: 0x0101 } },
   'ascent-vrx': { info: { name: 'Ascent_VRX', firmware: 'Ascent_G_Gnd_17_5_3', hardware: 'FPV-Ascent-Gnd-485-V1.2-1.0' },
     usb: { usbVendorId: 0x1d75, usbProductId: 0x0101 } },
   'fpvos-ar9311': { info: { ...FPVOS_INFO, hardware: 'Gnd485', serial: 'fpvos-ar9311' },

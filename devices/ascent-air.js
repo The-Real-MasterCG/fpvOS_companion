@@ -1,4 +1,5 @@
-// Ascent Lite / Lite+ H_Sky firmware layout, selected by the air profile.
+// Ascent Lite / Lite+ H_Sky firmware layout, selected by the air profile; the
+// GT's G_Sky images have the same layout under another board (ascent-gt-pro.js).
 // 128-byte ASW header followed by five components; not the VRX OTRA layout.
 import { crc32 } from '../checksum.js';
 import { ASCENT_TRANSPORT } from '../transports/ascent.js';
@@ -6,7 +7,7 @@ import { aswBoard, compareVersions } from '../firmware.js';
 import { defineDevice, aswImage, sameFactoryIdentity, formatHex, stockFirmware, fpvosVersion, parseFpvosVersion } from './common.js';
 import { ASCENT_ENTER_UPDATE, VERIFY_UPDATE_MODE, ASCENT_FLASH_STEPS, ASCENT_POSTFLASH_STEPS } from '../stages/ascent.js';
 
-const BOARD_NAMES = { 1: 'Ascent ground unit (L_Gnd)', 3: 'Ascent air unit (H_Sky)', 5: 'Ascent VRX (G_Gnd)' };
+const BOARD_NAMES = { 1: 'Ascent ground unit (L_Gnd)', 3: 'Ascent air unit (H_Sky)', 4: 'Ascent GT air unit (G_Sky)', 5: 'Ascent VRX (G_Gnd)' };
 const SECTION_NAMES = { 0: 'boot', 1: 'env', 2: 'kernel', 4: 'rootfs', 5: 'fpv' };
 // NAND partitions from stock mtdparts. Descriptor "alloc" is not a limit:
 // the stock kernel itself can exceed its declared allocation.
@@ -14,7 +15,8 @@ const PART_SIZE = { 2: 4 << 20, 4: 16 << 20, 5: 32 << 20 };
 
 // Header: ASW magic, board at 4, version at 8/12/16, five 12-byte
 // descriptors at 0x14, payload CRC at 0x70 and total file size at 0x74.
-export function parseAirImage(bytes, fileName = '') {
+export const parseAirImage = (bytes, fileName = '') => parseSkyImage(bytes, fileName, { board: 3, prefix: 'Ascent_H_Sky', unit: 'an H_Sky air unit' });
+export function parseSkyImage(bytes, fileName, { board: wanted, prefix, unit }) {
   const errors = [], warnings = [];
   const r = { errors, warnings, sections: [] };
   const board = aswBoard(bytes);
@@ -27,8 +29,8 @@ export function parseAirImage(bytes, fileName = '') {
   r.boardName = BOARD_NAMES[board] ?? `unknown board ${board}`;
   r.version = [v.getUint32(8, true), v.getUint32(12, true), v.getUint32(16, true)];
   r.versionText = r.version.join('.');
-  if (board !== 3) {
-    errors.push(`This image is for the ${r.boardName}, not an H_Sky air unit. Use its hardware profile.`);
+  if (board !== wanted) {
+    errors.push(`This image is for the ${r.boardName}, not ${unit}. Use its hardware profile.`);
     return r;
   }
   r.sizeStored = v.getUint32(0x74, true);
@@ -60,7 +62,7 @@ export function parseAirImage(bytes, fileName = '') {
   });
 
   // The updater takes its version from the filename; use the ASW version.
-  r.remoteName = `Ascent_H_Sky_${r.version.join('_')}.img`;
+  r.remoteName = `${prefix}_${r.version.join('_')}.img`;
   const m = /(\d+)_(\d+)_(\d+)\.img$/i.exec(fileName);
   if (fileName && !m) {
     warnings.push(`The file name has no version; it will be sent as ${r.remoteName}.`);
@@ -69,6 +71,10 @@ export function parseAirImage(bytes, fileName = '') {
   }
   return r;
 }
+
+export const skyImageChecks = (p) => [['CRC-32', p.crcStored == null ? '' : p.crcStored === p.crcCalc
+  ? `OK · ${formatHex(p.crcCalc)}` : `bad: ${formatHex(p.crcStored)} in header, file is ${formatHex(p.crcCalc)}`,
+p.crcStored === p.crcCalc ? 'good' : '']];
 
 // Stock versions whose updater takes an image older than itself when the file
 // is named for its own version (it reads the version from the name): fpvOS's
@@ -157,10 +163,7 @@ export const ASCENT_AIR = defineDevice({
     updateModeModel: 'Caddx Ascent Lite or Lite+',
     uploadName: airUploadName,
     identity: { matches: matchesAir, normalMatches: airNormalMatches, updateMatches: airUpdateMatches },
-    image: aswImage({ prefix: 'Ascent_H_Sky', board: 3, parse: parseAirImage,
-      checks: (p) => [['CRC-32', p.crcStored == null ? '' : p.crcStored === p.crcCalc
-        ? `OK · ${formatHex(p.crcCalc)}` : `bad: ${formatHex(p.crcStored)} in header, file is ${formatHex(p.crcCalc)}`,
-      p.crcStored === p.crcCalc ? 'good' : '']] }),
+    image: aswImage({ prefix: 'Ascent_H_Sky', board: 3, parse: parseAirImage, checks: skyImageChecks }),
     notices: {
       flash: 'The air unit updates banked kernel/root/application components; boot and environment can be written in place. Keep it powered and connected until it restarts.',
       network: 'The air unit leaves serial mode until it reboots, and this page loses it.',

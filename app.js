@@ -1713,7 +1713,7 @@ async function flash({ confirmed = false } = {}) {
       ? installResult({ model, release: img.catalog.release, secs, now: after ? meta.describe(after) : null,
         answers: profile.meta.releaseAnswers })
       : { ok: true, text: after ? `Flashed in ${secs} s. The device now reports ${after.firmware || after.name}.`
-        : `Flashed in ${secs} s. The device is restarting; reconnect to check it.` };
+        : `Flashed in ${secs} s. ${profile.meta.afterFlash ? `Stock did not come back, as expected. ${profile.meta.afterFlash}` : 'The device is restarting; reconnect to check it.'}` };
     if (after) { state.info = after; state.profile = profileForDevice(after, state.link.port.getInfo()); state.unlockOverride = null; }
     log(state.flashed.text);
   } catch (e) {

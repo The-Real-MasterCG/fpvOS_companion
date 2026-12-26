@@ -147,7 +147,8 @@ export class SimUnit {
         if (this.opts.goneAt && this.status >= this.opts.goneAt) { this.present = false; setTimeout(() => this.link?.lost(), 5); return undefined; }
         if (this.status >= 100 && !this.rollbackRejected && !(this.opts.installStatus < 0)) {
           if (this.opts.installFirmware) this.opts.firmware = this.file.path.slice(this.file.path.lastIndexOf('/') + 1).replace(/\.img$/, '');
-          setTimeout(() => this.reboot('normal'), 20);
+          // leavesUsb: it restarts into a system this protocol does not reach
+          setTimeout(() => (this.opts.leavesUsb ? (this.present = false, this.link?.lost()) : this.reboot('normal')), 20);
         }
         return undefined;
       }

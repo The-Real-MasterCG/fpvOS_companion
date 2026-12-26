@@ -335,6 +335,44 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   return fail;
 }
 
+// The GT Pro: told of the bank before anything is sent, and once flashed it is
+// not asked to be picked again: stock not coming back is how it went well.
+async function gtPro() {
+  const file = path.join(out, 'Ascent_G_Sky_17_5_16.img'), full = path.join(out, 'stock', 'Ascent_G_Sky_17_5_16.img');
+  fs.writeFileSync(file, airImage([17, 5, 16], 4, [0, 0, 0, 1, 1]));
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, airImage([17, 5, 16], 4));
+  const fail = [];
+  for (const again of [true, false]) {
+    console.log(`--- gt pro${again ? ', back on stock' : ''}`);
+    await connectedPage(`?device=gtpro${again ? '&stockAgain=1' : ''}`);
+    if (again) {
+      await chooseFile(full);
+      await until("/also writes boot or env/.test(document.querySelector('#checks').textContent)", 5000, 'stock image refused');
+      if (!await js("document.querySelector('#flash').disabled")) fail.push('gt pro: an image that writes boot and env can be flashed');
+    }
+    await chooseFile(file);
+    await until("!document.querySelector('#flash').disabled", 5000, 'flash enabled');
+    await js("document.querySelector('#flash').click()");
+    await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+    if (!/runs stock from bank 0/.test(await js("document.querySelector('#ask-text').textContent"))) fail.push('gt pro: the confirmation does not speak of the bank');
+    await shot(`gt-pro-confirm`);
+    await js("document.querySelector('#ask-ok').click()");
+    let asked = false;
+    for (const t0 = Date.now(); await js("document.querySelector('#result').hidden"); await sleep(250)) {
+      if (Date.now() - t0 > 90000) throw new Error('gt pro: the flash did not finish');
+      asked ||= !await js("document.querySelector('#reselect').hidden");
+    }
+    await shot(`gt-pro-${again ? 'stock-again' : 'done'}`);
+    const r = await js("({ ok: document.querySelector('#result').dataset.ok, text: document.querySelector('#result').textContent, path: window.__fake.remotePath, md5: window.__fake.md5ok })");
+    console.log(r.text);
+    if (asked) fail.push('gt pro: asked to pick a port');
+    if (!r.md5 || r.path !== '/tmp/pc/Ascent_G_Sky_17_5_16.img') fail.push(`gt pro: sent ${r.path}, md5 ${r.md5}`);
+    if (r.ok !== String(!again) || !(again ? /restarted on stock/ : /fpvos-gtpro/).test(r.text)) fail.push(`gt pro: ${r.text}`);
+  }
+  return fail;
+}
+
 // A unit an earlier attempt left in update mode: named as such, no install
 // offered, and told to power-cycle it.
 async function leftInUpdateMode(name, query, model) {
@@ -2011,7 +2049,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { gtPro, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2034,6 +2072,8 @@ try {
   failures.push(...await connectByHand());
   failures.push(...await leftInUpdateMode('lite left in update mode', '?airMode=clean', 'Caddx Ascent Lite or Lite+'));
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
+  failures.push(...await leftInUpdateMode('gt pro left in update mode', '?device=gtpro&airMode=clean', 'Caddx Ascent GT'));
+  failures.push(...await gtPro());
   failures.push(...await wrongUnitRecovery());
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
   failures.push(...await staleBootstrap());

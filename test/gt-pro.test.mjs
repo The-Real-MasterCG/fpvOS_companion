@@ -1,0 +1,92 @@
+// The Ascent GT Pro: which unit and which file are taken, and how the flash
+// ends. Its answers are those of stock 17.5.16's own updater, run under emulation.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { getProfile, profileForDevice, leftInUpdateMode } from '../devices/index.js';
+import { parseGtImage } from '../devices/ascent-gt-pro.js';
+import { evaluateSelection, flashFirmware, prepareFirmware } from '../flasher.js';
+import { WebSerialLink } from '../transports/web-serial.js';
+import { ASCENT_LEAVES_STOCK } from '../stages/ascent.js';
+import { openSimulatedDevice } from './sim.mjs';
+import { airImage } from './fixtures.mjs';
+
+const profile = getProfile('ascent-gt-pro'), usb = profile.meta.usb[0];
+const unit = { name: 'Ascent_GT_pro', firmware: 'Ascent_G_Sky_17_5_16', serial: '1_GT0001', hardware: 'FPV-Ascent-Sky-486-V1.0-1.0' };
+const cleanInfo = { name: 'Ascent', hardware: 'FPV-Ascent-Sky-486-V0.0-0.0' };
+const NAME = 'Ascent_G_Sky_17_5_16.img';
+const bank1 = (writes = [0, 0, 0, 1, 1]) => airImage([17, 5, 16], 4, writes);
+const quick = Object.freeze({ ...profile, transport: Object.freeze({ ...profile.transport,
+  timeouts: Object.freeze({ ...profile.transport.timeouts, poll: 5 }) }) });
+
+test('only files that leave boot and env alone and write rootfs and fpv are taken', () => {
+  assert.deepEqual(parseGtImage(bank1(), NAME).errors, []);
+  assert.deepEqual(parseGtImage(bank1([0, 0, 1, 1, 1]), NAME).errors, []);
+  assert.match(parseGtImage(airImage([17, 5, 16], 4), NAME).errors.join(), /also writes boot or env/);
+  for (const w of [[1, 0, 0, 1, 1], [0, 1, 0, 1, 1]]) assert.match(parseGtImage(bank1(w)).errors.join(), /boot or env/);
+  for (const w of [[0, 0, 1, 0, 1], [0, 0, 1, 1, 0], [0, 0, 0, 0, 0]]) assert.match(parseGtImage(bank1(w)).errors.join(), /half fpvOS/);
+  assert.match(parseGtImage(airImage()).errors.join(), /not a G_Sky air unit/);
+  const swapped = bank1(); swapped[0x14] = 2; swapped[0x14 + 24] = 0;   // the kernel called boot
+  assert.match(parseGtImage(swapped).errors.join(), /not the ones/);
+  const damaged = bank1(); damaged[damaged.length - 1] ^= 1;
+  assert.match(parseGtImage(damaged).errors.join(), /Checksum/);
+});
+
+test('the GT Pro alone: not the other GTs, not a Lite, and each its own file', async () => {
+  assert.equal(profileForDevice(unit, usb), profile);
+  for (const name of ['Ascent', 'Ascent_GT', 'Ascent_GT_MAX_HF', 'Ascent_GT_MAX_WF', 'Roi_GT_pro', 'Ascent_lite']) {
+    assert.equal(profileForDevice({ ...unit, name }, usb), null, name);
+  }
+  assert.equal(profileForDevice({ ...unit, firmware: 'Ascent_H_Sky_18_21_10' }, usb), null);
+  assert.equal(leftInUpdateMode({ ...unit, ...cleanInfo }, usb), profile);
+  const image = await prepareFirmware(new File([bank1()], NAME)), lite = await prepareFirmware(new File([airImage()], 'Ascent_H_Sky_18_21_10.img'));
+  const air = getProfile('ascent-air'), liteInfo = { name: 'Ascent_H_Sky', firmware: 'Ascent_H_Sky_18_21_10', hardware: 'FPV-Ascent-Sky-482-V1.3-1.0' };
+  assert.equal(evaluateSelection({ info: unit, profile, image }).canFlash, true);
+  assert.equal(evaluateSelection({ info: unit, profile, image: lite }).canFlash, false);
+  assert.equal(evaluateSelection({ info: liteInfo, profile: air, image }).canFlash, false);
+});
+
+test('update mode: the same serial number, or one the unit has in one mode only', () => {
+  const { updateMatches } = profile.meta.identity, now = { ...unit, ...cleanInfo, status: 0 };
+  assert.equal(updateMatches(now, unit, 'clean'), true);
+  assert.equal(updateMatches({ ...now, serial: '' }, unit, 'clean'), true);
+  assert.equal(updateMatches(now, { ...unit, serial: '' }, 'clean'), true);
+  assert.equal(updateMatches({ ...now, serial: '1_OTHER' }, unit, 'clean'), false);
+  assert.equal(updateMatches({ ...now, firmware: 'Ascent_G_Sky_17_5_15' }, unit, 'clean'), false);
+  assert.equal(updateMatches({ ...now, hardware: 'FPV-Edu-Sky-V0.0-0.0' }, unit, 'clean'), false);
+});
+
+async function flash(opts = {}) {
+  const { session, link, info, unit: sim } = await openSimulatedDevice(profile, { ...unit, cleanInfo, dataAckLength: 0, reopenCapMs: 300, ...opts }, () => {});
+  const image = await prepareFirmware(new File([bank1()], NAME), { profile });
+  // flashFirmware takes the registry's own profile (by its meta): the quick one shares it
+  return { sim, link, after: await flashFirmware(session, quick, image, { info, usbInfo: usb }) };
+}
+test('flash: stock not coming back is how it went well', async () => {
+  const { sim, after } = await flash({ leavesUsb: true });
+  assert.equal(after, undefined);
+  assert.equal(sim.file.path, `/tmp/pc/${NAME}`);
+  assert.deepEqual(Buffer.from(sim.file.data).length, bank1().length);
+});
+test('flash: stock back, or a unit gone before it was done, is not called installed', async () => {
+  await assert.rejects(flash(), /restarted on stock \(Ascent_G_Sky_17_5_16\), not on fpvOS/);
+  await assert.rejects(flash({ installSteps: 10, goneAt: 90 }), (e) => /went away at 90%.*10 minutes/.test(e.message) && e.updateTriggered);
+});
+
+test('the wait for stock asks for no port, and gives the prompt back', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), now = Date.now;
+  let asked = 0, skew = 0;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serial: { getPorts: async () => { skew += 6000; return []; } } } });
+  Date.now = () => now() + skew;
+  try {
+    const onNeedPort = async () => { asked++; return new Promise(() => {}); };
+    const link = new WebSerialLink({ getInfo: () => usb, close: async () => {} }, { onNeedPort });
+    const runtime = {};
+    await ASCENT_LEAVES_STOCK({ session: { link, reset() {}, attach() {} }, profile, runtime, step() {}, report: { log() {} } });
+    assert.equal(runtime.postflashVerified, true);
+    assert.equal(asked, 0);
+    assert.equal(link.onNeedPort, onNeedPort);
+  } finally {
+    Date.now = now;
+    if (before) Object.defineProperty(globalThis, 'navigator', before); else delete globalThis.navigator;
+  }
+});

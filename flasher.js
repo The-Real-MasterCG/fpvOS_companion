@@ -34,7 +34,7 @@ export async function prepareFirmware(file, { profile = null, onProgress = () =>
 
 // What a file this page cannot flash is, and what the connected unit takes:
 // the vendor's download holds images for every Ascent product side by side.
-const ASW_PRODUCTS = { 1: 'the Ascent L_Gnd ground unit', 3: 'the Ascent air unit', 5: 'the Ascent VRX' };
+const ASW_PRODUCTS = { 1: 'the Ascent L_Gnd ground unit', 3: 'the Ascent air unit', 4: 'the Ascent GT air unit', 5: 'the Ascent VRX' };
 function unsupportedImage(bytes, profile) {
   const board = aswBoard(bytes);
   const rk = bytes.length >= 4 && String.fromCharCode(...bytes.subarray(0, 4)) === 'RKFW';

@@ -2,7 +2,8 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { crc32 } from '../checksum.js';
 
-export function airImage(version = [18, 21, 10], board = 3) {
+// writes: which of its sections (boot, env, kernel, rootfs, fpv) the updater writes
+export function airImage(version = [18, 21, 10], board = 3, writes = [1, 1, 1, 1, 1]) {
   const secLen = [0x100, 0x80, 0x200, 0x300, 0x400];
   const ids = [0, 1, 2, 4, 5];
   const total = 0x80 + secLen.reduce((a, b) => a + b);
@@ -14,7 +15,7 @@ export function airImage(version = [18, 21, 10], board = 3) {
   let off = 0x80;
   ids.forEach((id, i) => {
     const o = 0x14 + 12 * i;
-    d[o] = id; d[o + 1] = 1; d[o + 2] = 1;
+    d[o] = id; d[o + 1] = writes[i]; d[o + 2] = 1;
     v.setUint32(o + 4, 0x80000, true);
     v.setUint32(o + 8, off, true);
     d.set(randomBytes(secLen[i]), off);
