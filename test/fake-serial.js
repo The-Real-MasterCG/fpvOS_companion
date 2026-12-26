@@ -283,6 +283,18 @@
           i32(0, 0); str(4, f.cmd === C.SET_TIME ? params.get('noBatteryClock') ? 'set until power-off: no battery clock' : 'set, and kept by the battery clock' : 'OK');
         }));
       }
+      // the GT Pro's settings over a flash (kept-settings.js): ?kept=full has a
+      // pairing, ?kept=empty was just erased; without it, an fpvOS from before them
+      if (gtpro && params.get('airFpvos') && !fake.stockBooted && (f.cmd === C.KEEP_SAVE || f.cmd === C.KEEP_RESTORE)) {
+        if (!params.has('kept')) return this.send({ ...f, cmd: C.UNKNOWN });
+        const text = (fresh, files) => ['gtpro-settings 1', 'unit 0123456789abcdef', `fresh ${fresh}`, 'autostart on', ...files, 'end', ''].join('\n');
+        fake.kept ??= params.get('kept') === 'full' ? text('no', ['file factory/user_cfg.json eyJhIjoxfQo=']) : text('yes', []);
+        if (f.cmd === C.KEEP_SAVE) return this.send(f, Uint8Array.from([0, 0, 0, 0, ...new TextEncoder().encode(fake.kept)]));
+        fake.kept = new TextDecoder().decode(f.payload);
+        fake.restores = (fake.restores ?? 0) + 1;
+        this.send(f, this.struct(68, (i32, str) => { i32(0, 0); str(4, 'OK'); }));
+        return reboot('normal');
+      }
       // an fpvOS goggle's settings (hud-config.js), as kestrel-gnd keeps them;
       // ?noConfig for an fpvOS too old to know them, ?noPlace for one that
       // cannot move the HUD (no hud_height, hud_inset), ?noScale for one that

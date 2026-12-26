@@ -173,6 +173,18 @@ export class SimUnit {
         }
         return this.reply(f, struct(68, ({ i32, str }) => { i32(0, refuse ? -1 : 0); str(4, refuse || 'OK'); }));
       }
+      // The GT Pro's settings over a flash (kept-settings.js): opts.kept is what
+      // it says, opts.keptRefuse why it does not take them back.
+      case CMD.KEEP_SAVE:
+        if (this.opts.kept == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
+        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.kept)]));
+      case CMD.KEEP_RESTORE: {
+        const why = this.opts.keptRefuse;
+        this.reply(f, struct(68, ({ i32, str }) => { i32(0, why ? -1 : 0); str(4, why || 'OK'); }));
+        if (why) return undefined;
+        this.opts.kept = td.decode(f.payload).replace('fresh yes', 'fresh no');
+        return this.reboot('normal');
+      }
       default:
         return this.reply({ ...f, cmd: CMD.UNKNOWN });
     }

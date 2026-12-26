@@ -389,11 +389,35 @@ async function gtProStock() {
   await js("document.querySelector('#stock-switch').click()");
   await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
   await js("document.querySelector('#ask-ok').click()");
+  // an fpvOS that does not say its settings: the pairing goes, and that is asked about
+  await until("document.querySelector('#ask').open && /could not be kept/.test(document.querySelector('#ask-title').textContent)", 3000, 'warned that the settings go');
+  if (await js("!!window.__fake.stockBooted")) fail.push('gt pro on fpvOS: switched before the answer');
+  await js("document.querySelector('#ask-ok').click()");
   await until("window.__fake.stockBooted && window.__fake.rebootPayloads.includes('stock')", 5000, 'stock asked for');
   await until("document.querySelector('#stock-return').hidden", 10000, 'the page sees it left fpvOS');
   await sleep(2500);
   console.log(await js("document.querySelector('#unit-status').textContent + ' | ' + document.body.innerText.match(/Ascent[^\\n]*17[^\\n]*/)?.[0]"));
   await shot('gt-pro-stock');
+  return fail;
+}
+
+// The GT Pro's pairing over an install: kept before stock, given back after.
+async function gtProKept() {
+  console.log('--- gt pro: pairing kept over an install');
+  const fail = [], unit = '?device=gtpro&airFpvos=2026.12.alpha11%2Bgabcdef12';
+  const stored = () => js("Object.keys(localStorage).filter((k) => k.startsWith('fpvos-kept-settings:')).length");
+  await connectedPage(`${unit}&kept=full`);
+  await js("document.querySelector('#stock-switch').click()");
+  await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("window.__fake.stockBooted", 5000, 'stock asked for, with no second question');
+  if (await stored() !== 1) fail.push('gt pro: its settings were not kept');
+  await connectedPage(`${unit}&kept=empty`);
+  await until("window.__fake.restores === 1 && !document.querySelector('#stock-switch').hidden && !document.querySelector('#stock-switch').disabled", 15000, 'settings given back, and the unit connected again');
+  if (!/^file factory\/user_cfg\.json /m.test(await js('window.__fake.kept'))) fail.push('gt pro: the pairing did not come back');
+  await sleep(1500);
+  if (!await js("document.querySelector('#header-connect').hasAttribute('data-connected')")) fail.push('gt pro: the page lost the unit after its settings came back');
+  await shot('gt-pro-kept');
   return fail;
 }
 
@@ -2073,7 +2097,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { gtPro, gtProStock, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { gtPro, gtProStock, gtProKept, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2099,6 +2123,7 @@ try {
   failures.push(...await leftInUpdateMode('gt pro left in update mode', '?device=gtpro&airMode=clean', 'Caddx Ascent GT'));
   failures.push(...await gtPro());
   failures.push(...await gtProStock());
+  failures.push(...await gtProKept());
   failures.push(...await wrongUnitRecovery());
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));
   failures.push(...await staleBootstrap());

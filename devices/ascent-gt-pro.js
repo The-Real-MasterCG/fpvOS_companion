@@ -56,6 +56,7 @@ export const ASCENT_GT_PRO = defineDevice({
     stockReturn: (info) => (runsFpvos(info) ? 'bank' : null),
     installIssues: (info) => (runsFpvos(info)
       ? [{ level: 'error', action: 'stock', text: 'This unit runs fpvOS, and an install from here would write over the stock kept on its other bank. Switch it to stock below, then install.' }] : []),
+    keepsSettings: true,   // an install erases them: kept-settings.js
     leftInUpdateMode: inUpdateMode,
     updateModeModel: 'Caddx Ascent GT',
     identity: { matches: matchesGtPro, normalMatches, updateMatches },

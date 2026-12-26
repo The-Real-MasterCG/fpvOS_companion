@@ -33,6 +33,8 @@ export const CMD = Object.freeze({
   SET_CONFIG: 204,       // fpvOS goggles: a change to them, applied whole or refused (hud-config.js)
   REPORT_LIST: 207,      // fpvOS: the unit's report made anew and its files listed (report/sources.js)
   REPORT_READ: 208,      // fpvOS: a piece of one of them
+  KEEP_SAVE: 209,        // fpvOS GT Pro: the settings an install erases, as text (kept-settings.js)
+  KEEP_RESTORE: 210,     // fpvOS GT Pro: them back, then it restarts (kept-settings.js)
 });
 
 const CMD_NAME = Object.fromEntries(Object.entries(CMD).map(([k, v]) => [v, k]));

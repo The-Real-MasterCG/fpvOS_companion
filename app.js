@@ -8,7 +8,8 @@
 //
 // Configuration: the connected fpvOS goggle's settings, read from it and sent
 // back over the same updater session (hud-config.js: the Canopy HUD layout).
-import { LinkLostError, deviceModeOf, deviceModeRequest, CMD, rebootPayload, wrongUnitOf, wrongUnitText } from './transports/ascent.js';
+import { keepSettings, giveBackSettings } from './kept-settings.js';
+import { LinkLostError, deviceModeOf, deviceModeRequest, CMD, rebootPayload, withTimeout, wrongUnitOf, wrongUnitText } from './transports/ascent.js';
 import { WebSerialLink } from './transports/web-serial.js';
 import {
   PROFILES, USB_FILTERS, CONNECT_FILTERS, getProfile, profileForUsb, profileForDevice, preparationsForUsb, preparationsForLoader, leftInUpdateMode, preparationNamed,
@@ -478,6 +479,7 @@ async function openPort(port, { again = false } = {}) {
       state.info = await state.session.deviceInfo({ timeoutMs: 3000 });
     }
     if (want) log(`the unit says ${deviceModeOf(state.info) ?? state.info.detail}`);
+    if (state.profile?.meta.keepsSettings) await putBackSettings();
     if (state.stranded) log(`this ${state.stranded.meta.updateModeModel} is still in update mode from an earlier attempt: `
       + 'unplug it and its power, plug it back in, then press Connect again', 'warn');
     if (state.wrongUnit) log(wrongUnitWhole(state.wrongUnit), 'warn');
@@ -1716,6 +1718,8 @@ async function flash({ confirmed = false } = {}) {
         : `Flashed in ${secs} s. ${profile.meta.afterFlash ? `Stock did not come back, as expected. ${profile.meta.afterFlash}` : 'The device is restarting; reconnect to check it.'}` };
     if (after) { state.info = after; state.profile = profileForDevice(after, state.link.port.getInfo()); state.unlockOverride = null; }
     log(state.flashed.text);
+    // the install is done whatever becomes of this
+    if (after) await putBackSettings().catch((e) => log(`settings from before the install: ${e.message}`, 'warn'));
   } catch (e) {
     state.flashed = { ok: false, text: e?.wrongUnit ? wrongUnitWhole(e.wrongUnit) : e.message, writing: !!e?.updateTriggered, wrongUnit: e?.wrongUnit ?? null };
     log(`flash failed${stage ? ` at ${stage}` : ''}: ${e.message}`, 'error');
@@ -2470,6 +2474,36 @@ const stockReturnOf = (profile, info) => {
   return (typeof r === 'function' ? r(info ?? {}) : r) ?? null;
 };
 
+// A unit whose install erases its settings gets the kept ones back
+// (kept-settings.js). It restarts then: waited for, and asked again who it is.
+async function putBackSettings() {
+  const { session, link, profile } = state, store = storage();
+  if (!session || !store || !profile?.meta.keepsSettings || !profile.meta.describe(state.info).fpvos) return;
+  try {
+    if (!await giveBackSettings(session, store)) return;
+  } catch (e) {
+    if (e instanceof LinkLostError) throw e;
+    // an fpvOS from before this says it does not know the command
+    log(`settings from before the install: ${e.message}`, 'warn');
+    return;
+  }
+  log('the unit took back its pairing and settings from before the install, and restarts');
+  // an operation of its own when no install runs, so that the unit leaving is
+  // not taken for a disconnection (watchLink)
+  const alone = state.operation === null;
+  if (alone) state.operation = Object.freeze({ info: state.info });
+  try {
+    await withTimeout(link.closed, 20000, 'The unit did not restart after taking its settings back.');
+    session.reset();
+    await link.reopen({ timeoutMs: 60000 });
+    session.attach(link);
+    state.info = await session.deviceInfo({ timeoutMs: 15000 });
+    await giveBackSettings(session, store);   // it has them now: the copy goes
+  } finally {
+    if (alone) { state.operation = null; if (link.writer) watchLink(link); }
+  }
+}
+
 async function switchToStock() {
   const session = state.session;
   if (!session || state.busy || !STOCK_SWITCH.has(stockReturnOf(state.profile, state.info))) return;
@@ -2479,6 +2513,21 @@ async function switchToStock() {
     + (STOCK_RETURN_MORE[which] ? ' ' + STOCK_RETURN_MORE[which] : ''), 'Switch to stock')) return;
   if (state.session !== session || state.busy) return;
   state.stockError = null;
+  if (state.profile.meta.keepsSettings) {
+    let why = null;
+    try {
+      const store = storage();
+      if (!store) throw new Error('this browser keeps no data for this page');
+      const kept = await keepSettings(session, store);
+      log(`settings kept in this browser for the next install${kept.paired ? ', the pairing included' : ' (no paired receiver)'}`);
+    } catch (e) {
+      why = e.message;
+      log(`settings not kept: ${why}`, 'warn');
+    }
+    if (why && !await ask('Its settings could not be kept', `Installing fpvOS again erases the unit's pairing and settings, and they could not be read first (${why}). `
+      + 'You would have to pair it with your receiver again.', 'Switch anyway')) return;
+    if (state.session !== session || state.busy) return;
+  }
   try {
     const r = await state.profile.transport.protocol.deviceMode(session, 'stock');
     if (r.status !== 0) {
