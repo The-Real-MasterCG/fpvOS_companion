@@ -373,6 +373,28 @@ async function gtPro() {
   return fail;
 }
 
+// From stock, by a page that was given fpvOS's port before: it opens that by
+// itself, and the unit says what it runs.
+async function gtProBack() {
+  console.log('--- gt pro: from stock, back on fpvOS\'s own port');
+  const fail = [], file = path.join(out, 'Ascent_G_Sky_17_5_16.img');
+  fs.writeFileSync(file, airImage([17, 5, 16], 4, [0, 0, 0, 1, 1]));
+  await connectedPage('?device=gtpro&fpvosPort=1');
+  await chooseFile(file);
+  await until("!document.querySelector('#flash').disabled", 5000, 'flash enabled');
+  await js("document.querySelector('#flash').click()");
+  await until("document.querySelector('#ask').open", 3000, 'confirm dialog');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("!document.querySelector('#result').hidden", 40000, 'fpvOS found without waiting for stock');
+  const text = await js("document.querySelector('#result').textContent");
+  console.log(text);
+  if (!/now reports/.test(text)) fail.push(`gt pro back: ${text}`);
+  await sleep(1500);
+  if (!await js("document.querySelector('#header-connect').hasAttribute('data-connected') && !document.querySelector('#stock-switch').hidden")) fail.push('gt pro back: not connected on fpvOS');
+  await shot('gt-pro-back');
+  return fail;
+}
+
 // The GT Pro on an fpvOS that installs nothing yet: named, no install, and back to stock.
 async function gtProStock() {
   console.log('--- gt pro on fpvOS: back to stock');
@@ -2135,7 +2157,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { catalogInstall, catalogInstallStillStock, gtPro, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2160,6 +2182,7 @@ try {
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
   failures.push(...await leftInUpdateMode('gt pro left in update mode', '?device=gtpro&airMode=clean', 'Caddx Ascent GT'));
   failures.push(...await gtPro());
+  failures.push(...await gtProBack());
   failures.push(...await gtProStock());
   failures.push(...await gtProKept());
   failures.push(...await overFpvos());

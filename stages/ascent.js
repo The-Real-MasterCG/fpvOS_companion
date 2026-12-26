@@ -146,18 +146,28 @@ export function VERIFY_INSTALLED_FIRMWARE(ctx) {
 }
 
 // For an fpvOS that comes back under another USB id (the GT Pro's): a port this
-// page was given before may open, and then the unit says what it runs. When
-// none does, all went well too: stock would be back on the port it had. No
-// port is asked for.
+// page was given before, stock's or fpvOS's, may open, and then the unit says
+// what it runs. When none does, all went well too: stock would be back on the
+// port it had. No port is asked for.
 export async function ASCENT_LEAVES_STOCK(ctx) {
   ctx.step('restart', 0.98, 'Unit is restarting into fpvOS');
   const link = ctx.session.link, { reboot, stockBack } = ctx.profile.transport.timeouts;
   await withTimeout(link.closed, reboot, 'The unit did not restart after the update.');
   ctx.session.reset();
-  const { onNeedPort } = link;
+  const { onNeedPort } = link, { usb, identity, describe } = ctx.profile.meta;
+  const listed = (info, ids) => ids.some((u) => u.usbVendorId === info.usbVendorId && u.usbProductId === info.usbProductId);
   link.onNeedPort = null;
   try {
-    await link.reopen({ timeoutMs: stockBack });
+    await link.reopen({ timeoutMs: stockBack, filters: usb, acceptPort: (info) => listed(info, usb),
+      // stock's port is this unit's, whatever it answers (below). fpvOS's is
+      // shared with other units on fpvOS: only this one is taken there.
+      acceptDevice: async () => {
+        if (listed(link.port.getInfo(), usb.slice(0, 1))) return true;
+        ctx.session.reset();
+        ctx.session.attach(link);
+        const now = await ctx.session.deviceInfo({ timeoutMs: 10000 }).catch(() => null);
+        return !!now && describe(now).fpvos && identity.normalMatches(now, ctx.originalDevice);
+      } });
   } catch (e) {
     if (/did not come back/.test(e.message)) {
       // gone before it said it was done: a pulled cable looks the same

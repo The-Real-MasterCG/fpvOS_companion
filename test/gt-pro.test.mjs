@@ -93,6 +93,41 @@ test('the wait for stock asks for no port, and gives the prompt back', async () 
   }
 });
 
+// The page was given fpvOS's port at an earlier install: it opens by itself.
+// Other units on fpvOS have the same USB id, and are not taken for this one.
+test('from stock: fpvOS on its own port is taken, another unit there is not', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), now = Date.now;
+  let skew = 0;
+  const run = async (answer, ids = profile.meta.usb[1]) => {
+    const back = { getInfo: () => ids, open: async () => {}, close: async () => {},
+      writable: { getWriter: () => ({ releaseLock() {} }) }, readable: null };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serial: { getPorts: async () => { skew += 12000; return [back]; } } } });
+    // as the page makes it: only the kind of port the unit was connected on
+    const link = new WebSerialLink({ getInfo: () => usb, close: async () => {} }, { acceptPort: (i) => i.usbVendorId === usb.usbVendorId });
+    const runtime = {};
+    await ASCENT_LEAVES_STOCK({ session: { link, reset() {}, attach() {}, deviceInfo: async () => { if (!answer) throw new Error('no answer'); return answer; } },
+      profile, originalDevice: unit, runtime, step() {}, report: { log() {} } });
+    return { runtime, link, back };
+  };
+  Date.now = () => now() + skew;
+  try {
+    const fpvos = { ...unit, serial: '1_', sdk: '2026.12.beta1', detail: 'normal mode' };
+    const { runtime, link, back } = await run(fpvos);
+    assert.equal(runtime.finalInfo.sdk, '2026.12.beta1');
+    assert.equal(link.port, back);
+    for (const other of [{ name: 'fpvOS updater', hardware: 'ASCENT_LITE', detail: 'normal mode' }, { ...fpvos, serial: '1_OTHER' }, null]) {
+      const r = (await run(other)).runtime;
+      assert.equal(r.finalInfo, undefined);
+      assert.equal(r.postflashVerified, true);
+    }
+    await assert.rejects(run({ ...unit, detail: 'OK' }, usb), /restarted on stock/);
+    await assert.rejects(run(null, usb), /does not answer/);
+  } finally {
+    Date.now = now;
+    if (before) Object.defineProperty(globalThis, 'navigator', before); else delete globalThis.navigator;
+  }
+});
+
 const onFpvos = { ...unit, serial: '1_', sdk: '2026.12.alpha11+gabcdef12', detail: 'normal mode' }, fpvosUsb = profile.meta.usb[1];
 test('on fpvOS: recognised, back to stock offered, no install by one that cannot', async () => {
   assert.equal(profileForDevice(onFpvos, fpvosUsb), profile);

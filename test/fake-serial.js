@@ -9,7 +9,7 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const readyAt = Date.now() + Number(params.get('startupDelay') ?? 0);
-  // gtpro: an air unit as the GT Pro's stock updater answers; once flashed it leaves stock's port for good (?stockAgain: it comes back on stock; ?airFpvos: on fpvOS, on its USB id)
+  // gtpro: an air unit as the GT Pro's stock updater answers; once flashed it leaves stock's port for good (?fpvosPort: back at once on fpvOS's, allowed before; ?stockAgain: it comes back on stock; ?airFpvos: on fpvOS, on its USB id)
   const gtpro = params.get('device') === 'gtpro';
   const type = gtpro ? 'air' : params.get('device') ?? 'air';
   const rejectData = params.has('rejectData');
@@ -62,6 +62,8 @@
       if (this.dev.custom && type === 'p1' && this.dev.mode === 'bridge') return { usbVendorId: 0x1d6b, usbProductId: 0x8030 };
       if (this.dev.custom && type === 'vrxpro') return { usbVendorId: 0x1d77, usbProductId: 0xa4a2 };
       if (gtpro && params.get('airFpvos') && !fake.stockBooted) return { usbVendorId: 0x1d6b, usbProductId: 0x0104 };
+      // ?fpvosPort: once flashed it is back on fpvOS's port, allowed before
+      if (gtpro && params.has('fpvosPort') && fake.fpvosInstalled) return { usbVendorId: 0x1d6b, usbProductId: 0x0104 };
       return this.dev.custom ? { usbVendorId: 0x1d6b, usbProductId: 0x0104 } : { usbVendorId: VID, usbProductId: 0x0101 };
     }
 
@@ -271,7 +273,8 @@
             Object.assign(factory, { name: lite ? 'Ascent_lite' : 'Ascent_H_Sky', serial: lite ? '1_FAKE0001' : 'FAKE0001',
               hardware: `FPV-Ascent-Sky-482-V1.3-${lite ? '1.1' : '1.0'}` });
           }
-          if (!this.custom) setTimeout(() => (gtpro && !params.has('stockAgain') && !params.get('airFpvos') ? fake.unplug() : reboot('normal')), 50);
+          if (gtpro && params.has('fpvosPort')) fake.fpvosInstalled = '2026.12.beta1';
+          if (!this.custom) setTimeout(() => (gtpro && !params.has('fpvosPort') && !params.has('stockAgain') && !params.get('airFpvos') ? fake.unplug() : reboot('normal')), 50);
         }
         return undefined;
       }
