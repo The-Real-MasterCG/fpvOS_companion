@@ -403,6 +403,7 @@ async function gtProStock() {
   await connectedPage('?device=gtpro&airFpvos=2026.12.alpha11%2Bgabcdef12');
   const title = () => js("document.querySelector('#header-unit-name').firstChild.textContent");
   if (await title() !== 'Caddx Ascent GT Pro') fail.push(`gt pro on fpvOS: called ${await title()}`);
+  if (!await js("document.querySelector('#device-mode').hidden")) fail.push('gt pro on alpha11: a device mode switch, before bridge mode came to it');
   await chooseFile(file);
   await until("/Switch it to stock/.test(document.querySelector('#checks').textContent)", 5000, 'install over stock refused');
   if (!await js("document.querySelector('#flash').disabled")) fail.push('gt pro on fpvOS: an install is offered');
@@ -958,6 +959,29 @@ async function p1OnFpvos() {
   await js("document.querySelector('#ask-ok').click()");
   await until("!document.querySelector('#device').hidden && document.querySelector('#mode-normal').getAttribute('aria-checked') === 'true'", 10000, 'P1 back in normal mode');
   if (String(await js('window.__fake.rebootPayloads')) !== 'bridge,normal') fail.push(`P1 mode requests: ${await js('window.__fake.rebootPayloads')}`);
+  return fail;
+}
+
+// The GT Pro's bridge mode, from the builds after 2026.12.beta1: the switch,
+// what the question says of this unit (a battery, 4 W, the heat guard), kept
+// across a power cycle, and back in bridge mode on the page.
+async function gtProBridge() {
+  console.log('--- gt pro: bridge mode');
+  const fail = [];
+  await connectedPage('?device=gtpro&airFpvos=2026.12.beta2&banks=stock&modeLag=3');
+  if (!await js("!document.querySelector('#unit-settings').hidden && !document.querySelector('#device-mode').hidden")) return ['gt pro: no device mode switch'];
+  await js("document.querySelector('#mode-bridge').click()");
+  await until("document.querySelector('#ask').open", 3000, 'gt pro bridge confirm');
+  const text = await js("document.querySelector('#ask-text').textContent");
+  for (const want of [/also after a power cycle/, /needs a battery/, /up to 4 W/, /At 100 °C it goes back to normal mode by itself/]) {
+    if (!want.test(text)) fail.push(`gt pro bridge question lacks ${want}: ${text}`);
+  }
+  await shot('gt-pro-bridge-ask');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("window.__fake.rebootPayloads.includes('bridge')", 5000, 'gt pro bridge asked for');
+  await until("!document.querySelector('#device').hidden && document.querySelector('#mode-bridge').getAttribute('aria-checked') === 'true'", 10000, 'gt pro in bridge mode');
+  if (await js("document.querySelector('#header-unit-name').firstChild.textContent") !== 'Caddx Ascent GT Pro') fail.push('gt pro in bridge mode: not named');
+  await shot('gt-pro-bridge');
   return fail;
 }
 
@@ -2185,6 +2209,7 @@ try {
   failures.push(...await gtProBack());
   failures.push(...await gtProStock());
   failures.push(...await gtProKept());
+  failures.push(...await gtProBridge());
   failures.push(...await overFpvos());
   failures.push(...await wrongUnitRecovery());
   failures.push(...await scenario('stock-to-fpvos', '?device=vrx&fw=18_21_10', { reselect: true, file:fwu, source:fwu, profile:'ascent-vrx', bootstrap:true }));

@@ -147,6 +147,32 @@ test('on fpvOS: recognised, back to stock offered, no install by one that cannot
   // the AR9311 boards share fpvOS's USB id: still themselves
   assert.equal(profileForDevice({ name: 'fpvOS updater', hardware: 'ASCENT_LITE' }, fpvosUsb), null);
 });
+test('device modes: bridge mode from the builds after 2026.12.beta1, on the bridge\'s USB ids too', async () => {
+  const { profilesForUsb } = await import('../devices/index.js');
+  const on = (sdk, detail = 'normal mode') => profile.meta.deviceModes({ ...onFpvos, sdk, detail });
+  // before bridge mode came to this unit: no switch
+  for (const sdk of ['2026.12.alpha11+gabcdef12', '2026.12.alpha14', '2026.12.beta1', '2026.11.beta1+g304b4c79', 'development', '']) {
+    assert.equal(on(sdk), false, sdk);
+  }
+  // a build past the beta1 tag, and every later release
+  for (const sdk of ['2026.12.beta1+g624d6f17', '2026.12.beta1+g624d6f17-dirty', '2026.12.beta1.1', '2026.12.beta2', '2026.12', '2027.01.alpha1']) {
+    assert.equal(on(sdk), true, sdk);
+    assert.equal(on(sdk, 'bridge mode'), true, `${sdk} in bridge mode`);
+  }
+  // stock answers OK, whatever else it says
+  assert.equal(on('2026.12.beta2', 'OK'), false);
+  assert.equal(typeof profile.transport.protocol.deviceMode, 'function');
+  // in bridge mode the unit is the AR8030's boot ROM, then the running chip: still this profile's
+  const inBridge = { ...onFpvos, sdk: '2026.12.beta2', detail: 'bridge mode' };
+  for (const usb of [{ usbVendorId: 0x4152, usbProductId: 0x8030 }, { usbVendorId: 0x1d6b, usbProductId: 0x8030 }]) {
+    assert.ok(profilesForUsb(usb).includes(profile), JSON.stringify(usb));
+    assert.equal(profileForDevice(inBridge, usb), profile);
+  }
+  // kept across a power cycle, and the question says what this unit needs
+  assert.notEqual(profile.meta.bridgeKept, false);
+  assert.match(profile.meta.bridgeNote, /battery/);
+  assert.match(profile.meta.bridgeNote, /100 °C/);
+});
 test('flash: fpvOS back on a port the page already has says so', async () => {
   const { after } = await flash({ afterInstall: onFpvos });
   assert.equal(after.detail, 'normal mode');

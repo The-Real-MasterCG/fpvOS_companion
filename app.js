@@ -1801,7 +1801,8 @@ const DEVICE_MODE_ASK = Object.freeze({
   normal: () => 'The unit stops being a USB radio and flies with its own radio again.',
   bridge: () => 'The unit stops its own radio and video, and its AR8030 shows up on USB for the device it is '
     + `plugged into. It stays that way${bridgeKept() ? ', also after a power cycle,' : ''} until you switch it back to normal here`
-    + (bridgeKept() ? '.' : ' or it restarts.'),
+    + (bridgeKept() ? '.' : ' or it restarts.')
+    + (state.profile?.meta.bridgeNote ? ` ${state.profile.meta.bridgeNote}` : ''),
 });
 // back in normal mode the page shows the unit again by itself: nothing to say
 const DEVICE_MODE_DONE = Object.freeze({
