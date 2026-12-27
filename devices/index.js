@@ -42,6 +42,9 @@ export const preparationsForUsb = (info) => PROFILES.filter((p) => p.meta.prepar
 // no such unit.
 export const preparationNamed = (label) => {
   if (!/[a-z0-9]/i.test(String(label ?? ''))) return null;
+  // a kind that covers several units says how to name them all (the P1 ground units)
+  const kind = PROFILES.map((p) => p.meta.preparation?.calledBy).find((c) => c?.label === label);
+  if (kind) return kind.name;
   const word = new RegExp(`(^|[^a-z0-9])${String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i');
   return PROFILES.flatMap((p) => (!p.meta.preparation ? []
     : p.meta.preparation.units ? p.meta.preparation.units.map((u) => u.ui) : [p.meta.preparation.ui]))

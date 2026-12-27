@@ -80,7 +80,7 @@ pub const SECRETS: &[SecretUse] = &[
     // the SteadyDigital's and the Draco's stock (the same Artosyn system) have the same root password
     SecretUse { name: "skyzone-steadydigital-stock-root", usb: (0x1d6b, 0x0210), remotes: &[[192, 168, 3, 100], [192, 168, 3, 99]], port: 22, user: "root" },
     SecretUse { name: "hglrc-draco-stock-root", usb: (0x1d6b, 0x0210), remotes: &[[192, 168, 3, 99], [192, 168, 3, 100]], port: 22, user: "root" },
-    // the Draco Pro Air Unit's stock: the P1's USB id, its own address (.98),
+    // the Draco A2 Pro Air's stock: the P1's USB id, its own address (.98),
     // the same Artosyn root password
     SecretUse { name: "hglrc-draco-air-stock-root", usb: (0x1d6b, 0x0101), remotes: &[[192, 168, 3, 98]], port: 22, user: "root" },
 ];
@@ -186,7 +186,7 @@ mod tests {
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0210), [192, 168, 3, 99], 22, "root").is_ok());
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0101), [192, 168, 3, 99], 22, "root").is_err());
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0210), [192, 168, 3, 1], 22, "root").is_err());
-        // the Draco Pro Air Unit's: the P1's USB id, its own address only
+        // the Draco A2 Pro Air's: the P1's USB id, its own address only
         let da = "hglrc-draco-air-stock-root";
         assert!(secret_use(da, (0x1d6b, 0x0101), [192, 168, 3, 98], 22, "root").is_ok());
         assert!(secret_use(da, (0x1d6b, 0x0101), [192, 168, 3, 99], 22, "root").is_err());

@@ -95,7 +95,7 @@ export const STEADYDIGITAL_RAM_FILES = Object.freeze({ 'kernel.img': [0x24400000
 // differs; its recovery manifest carries its own bootloader fingerprint hashes.
 export const DRACO_RAM_FILES = Object.freeze({ 'kernel.img': [0x24400000, 6291456],
   'hglrc-draco.dtb': [0x22080000, 65536], 'recovery-initrd.img': [0x26000000, 65536] });
-// The Draco Pro Air Unit: the same RAM destinations, and its stock U-Boot is
+// The Draco A2 Pro Air: the same RAM destinations, and its stock U-Boot is
 // the Draco GND's own v2 loader - it answers the v2 magic, its dispatch table
 // and the same four fingerprint hashes (read from the unit 2026-12-26); only
 // the DTB file name differs.
@@ -184,7 +184,7 @@ export async function enterStockBootloader(port, usb, label, { signal, log = () 
 export const enterP1Bootloader = (port, options) => enterStockBootloader(port, P1_STOCK_USB, 'P1', options);
 export const enterSteadyDigitalBootloader = (port, options) => enterStockBootloader(port, STEADYDIGITAL_STOCK_USB, 'SteadyDigital', options);
 export const enterDracoBootloader = (port, options) => enterStockBootloader(port, DRACO_STOCK_USB, 'Draco', options);
-// The Draco Pro Air Unit's stock is on the P1's own Sirius port (1d6b:0101),
+// The Draco A2 Pro Air's stock is on the P1's own Sirius port (1d6b:0101),
 // with the same reboot packet and the same v2 bootloader as the Draco GND's.
 export const enterDracoAirBootloader = (port, options) => enterStockBootloader(port, P1_STOCK_USB, 'Draco Air', options);
 export function p1Frame(kind, body, first = 4) {

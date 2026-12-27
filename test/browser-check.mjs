@@ -220,7 +220,7 @@ async function p1StockDetection() {
   // every stock P1 has the same port: the air unit or a ground unit, a recovery each
   await until("document.querySelector('#unit-choice').open", 3000, 'which stock P1');
   const offered = String(await js("[...document.querySelectorAll('#unit-choice-options button')].map((b) => b.textContent).join('|')"));
-  if (offered !== 'BETAFPV P1 Air|BETAFPV P1 AIO|BETAFPV VR04 HD FPV Goggles|BETAFPV VR04 HD Pro FPV Goggles|BETAFPV P1 HD VRX (Standard or Nano)|HGLRC Draco Pro Air Unit') fail.push(`wrong stock P1 choices: ${offered}`);
+  if (offered !== 'BETAFPV P1 Air|BETAFPV P1 AIO|BETAFPV VR04 HD FPV Goggles|BETAFPV VR04 HD Pro FPV Goggles|BETAFPV P1 HD VRX (Standard or Nano)|HGLRC Draco A2 Pro Air') fail.push(`wrong stock P1 choices: ${offered}`);
   if (await js("Array.isArray(window.__fake.p1RebootRaw)")) fail.push('a reboot was sent before the unit was chosen');
   await shot('p1-stock-choice');
   await js("document.querySelector('#unit-choice-options button').click()");

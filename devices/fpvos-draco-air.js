@@ -1,4 +1,4 @@
-// HGLRC Draco Pro Air Unit (AR9311 VTX) running the fpvOS update service
+// HGLRC Draco A2 Pro Air (AR9311 VTX) running the fpvOS update service
 // (USB 1d6b:0104), either installed fpvOS or the clean RAM recovery. Same
 // framing and service as the Draco GND's profile; the board reports hardware
 // "DRACO_AIR_SKY" and serial "fpvos-draco-air" to FIND_DEVICE (fpvOS's
@@ -42,8 +42,8 @@ export const FPVOS_DRACO_AIR = defineDevice({
   meta: {
     // fpvOS and its recovery answer SSH here (root/root): fpvos-diag's report
     diagnostics: Object.freeze({ host: '192.168.2.1' }),
-    id: 'fpvos-draco-air', name: 'HGLRC Draco Pro Air Unit · fpvOS',
-    models: ['HGLRC Draco Pro Air Unit · Stock', 'HGLRC Draco Pro Air Unit · fpvOS'],
+    id: 'fpvos-draco-air', name: 'HGLRC Draco A2 Pro Air · fpvOS',
+    models: ['HGLRC Draco A2 Pro Air · Stock', 'HGLRC Draco A2 Pro Air · fpvOS'],
     // fpvOS's serial port, and in bridge mode (fpvOS_usb) the AR8030's boot ROM,
     // then the running chip, the serial port kept with the updater on it
     usb: [{ usbVendorId: 0x1d6b, usbProductId: 0x0104 }, { usbVendorId: 0x4152, usbProductId: 0x8030 },
@@ -64,11 +64,11 @@ export const FPVOS_DRACO_AIR = defineDevice({
       // found on the unit 2026-12-26: its stock U-Boot is the Draco GND's own
       // v2 loader (the same fingerprint hashes), so there is nothing to probe
       stockVersion: '2.1.2',
-      ui: Object.freeze({ name: 'HGLRC Draco Pro Air Unit', title: 'Stock HGLRC Draco Pro Air Unit',
-        confirm: 'This is an HGLRC Draco Pro Air Unit on its stock firmware.',
+      ui: Object.freeze({ name: 'HGLRC Draco A2 Pro Air', title: 'Stock HGLRC Draco A2 Pro Air',
+        confirm: 'This is an HGLRC Draco A2 Pro Air on its stock firmware.',
         ask: 'Prepare this unit in the browser and install fpvOS? Keep external power connected throughout. Nothing is written to flash yet; the bootloader is checked first, and stock stays in its bank.',
         restart: '1. Restart stock Draco Air', load: '2. Load Draco Air recovery', serialName: 'Draco Air' }) }),
-    describe: (info) => ({ model: 'HGLRC Draco Pro Air Unit', fpvos: true, firmware: fpvosVersion(info) }),
+    describe: (info) => ({ model: 'HGLRC Draco A2 Pro Air', fpvos: true, firmware: fpvosVersion(info) }),
     identity: { matches: matchesFpvosDracoAir, normalMatches: (a, b) => matchesFpvosDracoAir(a) && matchesFpvosDracoAir(b) },
     image: { pattern: /\.fwu$/i, detect: (b) => bundleForBoard(b, 1145123408), parse: parseFpvosBundle,
       columns: ['Component', 'Size', 'Offset', 'Update flag'],

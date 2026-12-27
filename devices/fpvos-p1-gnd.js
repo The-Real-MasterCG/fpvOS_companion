@@ -136,6 +136,8 @@ export const FPVOS_P1_GND = defineDevice({
         title: `Stock BETAFPV ${u.name}`, confirm: `This is a BETAFPV ${u.name} on ${STOCK}.`,
         ask: `Prepare this BETAFPV ${u.name} in the browser and install fpvOS? On ${STOCK}, kept on external power throughout. `
           + 'Nothing is written to flash yet; the bootloader is checked first.' }) })),
+      // another unit chosen for one of these: which of the three is not known (preparationNamed)
+      calledBy: Object.freeze({ label: 'P1 ground unit', name: 'your BETAFPV P1 ground unit (VR04 HD, VR04 HD Pro or P1 HD VRX)' }),
       ui: GND_UI }),
     // a unit on fpvOS from before the root moved to flash: its recovery refuses these bundles
     installIssues: p1RootIssues,

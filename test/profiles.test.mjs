@@ -411,7 +411,7 @@ test('an fpvOS install is said to run only when the unit says so', () => {
 // The way back to stock offered under Tools: a bank switch where the unit
 // keeps stock on its other bank (the updater's "stock" request), else Caddx's
 // update flashed here; none for boards whose updater has no stock step.
-test('stock return: bank switch on the P1 Air, the AIO, SteadyDigital, the Draco and the Draco Pro Air Unit, the Lite on new enough fpvOS, a restore on the VRX', async () => {
+test('stock return: bank switch on the P1 Air, the AIO, SteadyDigital, the Draco and the Draco A2 Pro Air, the Lite on new enough fpvOS, a restore on the VRX', async () => {
   assert.equal(getProfile('fpvos-p1-air').meta.stockReturn, 'bank');
   assert.equal(getProfile('fpvos-p1-aio').meta.stockReturn, 'bank');
   assert.equal(getProfile('fpvos-steadydigital').meta.stockReturn, 'bank');

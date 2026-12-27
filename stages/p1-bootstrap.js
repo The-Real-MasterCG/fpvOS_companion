@@ -79,7 +79,7 @@ async function prepareP1(device, { stockVersion, signal, fetcher, assets: preloa
 // The Draco GND: the same v2 bootloader and steps as the P1 (16-byte reads,
 // 15-byte write frames, crc32-verified uploads), with its own recovery set.
 export const prepareDracoRecovery = (device, options = {}) => prepareP1(device, options, DRACO_RAM_FILES, loadDracoRecovery, 'Draco');
-// The Draco Pro Air Unit: the same v2 bootloader - its stock U-Boot is the
+// The Draco A2 Pro Air: the same v2 bootloader - its stock U-Boot is the
 // Draco GND's own, its fingerprint hashes included - and the same steps, with
 // the air unit's own recovery set.
 export const loadDracoAirRecovery = ({ fetcher = globalThis.fetch, signal } = {}) => loadRecovery({ label: 'Draco Air', base: DRACO_AIR_RECOVERY_BASE,
