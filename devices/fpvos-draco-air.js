@@ -64,16 +64,18 @@ export const FPVOS_DRACO_AIR = defineDevice({
       // found on the unit 2026-12-26: its stock U-Boot is the Draco GND's own
       // v2 loader (the same fingerprint hashes), so there is nothing to probe
       stockVersion: '2.1.2',
+      // as normalBoot below: its recovery can take minutes to answer
+      recoveryWait: 240000,
       ui: Object.freeze({ name: 'HGLRC Draco A2 Pro Air', title: 'Stock HGLRC Draco A2 Pro Air',
-        confirm: 'This is an HGLRC Draco A2 Pro Air on its stock firmware.',
-        ask: 'Prepare this unit in the browser and install fpvOS? Keep external power connected throughout. Nothing is written to flash yet; the bootloader is checked first, and stock stays in its bank.',
+        confirm: 'This is an HGLRC Draco Pro Air with the A2 camera, on its stock firmware. fpvOS does not support the A1 camera yet: do not install it on a unit that has one.',
+        ask: 'Prepare this unit in the browser and install fpvOS? Only for a unit with the A2 camera: the A1 camera is not supported yet. Keep external power connected throughout. Nothing is written to flash yet; the bootloader is checked first, and stock stays in its bank.',
         restart: '1. Restart stock Draco Air', load: '2. Load Draco Air recovery', serialName: 'Draco Air' }) }),
     describe: (info) => ({ model: 'HGLRC Draco A2 Pro Air', fpvos: true, firmware: fpvosVersion(info) }),
     identity: { matches: matchesFpvosDracoAir, normalMatches: (a, b) => matchesFpvosDracoAir(a) && matchesFpvosDracoAir(b) },
     image: { pattern: /\.fwu$/i, detect: (b) => bundleForBoard(b, 1145123408), parse: parseFpvosBundle,
       columns: ['Component', 'Size', 'Offset', 'Update flag'],
       checks: (p) => [['Bundle SHA-256', p.sha256 ?? ''], ['Operation', 'Install fpvOS']] },
-    notices: { flash: 'A stock unit is prepared from this page first (Connect, then the two steps in the Device panel); an fpvOS or clean-recovery unit installs directly. Keep external power connected throughout. The install writes the bank fpvOS\'s updater picks - the one already holding fpvOS, else the one not booted - and leaves the other as it is, so a power cut still boots what it did before; factory calibration, the environment and U-Boot are never written. Settings and pairing are preserved. Unsigned development firmware; keep a verified backup and a working U-Boot RAM recovery path.' },
+    notices: { flash: 'Only for a unit with the A2 camera: the A1 camera is not supported yet. A stock unit is prepared from this page first (Connect, then the two steps in the Device panel); an fpvOS or clean-recovery unit installs directly. Keep external power connected throughout. The install writes the bank fpvOS\'s updater picks - the one already holding fpvOS, else the one not booted - and leaves the other as it is, so a power cut still boots what it did before; factory calibration, the environment and U-Boot are never written. Settings and pairing are preserved. Unsigned development firmware; keep a verified backup and a working U-Boot RAM recovery path.' },
   },
   transport: Object.freeze({ ...ASCENT_TRANSPORT, strictReplies: true,
     protocol: Object.freeze({ createSession: ASCENT_PROTOCOL.createSession, deviceMode: ASCENT_PROTOCOL.deviceMode }),

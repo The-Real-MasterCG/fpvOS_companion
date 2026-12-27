@@ -289,7 +289,7 @@ try {
     await check("/battery/.test(document.querySelector('#help').textContent) && /restart it/.test(document.querySelector('#help').textContent)", 'My device isn\'t found: no tip about the battery and a restart');
     await check("!/older P1 Air/.test(document.querySelector('#start').textContent) && document.querySelectorAll('.supported-note').length === 2", 'the landing still has the note about older P1 Air units');
     // the one † is the Draco air unit's: the A1 camera caveat, on its row and its note
-    await check("[...document.querySelectorAll('.supported-note')].filter((p) => p.textContent.includes('†')).map((p) => /A1 camera support not yet added/.test(p.textContent)).join() === 'true' && [...document.querySelectorAll('#supported td')].filter((td) => td.textContent.includes('†')).map((td) => td.textContent).join() === 'Draco A2 Pro Air†'", 'the † is not the Draco air unit\'s alone');
+    await check("[...document.querySelectorAll('.supported-note')].filter((p) => p.textContent.includes('†')).map((p) => /A1 camera is not supported yet/.test(p.textContent)).join() === 'true' && [...document.querySelectorAll('#supported td')].filter((td) => td.textContent.includes('†')).map((td) => td.textContent).join() === 'Draco A2 Pro Air†'", 'the † is not the Draco air unit\'s alone');
     await shot('unpublished-landing');
     await js(`{ const b = document.querySelector('#catalog'); b.focus(); b.value = '${ID}'; document.querySelector('#catalog-choice').requestSubmit(); }`);
     await until("document.querySelector('#gist-banner').dataset.state === 'ok' && document.querySelector('#unpublished').hidden", 5000, 'nothing published: gist loaded from the box');

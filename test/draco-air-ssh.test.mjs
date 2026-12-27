@@ -10,6 +10,7 @@ import { loadDracoAirBootstrap, loadP1AirBootstrap, loadP1GndBootstrap, loadDrac
   elsewhereOf, SshRefused, P1_SSH_SECRET, DRACO_AIR_SSH_SECRET, P1_SSH_BOARDS, P1_STOCK_NET_USB } from '../stages/p1-ssh-bootstrap.js';
 import { wrongUnitNext } from '../install-flow.js';
 import { preparationNamed, preparationsForUsb } from '../devices/index.js';
+import { FPVOS_DRACO_AIR } from '../devices/fpvos-draco-air.js';
 import { P1_STOCK_USB } from '../transports/p1-hid.js';
 
 const fetcher = async (url) => new Response(await fs.readFile(new URL(url)));
@@ -105,6 +106,12 @@ test('cancelled while the other address is asked: an AbortError, not another uni
   const stop = new AbortController(), app = appWith(null), exec = app.ssh.exec;
   app.ssh.exec = async (req) => { if (req.secret === P1_SSH_SECRET) stop.abort(); return exec(req); };
   await assert.rejects(stage(app, loadDracoAirBootstrap, { secret: DRACO_AIR_SSH_SECRET }, stop.signal), { name: 'AbortError' });
+});
+
+test('its card says which camera it is for, and its recovery gets as long to come up as its restarts', () => {
+  const { preparation, notices } = FPVOS_DRACO_AIR.meta;
+  for (const text of [preparation.ui.confirm, preparation.ui.ask, notices.flash]) assert.match(text, /A2 camera.*A1 camera/, text);
+  assert.equal(preparation.recoveryWait, FPVOS_DRACO_AIR.transport.timeouts.normalBoot);
 });
 
 test('elsewhere: only the same USB id\'s other addresses, with the secret of the unit there; none for units that share theirs', async () => {
