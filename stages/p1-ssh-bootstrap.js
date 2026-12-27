@@ -29,8 +29,9 @@
 // bank rules (stock kept on the other bank).
 //
 // Every stock release surveyed has the same start_clean_system.sh (sha256
-// dc802e48...): P1 Air 1.0.44, 2.0.5, 2.0.6, 2.1.2, P1 ground 2.1.4 and
-// SteadyDigital SD10P_V2.0.0B03.
+// dc802e48...): P1 Air 1.0.44, 2.0.5, 2.0.6, 2.1.2, P1 ground 2.1.4,
+// SteadyDigital SD10P_V2.0.0B03, and the Draco Pro Air Unit's
+// SZ_AirPro_V2.0.0B02 and HGLRC_AirPro_V2.0.0B07.
 // Tested on a P1 HD VRX on stock 2.1.4 (fpvOS 7266654, 2026-12-17; the
 // installer from 4611b3b on reports its version, so the page takes it
 // without ?dev).
@@ -67,6 +68,11 @@ export const P1_SSH_BOARDS = Object.freeze({
     usb: DRACO_STOCK_NET_USB, stockIs: /^HGL/,
     // run.sh's in HGLRC's V1.0.0B02 and V2.0.0B03; .100 is their hotplug script's
     remotes: Object.freeze([[192, 168, 3, 99], [192, 168, 3, 100]]) }),
+  'draco-air': Object.freeze({ name: 'Draco Air', base: new URL('../assets/fpvos-draco-air-updater/bootstrap-v1/', import.meta.url),
+    manifestSha256: 'a624e55f75a5b480ce3604a52d13f8e02462489fcdd5244b1c1d49cddaa438d7', boardId: 1145123408, product: 'A1_SKY',
+    // the unit as purchased (SZ_AirPro_V2.0.0B02) and HGLRC's upgrade
+    // (HGLRC_AirPro_V2.0.0B07) both sit at .98, unlike the P1's .99/.100
+    remotes: Object.freeze([[192, 168, 3, 98]]) }),
 });
 
 // The stock version the bootloader steps go by, once the check above has read
@@ -84,6 +90,9 @@ export const P1_SSH_SECRET = 'betafpv-p1-stock-root';   // the app's built-in st
 // sends each secret to one USB id and that unit's addresses only (desktop/src/policy.rs).
 export const STEADYDIGITAL_SSH_SECRET = 'skyzone-steadydigital-stock-root';
 export const DRACO_SSH_SECRET = 'hglrc-draco-stock-root';
+// the Draco Pro Air Unit's stock is on the P1's USB id but at its own address
+// (.98): its own SecretUse in desktop/src/policy.rs, the same password pool
+export const DRACO_AIR_SSH_SECRET = 'hglrc-draco-air-stock-root';
 // others: more addresses for the app to try at the same time (ssh 3)
 const linkTo = (usb) => (remote, connectTimeoutMs = 10000, others = []) => ({ ...usb, local: [...remote.slice(0, 3), 50], prefix: 24, remote: [...remote],
   ...(others.length ? { others: others.map((r) => [...r]) } : {}), port: 22, connectTimeoutMs });
@@ -136,6 +145,7 @@ export const loadP1GndBootstrap = (options) => loadP1Bootstrap('p1-gnd', options
 export const loadP1AirBootstrap = (options) => loadP1Bootstrap('p1-air', options);
 export const loadSteadyDigitalBootstrap = (options) => loadP1Bootstrap('skyzone-steadydigital', options);
 export const loadDracoBootstrap = (options) => loadP1Bootstrap('draco', options);
+export const loadDracoAirBootstrap = (options) => loadP1Bootstrap('draco-air', options);
 
 // The unit whose stock this version is, when it is not `board`'s but another
 // one's on the same USB id: { is, chosen, onStock } (transports/ascent.js wrongUnitText).

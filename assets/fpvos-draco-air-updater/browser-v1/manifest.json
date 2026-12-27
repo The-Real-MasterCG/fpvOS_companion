@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "version": "browser-v1",
+  "board": "draco-air",
+  "board_id": 1145123408,
+  "source": "https://github.com/gehee/fpvOS",
+  "source_commit": "d07cd192e816e979b550f47b78a6b883e5d7fd99",
+  "build_config": "dracoair_source_defconfig, kernel with board/draco-air/linux-recovery.fragment",
+  "supported_stock_firmware": [
+    "SZ_AirPro_V2.0.0B02",
+    "HGLRC_AirPro_V2.0.0B07"
+  ],
+  "files": {
+    "kernel.img": {
+      "size": 4635392,
+      "sha256": "e38dc07c2071d933ad2f0de5a4b89624a84bdba033ea020909b792c21b1c5444",
+      "address": 608174080
+    },
+    "hglrc-draco-pro-air.dtb": {
+      "size": 11425,
+      "sha256": "898a90bd531ae41a9d13c4d53ca9d85c40ec7f274980b8d73634eb4302c05299",
+      "address": 570949632
+    },
+    "recovery-initrd.img": {
+      "size": 1511,
+      "sha256": "7acf98b1108e072aec9c0799083f8db6ddbe4ea17deb1b4833cca62d1daee172",
+      "address": 637534208
+    }
+  },
+  "bootloaders": {
+    "v2": {
+      "fingerprints": [
+        {
+          "address": 803757016,
+          "size": 64,
+          "sha256": "3f059998c3d1b2f6088ef74287b05398519601401bacc14515d73c91c856eaee"
+        },
+        {
+          "address": 803757472,
+          "size": 64,
+          "sha256": "fb5c0b1747f7e78003f92bba2591dd13b1437cf81a4d2c0b68f52d7fbd394065"
+        },
+        {
+          "address": 803623384,
+          "size": 64,
+          "sha256": "d5e7caa635ba5af4b785d0e665f8ddeccadd6c2f7e3afaa483725954a328992e"
+        },
+        {
+          "address": 803753888,
+          "size": 64,
+          "sha256": "fa1863401a64e73cb609ac67db1e64163a8998c6d83c7672557afcec67709910"
+        }
+      ]
+    }
+  }
+}
