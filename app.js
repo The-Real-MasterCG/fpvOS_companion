@@ -2228,7 +2228,8 @@ function deviceRow(item) {
   }
   const stock = preparationsForUsb(info);
   if (stock.length === 1) return { name: `${stock[0].ui.name} Stock`, state: '' };
-  // every stock P1 has the same port: named by the brand they share ("BETAFPV Stock"); Connect asks which unit
+  // units that share a stock port: named by their brand where it is one; the P1's
+  // is BETAFPV's and HGLRC's, so neither is named. Connect asks which unit
   const brands = new Set(stock.map((c) => c.ui.name.split(' ')[0]));
   return { name: brands.size === 1 ? `${[...brands][0]} Stock` : 'A unit on stock firmware', state: '' };
 }

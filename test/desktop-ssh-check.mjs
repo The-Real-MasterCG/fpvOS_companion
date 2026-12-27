@@ -348,3 +348,4 @@ try {
 for (const p of harness.problems ?? []) if (!/fake port|busy|NetworkError|unexpected usb|bootloader/.test(p)) failures.push(`page: ${p}`);
 if (failures.length) { console.log(`FAIL\n${failures.join('\n')}\nscreens: ${out}`); process.exit(1); }
 console.log('PASS');
+process.exit(0);   // a Chrome slow to quit would keep this from ending
