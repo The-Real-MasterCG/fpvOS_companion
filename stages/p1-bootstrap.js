@@ -2,15 +2,15 @@
 import { P1HidRecovery, P1_RAM_FILES, P1_GND_RAM_FILES, STEADYDIGITAL_RAM_FILES, DRACO_RAM_FILES, DRACO_AIR_RAM_FILES, p1Bootloader, sha256 } from '../transports/p1-hid.js';
 export { enterP1Bootloader, enterSteadyDigitalBootloader, enterDracoBootloader, enterDracoAirBootloader, P1_STOCK_USB, STEADYDIGITAL_STOCK_USB, DRACO_STOCK_USB, P1_HID_FILTER, P1_STOCK_VERSIONS, P1_GND_STOCK_VERSIONS, DRACO_AIR_RAM_FILES, P1_AUTO, P1_AUTO_V2_FIRST } from '../transports/p1-hid.js';
 export const P1_RECOVERY_BASE = new URL('../assets/p1-updater/browser-v1/', import.meta.url);
-export const P1_RECOVERY_MANIFEST_SHA256 = 'f4ae4fd24001e835b70102c6fb5dde95ab21ae597978074cc7fe42bc871bc1ee';
+export const P1_RECOVERY_MANIFEST_SHA256 = 'aaae115896bc9eda97967391824091facd60e9cf23efa0975a7ef37f54fad3cf';
 export const P1_GND_RECOVERY_BASE = new URL('../assets/p1-gnd-updater/browser-v1/', import.meta.url);
-export const P1_GND_RECOVERY_MANIFEST_SHA256 = '859f81890502beb8728d8b722769532313066f26870419b6bf560c5bb149bd2c';
+export const P1_GND_RECOVERY_MANIFEST_SHA256 = 'fa119a61bb51c84f4df91fb848a0494ead7fce9d5f6460179a02bf8ca3682f46';
 export const STEADYDIGITAL_RECOVERY_BASE = new URL('../assets/steadydigital-updater/browser-v1/', import.meta.url);
 export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'c4fd120a5f9cd2f40c56f1ba945a4026e845892894792424fdeee57ac2dd38f6';
 export const DRACO_RECOVERY_BASE = new URL('../assets/fpvos-draco-updater/browser-v1/', import.meta.url);
 export const DRACO_RECOVERY_MANIFEST_SHA256 = '430cc8ffcffbc60b4b92a3eb19851811292e7c75196c11690c7a536da9c2b344';
 export const DRACO_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-air-updater/browser-v1/', import.meta.url);
-export const DRACO_AIR_RECOVERY_MANIFEST_SHA256 = '4b792a1e2a5fe699dcaab00e82de45ee92dbce70697da8c6bddc7cd7f95a2078';
+export const DRACO_AIR_RECOVERY_MANIFEST_SHA256 = 'e3ac1c44b83c89b5868ab9363926bc2981376cdf586eba6f03c370733d295e88';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {
   const response = await fetcher(new URL(name, base), { signal, cache: 'no-store' });
   if (!response.ok) throw new Error(`Cannot load ${label} recovery ${name}: HTTP ${response.status}.`);

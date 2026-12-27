@@ -152,6 +152,12 @@ version goes by the steps above. The SteadyDigital's and the Draco's have run on
 SteadyDigital's on macOS (under a minute), the Draco's on Windows. The Draco A2 Pro Air's
 has run from stock B02 only, by its own steps outside the app (Linux).
 
+The P1 Air, the P1 ground units and the Draco A2 Pro Air look the same on USB, so
+Connect asks which one it is. Told wrong, the install stops before anything is
+written and says which unit to choose: over SSH by asking stock, and through the
+bootloader by the recovery, whose `init` reads the product name out of stock's
+own bank (not run on hardware yet).
+
 The **VR04 HD FPV Goggles and the P1 HD VRX (Standard and Nano)** go the same way. A stock P1 ground unit
 has the P1 Air's Sirius port and the same USB download gadget, and the two
 kinds have different recoveries, so Connect asks one thing: P1 Air, or VR04

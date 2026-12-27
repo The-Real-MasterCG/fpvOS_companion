@@ -66,6 +66,8 @@ export const FPVOS_DRACO_AIR = defineDevice({
       stockVersion: '2.1.2',
       // as normalBoot below: its recovery can take minutes to answer
       recoveryWait: 240000,
+      // its recovery's short name for it (59 characters for the whole line: preparationNamed)
+      calledBy: Object.freeze({ label: 'Draco Air', name: 'HGLRC Draco A2 Pro Air' }),
       ui: Object.freeze({ name: 'HGLRC Draco A2 Pro Air', title: 'Stock HGLRC Draco A2 Pro Air',
         confirm: 'This is an HGLRC Draco Pro Air with the A2 camera, on its stock firmware. fpvOS does not support the A1 camera yet: do not install it on a unit that has one.',
         ask: 'Prepare this unit in the browser and install fpvOS? Only for a unit with the A2 camera: the A1 camera is not supported yet. Keep external power connected throughout. Nothing is written to flash yet; the bootloader is checked first, and stock stays in its bank.',

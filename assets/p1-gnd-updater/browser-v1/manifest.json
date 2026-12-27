@@ -25,8 +25,8 @@
       "address": 570949632
     },
     "recovery-initrd.img": {
-      "size": 1495,
-      "sha256": "ce915d40debab54b34575685987295a143e29a7d1db22fac7ff8227b4ca8e4fc",
+      "size": 2497,
+      "sha256": "1462118d0b4b4835305f18d928a4468a091c73939fb36f0d25c33eee49941046",
       "address": 637534208
     }
   },
