@@ -12,7 +12,7 @@ import {
   profileForDevice, profileForImage, preparationsForUsb,
 } from '../devices/index.js';
 import {
-  P1_RAM_FILES, P1_GND_RAM_FILES, STEADYDIGITAL_RAM_FILES, DRACO_RAM_FILES, P1_STOCK_USB, STEADYDIGITAL_STOCK_USB, DRACO_STOCK_USB, P1_HID_FILTER,
+  P1_RAM_FILES, P1_GND_RAM_FILES, STEADYDIGITAL_RAM_FILES, DRACO_RAM_FILES, DRACO_AIR_RAM_FILES, P1_STOCK_USB, STEADYDIGITAL_STOCK_USB, DRACO_STOCK_USB, P1_HID_FILTER,
 } from '../transports/p1-hid.js';
 import { crc32 } from '../transports/ascent.js';
 
@@ -41,17 +41,20 @@ const HARDWARE = {
     usb: { usbVendorId: 0x1d6b, usbProductId: 0x0104 } },
   'fpvos-draco': { info: { ...FPVOS_INFO, hardware: 'DRACO_VRX', serial: 'fpvos-draco' },
     usb: { usbVendorId: 0x1d6b, usbProductId: 0x0104 } },
+  'fpvos-draco-air': { info: { ...FPVOS_INFO, hardware: 'DRACO_AIR_SKY', serial: 'fpvos-draco-air' },
+    usb: { usbVendorId: 0x1d6b, usbProductId: 0x0104 } },
   // installed from an SD card: Tools only (its device mode and clock)
   'fpvos-vrx-pro': { info: { ...FPVOS_INFO, hardware: 'ASCENT_VRX_PRO', serial: 'fpvos-ascent-vrx-pro' },
     usb: { usbVendorId: 0x1d77, usbProductId: 0xa4a2 } },
 };
-const BOARD_IDS = { 'fpvos-ar9311': 485, 'fpvos-p1-air': 1345409867, 'fpvos-p1-aio': 1345405257, 'fpvos-p1-gnd': 1345406788, 'fpvos-steadydigital': 21316, 'fpvos-draco': 1146241871 };
+const BOARD_IDS = { 'fpvos-ar9311': 485, 'fpvos-p1-air': 1345409867, 'fpvos-p1-aio': 1345405257, 'fpvos-p1-gnd': 1345406788, 'fpvos-steadydigital': 21316, 'fpvos-draco': 1146241871, 'fpvos-draco-air': 1145123408 };
 const FPVOS_SHARED_USB = { usbVendorId: 0x1d6b, usbProductId: 0x0104 };
 
 function bundle(board) {
   const names = { 485: ['kernel.img', 'ascent-gnd485.dtb', 'rootfs.cpio.uboot'],
     21316: ['kernel.img', 'skyzone-steadydigital.dtb', 'rootfs.squashfs'],
     1146241871: ['kernel.img', 'hglrc-draco.dtb', 'rootfs.squashfs'],
+    1145123408: ['kernel.img', 'hglrc-draco-pro-air.dtb', 'rootfs.squashfs'],
     1345409867: ['kernel.img', 'betafpv-p1-air.dtb', 'rootfs.squashfs'],
     1345405257: ['kernel.img', 'betafpv-p1-aio.dtb', 'rootfs.squashfs'],
     1345406788: ['kernel.img', 'p1-gnd.dtb', 'rootfs.squashfs'] }[board];
@@ -103,7 +106,7 @@ test('every board is recognised by its own FIND_DEVICE reply and by nobody else'
 });
 
 test('fpvOS replies must carry the exact hardware, serial, name and a zero status', () => {
-  for (const id of ['fpvos-ar9311', 'fpvos-p1-aio', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital', 'fpvos-draco']) {
+  for (const id of ['fpvos-ar9311', 'fpvos-p1-aio', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital', 'fpvos-draco', 'fpvos-draco-air']) {
     const { info, usb } = HARDWARE[id];
     for (const change of [{ hardware: 'Other' }, { serial: 'fpvos-other' }, { name: 'Ascent_VRX' }, { status: -1 }, { hardware: '' }]) {
       assert.equal(profileForDevice({ ...info, ...change }, usb), null, `${id} ${JSON.stringify(change)}`);
@@ -117,7 +120,7 @@ test('fpvOS replies must carry the exact hardware, serial, name and a zero statu
 
 test('USB IDs choose a transport only: the shared fpvOS ID is claimed by exactly the fpvOS boards', () => {
   assert.deepEqual(profilesForUsb(FPVOS_SHARED_USB).map((p) => p.meta.id).sort(),
-    ['ascent-gt-pro', 'fpvos-ar9311', 'fpvos-draco', 'fpvos-p1-aio', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital']);
+    ['ascent-gt-pro', 'fpvos-ar9311', 'fpvos-draco', 'fpvos-draco-air', 'fpvos-p1-aio', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital']);
   assert.equal(profileForUsb(FPVOS_SHARED_USB), getProfile('fpvos-ar9311'), 'its transport until the board is known');
   assert.equal(profileForUsb(HARDWARE['ascent-vrx'].usb), getProfile('ascent-vrx'));
   assert.equal(profileForUsb(HARDWARE['ascent-air'].usb), getProfile('ascent-air'));
@@ -158,26 +161,27 @@ test('each fpvOS board accepts only its own bundle, and rejects the other boards
 
 test('stock preparation: a Sirius port names its board, or every unit it may be', () => {
   const p1 = getProfile('fpvos-p1-air'), gnd = getProfile('fpvos-p1-gnd'), sd = getProfile('fpvos-steadydigital'), draco = getProfile('fpvos-draco');
-  const aio = getProfile('fpvos-p1-aio');
-  // every stock P1 is 1d6b:0101: the air unit and the ground units, a recovery each,
-  // and the AIO, which the Flasher Companion installs; each ground unit is a choice
-  // of its own, since the install card takes that unit's bundle
+  const aio = getProfile('fpvos-p1-aio'), air = getProfile('fpvos-draco-air');
+  // every stock P1 is 1d6b:0101: BETAFPV's air unit, the ground units, HGLRC's
+  // Draco A2 Pro Air and the AIO, which the Flasher Companion installs; each
+  // ground unit is a choice of its own, since the install card takes that unit's bundle
   const p1s = preparationsForUsb(P1_STOCK_USB);
   assert.deepEqual(p1s.map((c) => [c.profile.meta.id, c.unit, c.ui.name]), [
     ['fpvos-p1-air', null, 'BETAFPV P1 Air'],
     ['fpvos-p1-aio', null, 'BETAFPV P1 AIO'],
     ['fpvos-p1-gnd', 'goggles', 'BETAFPV VR04 HD FPV Goggles'],
     ['fpvos-p1-gnd', 'goggles-pro', 'BETAFPV VR04 HD Pro FPV Goggles'],
-    ['fpvos-p1-gnd', 'vrx', 'BETAFPV P1 HD VRX (Standard or Nano)']]);
+    ['fpvos-p1-gnd', 'vrx', 'BETAFPV P1 HD VRX (Standard or Nano)'],
+    ['fpvos-draco-air', null, 'HGLRC Draco A2 Pro Air']]);
   // the AIO: no browser path at all, only the app, said for systems without one
   assert.equal(aio.meta.preparation.companion, true);
   assert.deepEqual(aio.meta.preparation.serialFilter, P1_STOCK_USB);
   for (const k of ['enterBootloader', 'loadRecovery', 'hidFilter']) assert.equal(aio.meta.preparation[k], undefined, k);
   for (const k of ['name', 'title', 'confirm', 'noCompanion', 'appWhy', 'appNote']) assert.ok(aio.meta.preparation.ui[k], `AIO ui.${k}`);
   // the SteadyDigital and the Draco share 1d6b:0210: the user says which is connected
-  assert.deepEqual(preparationsForUsb(STEADYDIGITAL_STOCK_USB).map((c) => [c.profile, c.unit]), [[draco, null], [sd, null]]);
+  assert.deepEqual(preparationsForUsb(STEADYDIGITAL_STOCK_USB).map((c) => [c.profile, c.unit]), [[sd, null], [draco, null]]);
   assert.deepEqual(preparationsForUsb({ usbVendorId: 0x1d6b, usbProductId: 0x0104 }), [], 'an fpvOS unit is not prepared');
-  for (const [p, usb] of [[p1, P1_STOCK_USB], [gnd, P1_STOCK_USB], [sd, STEADYDIGITAL_STOCK_USB], [draco, DRACO_STOCK_USB]]) {
+  for (const [p, usb] of [[p1, P1_STOCK_USB], [gnd, P1_STOCK_USB], [air, P1_STOCK_USB], [sd, STEADYDIGITAL_STOCK_USB], [draco, DRACO_STOCK_USB]]) {
     const prep = p.meta.preparation;
     assert.deepEqual(prep.serialFilter, usb, p.meta.id);
     assert.equal(prep.hidFilter, P1_HID_FILTER, p.meta.id);
@@ -222,6 +226,13 @@ test('the Draco shares the SteadyDigital stock port and the P1 RAM layout, with 
   assert.deepEqual(Object.keys(DRACO_RAM_FILES), ['kernel.img', 'hglrc-draco.dtb', 'recovery-initrd.img']);
 });
 
+test('the Draco A2 Pro Air shares the P1 stock port and the RAM layout, with its own device tree', () => {
+  assert.deepEqual(P1_STOCK_USB, { usbVendorId: 0x1d6b, usbProductId: 0x0101 });
+  // same RAM destinations as the other AR9311 recoveries; only the dtb name differs
+  assert.deepEqual(Object.values(DRACO_AIR_RAM_FILES), Object.values(P1_RAM_FILES));
+  assert.deepEqual(Object.keys(DRACO_AIR_RAM_FILES), ['kernel.img', 'hglrc-draco-pro-air.dtb', 'recovery-initrd.img']);
+});
+
 // ---- shipped recovery assets: bytes, hashes and RAM addresses ----------------
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url));
 const manifest = (dir) => JSON.parse(read(`${dir}/manifest.json`).toString());
@@ -231,6 +242,7 @@ for (const [name, dir, ramFiles, board] of [
   ['SteadyDigital', 'assets/steadydigital-updater/browser-v1', STEADYDIGITAL_RAM_FILES, 21316],
   ['P1 ground', 'assets/p1-gnd-updater/browser-v1', P1_GND_RAM_FILES, 1345406788],
   ['Draco', 'assets/fpvos-draco-updater/browser-v1', DRACO_RAM_FILES, 1146241871],
+  ['Draco Air', 'assets/fpvos-draco-air-updater/browser-v1', DRACO_AIR_RAM_FILES, 1145123408],
 ]) {
   test(`${name} browser recovery assets match their manifest, RAM layout and bootloader fingerprints`, () => {
     const m = manifest(dir);
@@ -253,15 +265,21 @@ for (const [name, dir, ramFiles, board] of [
   });
 }
 
-test('the P1 Air keeps its v1 and v2 bootloader fingerprints; SteadyDigital and Draco ship v2 only', () => {
+test('the P1 Air keeps its v1 and v2 bootloader fingerprints; SteadyDigital, the Draco and the Draco A2 Pro Air ship v2 only', () => {
   assert.deepEqual(Object.keys(manifest('assets/p1-updater/browser-v1').bootloaders).sort(), ['v1', 'v2']);
   assert.deepEqual(Object.keys(manifest('assets/steadydigital-updater/browser-v1').bootloaders), ['v2']);
   assert.deepEqual(Object.keys(manifest('assets/fpvos-draco-updater/browser-v1').bootloaders), ['v2']);
+  assert.deepEqual(Object.keys(manifest('assets/fpvos-draco-air-updater/browser-v1').bootloaders), ['v2']);
   // the SteadyDigital reuses the P1 v2 bootloader verbatim
   assert.deepEqual(manifest('assets/steadydigital-updater/browser-v1').bootloaders.v2,
     manifest('assets/p1-updater/browser-v1').bootloaders.v2);
   // the Draco runs the same v2 loader code: its fingerprints match the P1's verbatim
   assert.deepEqual(manifest('assets/fpvos-draco-updater/browser-v1').bootloaders.v2,
+    manifest('assets/p1-updater/browser-v1').bootloaders.v2);
+  // the Draco A2 Pro Air's stock U-Boot is the same v2 loader code: its
+  // fingerprints, read from the unit 2026-12-26, match the P1's and the
+  // Draco GND's verbatim
+  assert.deepEqual(manifest('assets/fpvos-draco-air-updater/browser-v1').bootloaders.v2,
     manifest('assets/p1-updater/browser-v1').bootloaders.v2);
   // the P1 ground units have the air unit's two bootloaders (the vendor's packages agree)
   assert.deepEqual(manifest('assets/p1-gnd-updater/browser-v1').bootloaders,

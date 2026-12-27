@@ -71,6 +71,8 @@ const FAKE_APP = `(() => {
           return { exitStatus: 3, text: '' };
         }
         execs.push({ command: e.command, user: e.user, secret: e.secret, password: e.password, remote: e.link?.remote, others: e.link?.others, usb: e.link?.productId, input: args.input ? blobs.get(args.input) : 0 });
+        // fake.at: where stock is, on its USB network; nothing answers at another address
+        if (fake.at && ![e.link.remote, ...(e.link.others ?? [])].some((r) => r.join('.') === fake.at)) throw 'no answer from ' + e.link.remote.join('.') + ':22';
         // ssh 3: the last of the addresses given is the one that answers
         if (fake.ssh >= 3) args.onEvent.onmessage?.({ link: 'fake', remote: e.link.others?.at(-1) ?? e.link.remote });
         args.onEvent.onmessage?.({ hostKey: 'fake' });
@@ -291,6 +293,18 @@ try {
   check(notDraco.execs.length === 1 && !notDraco.execs[0], `wrong stock unit: ${notDraco.execs.length} commands sent`);
   check(!notDraco.calls.includes('usb_open') && !notDraco.calls.includes('serial_open'), `wrong stock unit: ${notDraco.calls.join(' ')}`);
 
+  // 9b. the Draco A2 Pro Air chosen for a stock P1 Air: nothing at its own
+  // address, so the P1's are asked, and stock there says what it is
+  await card({ ssh: 3, at: '192.168.3.99', secrets: ['betafpv-p1-stock-root', 'hglrc-draco-air-stock-root'], stock: 'P1_SKY 2.1.2.rel V1.0', answer: 'REFUSED: not this unit\'s stock firmware (A1_SKY)' }, 'Draco A2 Pro Air');
+  await until(`!document.querySelector('#flash').disabled`, 3000, 'P1 Air as a Draco A2 Pro Air: Install ready'); await click('#flash');
+  await until(`document.querySelector('#flow-list li[data-state="failed"]')`, 20000, 'a P1 Air as a Draco A2 Pro Air fails the first step');
+  await harness.screenshot('ssh-wrong-stock-air');
+  const notAir = await js(`({ detail: document.querySelector('#flow-list li[data-state="failed"] .detail').textContent, result: document.querySelector('#flow-result').textContent, execs: window.__execs, calls: window.__calls })`);
+  check(notAir.detail === 'This unit is a P1 Air, not a Draco A2 Pro Air. Nothing was written to it.', `P1 Air as a Draco A2 Pro Air, step: ${notAir.detail}`);
+  check(notAir.result === "Nothing was written to the unit's flash. It is still on stock. Press Connect and choose BETAFPV P1 Air.", `P1 Air as a Draco A2 Pro Air, advice: ${notAir.result}`);
+  check(notAir.execs.every((e) => !e.input && (e.secret === 'betafpv-p1-stock-root') === (e.remote[3] !== 98)), `P1 Air as a Draco A2 Pro Air: ${JSON.stringify(notAir.execs.map((e) => [e.remote, e.secret, e.input]))}`);
+  check(!notAir.calls.includes('usb_open') && !notAir.calls.includes('serial_open'), `P1 Air as a Draco A2 Pro Air: ${notAir.calls.join(' ')}`);
+
   // 10. what comes up after the restart says its flash is another unit's (the
   // SteadyDigital's and the Draco's recoveries say so, loaded on the other):
   // the install stops where it connects, names the unit and the one to choose,
@@ -334,3 +348,4 @@ try {
 for (const p of harness.problems ?? []) if (!/fake port|busy|NetworkError|unexpected usb|bootloader/.test(p)) failures.push(`page: ${p}`);
 if (failures.length) { console.log(`FAIL\n${failures.join('\n')}\nscreens: ${out}`); process.exit(1); }
 console.log('PASS');
+process.exit(0);   // a Chrome slow to quit would keep this from ending

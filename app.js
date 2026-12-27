@@ -1044,18 +1044,19 @@ async function sshInstaller(ssh, { ui, password, signal, begin, done, stockRead 
 let lastOpenError = '';
 
 async function connectRecovery(profile, ui) {
-  const until = Date.now() + 120000;
+  // two minutes, or as long as this unit's recovery can take (preparation.recoveryWait)
+  const wait = profile.meta.preparation?.recoveryWait ?? 120000, began = Date.now(), until = began + wait;
   lastOpenError = '';
   const filters = profile.meta.usb;
   let asked = false;
   while (!(state.session && state.info)) {
-    if (Date.now() > until) throw new Error('The recovery did not come up on USB within two minutes.');
+    if (Date.now() > until) throw new Error(`The recovery did not come up on USB within ${wait / 60000} minutes.`);
     if (!state.link && !state.connecting) {
       if (desktopApp()) {
         // a second open that fails as the first did is not logged again (one try every two seconds)
         try { const port = await navigator.serial.requestPort({ filters, desktopAuto: 3000 }); if (isOurs(port)) await openPort(port, { again: !!lastOpenError }); } catch { /* not yet */ }
         if (heldByAnother(lastOpenError)) setStep('connect', { detail: `The unit is up, but another program has its port open. ${closeHolders()}. The app keeps trying.` });
-      } else if (!asked && Date.now() > until - 110000) {
+      } else if (!asked && Date.now() > began + 10000) {
         asked = true;
         flowDevice('connect', async () => { const port = await navigator.serial.requestPort({ filters }); openPort(port); return port; },
           `Select the ${ui.serialName ?? ui.name} serial port`).catch(() => {});
@@ -2227,7 +2228,8 @@ function deviceRow(item) {
   }
   const stock = preparationsForUsb(info);
   if (stock.length === 1) return { name: `${stock[0].ui.name} Stock`, state: '' };
-  // every stock P1 has the same port: named by the brand they share ("BETAFPV Stock"); Connect asks which unit
+  // units that share a stock port: named by their brand where it is one; the P1's
+  // is BETAFPV's and HGLRC's, so neither is named. Connect asks which unit
   const brands = new Set(stock.map((c) => c.ui.name.split(' ')[0]));
   return { name: brands.size === 1 ? `${[...brands][0]} Stock` : 'A unit on stock firmware', state: '' };
 }

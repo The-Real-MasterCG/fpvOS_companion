@@ -52,6 +52,7 @@ jobs:
         run: |
           python3 tools/package-p1-recovery.py --check
           python3 tools/package-p1-gnd-recovery.py --check
+          python3 tools/package-fpvos-draco-air-recovery.py --check
       - name: Browser integration (simulated devices)
         run: node test/browser-check.mjs
       - name: Browser integration (a test catalog from a gist, GitHub faked)
@@ -60,13 +61,20 @@ jobs:
         run: node test/desktop-loader-check.mjs
       - name: Browser integration (the desktop app, Save)
         run: node test/desktop-save-check.mjs
+      - name: Browser integration (the desktop app, its device list)
+        run: node test/desktop-devices-check.mjs
+      - name: Browser integration (the desktop app, installs over stock's USB network)
+        run: node test/desktop-ssh-check.mjs
       - name: Browser check screenshots
         # what the page showed when a step failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: browser-check-screenshots
-          path: /tmp/flasher-check-*/
+          path: |
+            /tmp/flasher-check-*/
+            /tmp/desktop-devices-check-*/
+            /tmp/desktop-ssh-check-*/
           if-no-files-found: ignore
 
   build:

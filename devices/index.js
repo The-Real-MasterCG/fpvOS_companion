@@ -4,6 +4,7 @@ import { ASCENT_GT_PRO } from './ascent-gt-pro.js';
 import { ASCENT_VRX } from './ascent-vrx.js';
 import { FPVOS_AR9311 } from './fpvos-ar9311.js';
 import { FPVOS_DRACO } from './fpvos-draco.js';
+import { FPVOS_DRACO_AIR } from './fpvos-draco-air.js';
 import { FPVOS_P1_AIR } from './fpvos-p1-air.js';
 import { FPVOS_P1_AIO } from './fpvos-p1-aio.js';
 import { FPVOS_P1_GND } from './fpvos-p1-gnd.js';
@@ -12,7 +13,9 @@ import { FPVOS_VRX_PRO } from './fpvos-vrx-pro.js';
 
 // The first with a USB id gives the transport until FIND_DEVICE has named the
 // board: the GT Pro, on stock's id and fpvOS's, comes after the units on either.
-export const PROFILES = Object.freeze([ASCENT_AIR, ASCENT_VRX, FPVOS_AR9311, FPVOS_DRACO, FPVOS_P1_AIR, FPVOS_P1_AIO, FPVOS_P1_GND, FPVOS_STEADYDIGITAL, FPVOS_VRX_PRO, ASCENT_GT_PRO]);
+// The HGLRC units come after the BETAFPV and Skyzone ones, so on a port they
+// share the chooser lists them last.
+export const PROFILES = Object.freeze([ASCENT_AIR, ASCENT_VRX, FPVOS_AR9311, FPVOS_P1_AIR, FPVOS_P1_AIO, FPVOS_P1_GND, FPVOS_STEADYDIGITAL, FPVOS_VRX_PRO, FPVOS_DRACO, FPVOS_DRACO_AIR, ASCENT_GT_PRO]);
 export const USB_FILTERS = [...new Map(PROFILES.flatMap((p) => p.meta.usb).map((u) => [`${u.usbVendorId}:${u.usbProductId}`, u])).values()];
 // Stock units a profile can prepare in the browser (the P1's Sirius serial port)
 // are offered by Connect too, so a first-time unit is recognised rather than
@@ -39,6 +42,9 @@ export const preparationsForUsb = (info) => PROFILES.filter((p) => p.meta.prepar
 // no such unit.
 export const preparationNamed = (label) => {
   if (!/[a-z0-9]/i.test(String(label ?? ''))) return null;
+  // a kind that covers several units says how to name them all (the P1 ground units)
+  const kind = PROFILES.map((p) => p.meta.preparation?.calledBy).find((c) => c?.label === label);
+  if (kind) return kind.name;
   const word = new RegExp(`(^|[^a-z0-9])${String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i');
   return PROFILES.flatMap((p) => (!p.meta.preparation ? []
     : p.meta.preparation.units ? p.meta.preparation.units.map((u) => u.ui) : [p.meta.preparation.ui]))

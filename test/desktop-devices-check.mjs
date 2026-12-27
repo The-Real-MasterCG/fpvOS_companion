@@ -83,10 +83,10 @@ try {
   check(await js(`document.querySelectorAll('.device-list, .device-row').length === 0`), 'units listed somewhere besides the select');
   await harness.screenshot('devices-empty');
 
-  // a stock P1 plugged in: listed within a second or two, never connected by itself
+  // a stock P1 plugged in (or a Draco A2 Pro Air: the same port, so no brand is named): listed within a second or two, never connected by itself
   await js(`window.__ports = [${JSON.stringify(SIRIUS)}]`);
   await until(listed(1), 4000, 'stock P1 listed');
-  check(JSON.stringify(await rows()) === JSON.stringify(['BETAFPV Stock']), `stock P1 row: ${await rows()}`);
+  check(JSON.stringify(await rows()) === JSON.stringify(['A unit on stock firmware']), `stock P1 row: ${await rows()}`);
   await sleep(2500);
   check(!await js(`document.querySelector('#unit-choice').open`), 'a stock P1 asked which unit by itself');
   check(await js(`document.querySelector('#flow').hidden && document.querySelector('#device').hidden`), 'a stock P1 connected by itself');
@@ -145,7 +145,7 @@ try {
   await sleep(2500);
   check(await count('serial_open') === 0, 'one of two units connected by itself');
   await harness.screenshot('devices-two');
-  const stockId = await js(`[...document.querySelector('#device-select').options].find((o) => /Stock/.test(o.text)).value`);
+  const stockId = await js(`[...document.querySelector('#device-select').options].find((o) => /stock/i.test(o.text)).value`);
   await choose(stockId);
   await sleep(1200);   // a poll redraws the select: the choice stays
   check(await js(`document.querySelector('#device-select').value`) === stockId, 'the choice did not stay through a poll');
@@ -173,3 +173,4 @@ try {
 for (const p of harness.problems ?? []) if (!/fake port is busy|NetworkError|Could not open/.test(p)) failures.push(`page: ${p}`);
 if (failures.length) { console.log(`FAIL\n${failures.join('\n')}\nscreens: ${out}`); process.exit(1); }
 console.log('PASS');
+process.exit(0);   // a Chrome slow to quit would keep this from ending

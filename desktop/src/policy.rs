@@ -80,6 +80,9 @@ pub const SECRETS: &[SecretUse] = &[
     // the SteadyDigital's and the Draco's stock (the same Artosyn system) have the same root password
     SecretUse { name: "skyzone-steadydigital-stock-root", usb: (0x1d6b, 0x0210), remotes: &[[192, 168, 3, 100], [192, 168, 3, 99]], port: 22, user: "root" },
     SecretUse { name: "hglrc-draco-stock-root", usb: (0x1d6b, 0x0210), remotes: &[[192, 168, 3, 99], [192, 168, 3, 100]], port: 22, user: "root" },
+    // the Draco A2 Pro Air's stock: the P1's USB id, its own address (.98),
+    // the same Artosyn root password
+    SecretUse { name: "hglrc-draco-air-stock-root", usb: (0x1d6b, 0x0101), remotes: &[[192, 168, 3, 98]], port: 22, user: "root" },
 ];
 
 /// Whether the secret `name` may be the password of `user` at `remote`:`port`
@@ -99,7 +102,7 @@ const STOCK_PASSWORDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/stock-p
 /// where secret_use allows.
 pub fn secret(name: &str) -> Option<String> {
     let hidden = match name {
-        "betafpv-p1-stock-root" | "skyzone-steadydigital-stock-root" | "hglrc-draco-stock-root" => STOCK_PASSWORDS,
+        "betafpv-p1-stock-root" | "skyzone-steadydigital-stock-root" | "hglrc-draco-stock-root" | "hglrc-draco-air-stock-root" => STOCK_PASSWORDS,
         _ => return None,
     };
     // black_box: read back when asked for, not worked out by the compiler
@@ -183,6 +186,13 @@ mod tests {
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0210), [192, 168, 3, 99], 22, "root").is_ok());
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0101), [192, 168, 3, 99], 22, "root").is_err());
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0210), [192, 168, 3, 1], 22, "root").is_err());
+        // the Draco A2 Pro Air's: the P1's USB id, its own address only
+        let da = "hglrc-draco-air-stock-root";
+        assert!(secret_use(da, (0x1d6b, 0x0101), [192, 168, 3, 98], 22, "root").is_ok());
+        assert!(secret_use(da, (0x1d6b, 0x0101), [192, 168, 3, 99], 22, "root").is_err());
+        assert!(secret_use(da, (0x1d6b, 0x0101), [192, 168, 3, 100], 22, "root").is_err());
+        assert!(secret_use(da, (0x1d6b, 0x0210), [192, 168, 3, 98], 22, "root").is_err());
+        assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0101), [192, 168, 3, 98], 22, "root").is_err());
         // every secret's device is one `net` opens, and every secret has its bounds
         assert!(SECRETS.iter().all(|s| net_allowed(s.usb.0, s.usb.1) && !s.remotes.is_empty()));
     }
