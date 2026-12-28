@@ -23,7 +23,8 @@
 // --card DEVICE=IMAGE: an SD card image for a unit that installs from a card
 // (fpvos-vrx-pro), listed with the release as { device, file, name, size,
 // sha256 } and linked by the page; not opened (it is a whole card), only
-// hashed. Repeatable.
+// hashed. Repeatable. --card-url BASE: the cards are published there, apart
+// from the images (a card too large for their gist).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -52,10 +53,11 @@ const option = (name, fallback) => {
 const release = option('--release');
 const out = option('--out', 'firmware');
 const urlBase = option('--url', null);
+const cardUrl = option('--card-url', urlBase);
 const cardArgs = [];
 for (let i; (i = args.indexOf('--card')) >= 0;) cardArgs.push(args.splice(i, 2)[1]);
-if (!release || !/^[\w.+-]+$/.test(release) || (!args.length && !cardArgs.length) || (urlBase && !/^https:\/\/\S+\/$/.test(urlBase))) {
-  console.error('usage: make-catalog.mjs --release VERSION [--out DIR] [--url https://BASE/] [--every-board] [--card DEVICE=IMAGE]... IMAGE...');
+if (!release || !/^[\w.+-]+$/.test(release) || (!args.length && !cardArgs.length) || [urlBase, cardUrl].some((u) => u && !/^https:\/\/\S+\/$/.test(u))) {
+  console.error('usage: make-catalog.mjs --release VERSION [--out DIR] [--url https://BASE/] [--card-url https://BASE/] [--every-board] [--card DEVICE=IMAGE]... IMAGE...');
   process.exit(2);
 }
 
@@ -98,8 +100,8 @@ for (const arg of cardArgs) {
   const [, device, source] = m;
   const bytes = fs.readFileSync(source);
   const name = path.basename(source);
-  const file = urlBase ? `${urlBase}${encodeURIComponent(name)}` : `${release}/${device}/${name}`;
-  if (!urlBase) {
+  const file = cardUrl ? `${cardUrl}${encodeURIComponent(name)}` : `${release}/${device}/${name}`;
+  if (!cardUrl) {
     fs.mkdirSync(path.join(out, release, device), { recursive: true });
     fs.writeFileSync(path.join(out, file), bytes);
   }

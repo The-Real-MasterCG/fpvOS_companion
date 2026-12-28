@@ -53,6 +53,16 @@ test('the live page lists its own the same way', { skip }, () => {
   assert.equal(catalog.releases[0].cards[0].file, `${base}card.img.xz`);
 });
 
+test('a card may be in another gist than the images', { skip }, () => {
+  const cards = 'https://gist.githubusercontent.com/someone/def/raw/4567/';
+  const image = { name: 'image.fwu', url: `${base}image.fwu`, sha256 };   // (nothing the page flashes: not listed)
+  const { files, catalog } = build({ release: '2026.12.beta2', link: true, files: [image, file({ url: `${cards}card.img.xz` })] });
+  assert.deepEqual(files, ['catalog.json']);
+  assert.equal(catalog.releases[0].cards[0].file, `${cards}card.img.xz`);
+  // the images themselves stay in one
+  assert.deepEqual(build({ release: 'x', link: true, files: [image, { ...image, name: 'b.fwu', url: `${cards}b.fwu` }, file()] }), { failed: true });
+});
+
 test('without it they are copied into the site', { skip }, () => {
   const { files, catalog } = build({ release: '2026.12.beta2', files: [file()] });
   assert.ok(files.includes(path.join('2026.12.beta2', 'fpvos-vrx-pro', 'card.img.xz')));

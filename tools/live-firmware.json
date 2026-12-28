@@ -2,7 +2,7 @@
   "_comment": [
     "What the live page (main) lists ahead of the fpvOS releases: 2026.12.beta2, before it is one.",
     "\"link\": the deploy downloads each file, checks its sha256 and lists it at its URL,",
-    "in the gist; the site keeps no copy (tools/build-page.sh). The gist must stay.",
+    "in a gist; the site keeps no copy (tools/build-page.sh). Both gists must stay.",
     "Every board, as /next/'s own list (tools/next-firmware.json). Take beta2 out of both once",
     "it is a release, or it is listed twice."
   ],
@@ -26,8 +26,8 @@
     },
     {
       "name": "fpvos-ascent-vrxpro-2026.12.beta2.img.xz",
-      "url": "https://gist.githubusercontent.com/gehee/cae3f2774f998e5be044978ee1d110f8/raw/2ab5b0abf69d7342bd3dc95be43523541b4c4d3d/fpvos-ascent-vrxpro-2026.12.beta2.img.xz",
-      "sha256": "920ed7b14dd7ae7d48590c95f3fc33bbe84942f292493181e6ccd8d59f26237d",
+      "url": "https://gist.githubusercontent.com/gehee/c65044625ee2ae09fbd93c32627a1372/raw/6eab78f2932e8832224ed1b1940685882c106082/fpvos-ascent-vrxpro-2026.12.beta2.img.xz",
+      "sha256": "989b2a9334d39eacfefb722e67a0c1ab803377629d175a3f207230113ef579c9",
       "card": "fpvos-vrx-pro"
     },
     {

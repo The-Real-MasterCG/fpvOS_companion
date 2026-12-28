@@ -18,7 +18,7 @@
 # unit's SD "card"), then the same releases unless the list says
 # "releases": false. With "link": true in the list, those files are checked the
 # same way but not copied into the site: the catalog lists each at its own URL
-# (a gist's raw files, one folder a release). A page whose commit has tools/<page>-catalog.json,
+# (a gist's raw files, one folder a release; its cards may be in another). A page whose commit has tools/<page>-catalog.json,
 # {"catalog": URL}, gets that as its catalog and nothing else: its catalog and
 # images live elsewhere (a gist, made with make-catalog.mjs --url).
 set -euo pipefail
@@ -91,9 +91,12 @@ if [ -f "$list" ]; then
     while read -r rel; do
       args=()
       if [ "$link" = true ]; then
-        base=$(jq -r --arg r "$rel" --arg top "$candidate" \
-          '[.files[] | select((.release // $top) == $r) | .url | sub("[^/]*$"; "")] | unique | if length == 1 then .[0] else error("linked files of one release: more than one folder") end' "$list")
-        args=(--url "$base")
+        # the images' folder, then the cards'
+        bases=$(jq -r --arg r "$rel" --arg top "$candidate" \
+          '[.files[] | select((.release // $top) == $r)] | [map(select(.card | not)), map(select(.card))][] | [.[] | .url | sub("[^/]*$"; "")] | unique | if length == 1 then .[0] elif length == 0 then "-" else error("linked files of one release: more than one folder") end' "$list")
+        { read -r base; read -r cards; } <<< "$bases"
+        [ "$base" = - ] || args+=(--url "$base")
+        [ "$cards" = - ] || args+=(--card-url "$cards")
       fi
       while read -r name card; do
         if [ "$card" = - ]; then args+=("$tmp/$name")
