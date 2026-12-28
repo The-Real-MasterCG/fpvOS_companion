@@ -208,8 +208,9 @@ jobs:
           cp desktop/linux/60-fpvos-companion.rules .
           dpkg-deb -c fpvOS-Companion-linux-amd64.deb | grep -q 'usr/lib/udev/rules.d/60-fpvos-companion.rules'
           # installed beside the other: no file of the two packages is the same
-          files() { dpkg-deb -c "$1" | grep -v '/$' | awk '{print $6}' | sort; }
-          [ -z "$(comm -12 <(files fpvOS-Companion-linux-amd64.deb) <(files fpvOS-Companion-Next-linux-amd64.deb))" ]
+          # (folders are listed without a slash, and the names have spaces)
+          files() { dpkg-deb -c "$1" | grep -v '^d' | sed -E 's/^([^ ]+ +){5}//' | LC_ALL=C sort; }
+          [ -z "$(LC_ALL=C comm -12 <(files fpvOS-Companion-linux-amd64.deb) <(files fpvOS-Companion-Next-linux-amd64.deb))" ]
       - uses: actions/upload-artifact@v4
         with:
           name: linux
