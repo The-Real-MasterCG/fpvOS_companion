@@ -196,7 +196,8 @@
           fake.rebootPayloads.push(request);
           return this.send(f, this.struct(68, (i32, str) => { i32(0, -1); str(4, wrongReason); }));
         }
-        this.send(f, this.custom ? this.struct(68, (i32, str) => { i32(0,0); str(4, type === 'p1' && request === 'clean' ? 'rebooting into clean RAM mode' : 'OK'); }) : undefined);
+        // ?lostReboot: its USB goes before the answer does
+        if (!(this.custom && params.has('lostReboot'))) this.send(f, this.custom ? this.struct(68, (i32, str) => { i32(0,0); str(4, type === 'p1' && request === 'clean' ? 'rebooting into clean RAM mode' : 'OK'); }) : undefined);
         fake.rebootPayloads.push(request);
         if (this.custom && request === 'clean') { if (type === 'p1') return reboot('clean'); this.mode = 'clean'; return; }
         let mode = request === 'clean' ? 'clean' : 'normal';

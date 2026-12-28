@@ -18,6 +18,17 @@ async function control(ctx, cmd, payload) {
   return detail;
 }
 
+// Tells the unit to restart. It does so right after its answer, and its USB can
+// go before the answer arrives (a P1 Air on 2026.12.beta2, Chrome on macOS):
+// that is the restart too. The caller checks what the unit comes back as.
+async function restart(ctx, mode) {
+  try { return await control(ctx, CMD.REBOOT, rebootPayload(mode)); } catch (e) {
+    if (!(e instanceof LinkLostError)) throw e;
+    ctx.report.log('the unit left USB before its answer to the restart arrived; waiting for it to come back', 'debug');
+    return 'rebooting into it';
+  }
+}
+
 export const RECONNECT_ASK_MS = 10000;
 
 async function reconnect(ctx, usb = ctx.profile.meta.usb, matches = ctx.profile.meta.identity.matches) {
@@ -40,7 +51,7 @@ async function reconnect(ctx, usb = ctx.profile.meta.usb, matches = ctx.profile.
 export async function FPVOS_PREPARE(ctx) {
   if (ctx.plan.bootstrapSelected) await AR9311_BOOTSTRAP(ctx);
   ctx.step('clean', 0.02, 'Preparing fpvOS RAM recovery');
-  const detail = await control(ctx, CMD.REBOOT, rebootPayload('clean'));
+  const detail = await restart(ctx, 'clean');
   const info = detail.startsWith('rebooting into ') ? await reconnect(ctx) : await ctx.session.deviceInfo();
   if (!ctx.profile.meta.identity.matches(info) || info.detail !== 'clean RAM mode') throw new Error('fpvOS clean recovery identity was not verified.');
   // the recovery that installs: a P1's from before the root moved to flash refuses the bundle
@@ -172,7 +183,7 @@ export async function FPVOS_INSTALL(ctx) {
 
 export async function FPVOS_REBOOT_VERIFY(ctx) {
   ctx.step('restart', 0.98, 'Rebooting and verifying installed firmware');
-  await control(ctx, CMD.REBOOT, rebootPayload('reboot'));
+  await restart(ctx, 'reboot');
   const after = await reconnect(ctx, ctx.image.parsed.kind === 1 ? [{ usbVendorId: 0x1d75, usbProductId: 0x0101 }] : ctx.profile.meta.usb,
     ctx.image.parsed.kind === 1 ? (info) => info.name === 'Ascent_VRX' : ctx.profile.meta.identity.matches);
   if (ctx.image.parsed.kind === 1) {

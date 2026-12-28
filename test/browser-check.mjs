@@ -2255,6 +2255,7 @@ try {
   failures.push(...await staleBootstrap());
   failures.push(...await scenario('fpvos-update', '?device=fpvos', { reselect:false, file:fwu, source:fwu, profile:'fpvos-ar9311' }));
   failures.push(...await scenario('p1-update', '?device=p1&startupDelay=8000', { reselect:false, file:p1Fwu, source:p1Fwu, profile:'fpvos-p1-air' }));
+  failures.push(...await scenario('p1-lost-reboot-answer', '?device=p1&lostReboot', { reselect:false, file:p1Fwu, source:p1Fwu, profile:'fpvos-p1-air' }));
   failures.push(...await scenario('p1-reselect', '?device=p1&regrant=0', { reselect:true, file:p1Fwu, source:p1Fwu, profile:'fpvos-p1-air' }));
   failures.push(...await rejectedProfile('p1-rejects-vrx', '?device=p1', fwu));
   failures.push(...await rejectedProfile('fpvos-vrx-rejects-p1', '?device=fpvos', p1Fwu));

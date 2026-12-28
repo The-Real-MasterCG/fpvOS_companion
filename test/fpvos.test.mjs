@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { parseFpvosBundle, FPVOS_AR9311, matchesFpvosAr9311 } from '../devices/fpvos-ar9311.js';
 import { prepareFirmware, evaluateSelection, flashFirmware } from '../flasher.js';
 import { profileForDevice, getProfile } from '../devices/index.js';
-import { CMD, crc32, Session, encodeFrame, TimeoutError } from '../transports/ascent.js';
+import { CMD, crc32, Session, encodeFrame, LinkLostError, TimeoutError } from '../transports/ascent.js';
 import { storedZip } from './fixtures.mjs';
 import { FPVOS_P1_AIR, parseP1Bundle } from '../devices/fpvos-p1-air.js';
 import { parseP1GndBundle, FPVOS_P1_GND } from '../devices/fpvos-p1-gnd.js';
@@ -213,6 +213,7 @@ function fakeSession(image, opts = {}) {
       if (cmd === CMD.REMOTE_UPGRADE) received = 0;
       if (cmd === CMD.FILE_END && opts.lostEnd) throw new TimeoutError();
       const p = Buffer.alloc(cmd === CMD.FILE_END || cmd === CMD.FILE_DATA ? 80 : cmd === CMD.UPGRADE_STATUS ? 72 : 68);
+      if (cmd === CMD.REBOOT && opts.lostReboot) throw new LinkLostError();
       if (cmd === CMD.REBOOT) p.write('OK', 4);
       if (cmd === CMD.SET_LOCATION) {
         session.location = payload;
@@ -258,6 +259,19 @@ test('fpvOS transfer requires installed state 4 and a matching postboot SHA; ver
     assert.equal(session.calls.filter((c) => c === CMD.FILE_END).length, 1);
     if (opts.state) assert.equal(session.calls.filter((c) => c === CMD.REBOOT).length, 1);
   }
+});
+
+test('the unit gone from USB before its answer to the restart into recovery is a restart, not a failure', async () => {
+  const image = await prepareFirmware(new File([bundle()], 'fpvos.fwu'));
+  const session = fakeSession(image, { lostReboot: true });
+  let reopened = 0;
+  session.link.reopen = async () => { reopened++; };
+  assert.equal((await flashFirmware(session, FPVOS_AR9311, image, { info })).firmware, image.parsed.sha256);
+  assert.ok(reopened >= 1);
+  // back in anything but its recovery: nothing is sent
+  const normal = fakeSession(image, { lostReboot: true, cleanInfo: { detail: 'normal mode' } });
+  await assert.rejects(flashFirmware(normal, FPVOS_AR9311, image, { info }), /clean recovery identity was not verified/);
+  assert.equal(normal.calls.filter((c) => c === CMD.FILE_START).length, 0);
 });
 
 test('the verify stage names an update-mode reboot apart from an unverified package hash', async () => {
