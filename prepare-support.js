@@ -40,7 +40,7 @@ export function browserPrepareSupport(userAgent = '', app = desktop()) {
 // .github/workflows/desktop.yml publishes it as the assets of a desktop-v<version>
 // release, under the file names below. The page names the release it was made
 // with, so the download never runs ahead of the page it opens.
-export const DESKTOP_APP_RELEASE = 'desktop-v1.2.9-preview';
+export const DESKTOP_APP_RELEASE = 'desktop-v1.2.10-preview';
 // Served from localhost (e.g. local testing over an SSH tunnel), take the apps
 // from ./recovery-app/ beside the page instead, so the download works without a
 // published release.
@@ -65,34 +65,45 @@ function absoluteRecoveryAppUrl(file) {
 // no trip to Privacy & Security. Nothing is installed, and no sudo: the app
 // asks for the password itself. "fpvOS Companion.app" is the zip's top level
 // (desktop.yml zips it with ditto --keepParent).
-export function recoveryTerminalCommand(url) {
-  return `D=$(mktemp -d) && curl -fsSL '${url}' -o "$D/app.zip" && ditto -xk "$D/app.zip" "$D" && open "$D/fpvOS Companion.app"`;
+export function recoveryTerminalCommand(url, name = 'fpvOS Companion') {
+  return `D=$(mktemp -d) && curl -fsSL '${url}' -o "$D/app.zip" && ditto -xk "$D/app.zip" "$D" && open "$D/${name}.app"`;
+}
+
+// Each page has its own app, and an app opens its own page: the next page
+// (/next/) hands out fpvOS Companion Next, or its visitors would land on the
+// live page's older code. Both are assets of the same release.
+export function isNextPage(pathname = typeof location !== 'undefined' ? location.pathname : '') {
+  return /\/next\/(index\.html)?$/.test(pathname);
 }
 
 // note: what happens when Start is pressed. firstRun: getting an app that is
 // not signed by a known developer to open the first time. Since macOS 15 a
 // right-click Open no longer bypasses Gatekeeper; only System Settings does,
 // which the Terminal command avoids altogether.
-export function recoveryAppDownload(userAgent = '') {
+export function recoveryAppDownload(userAgent = '', { next = isNextPage() } = {}) {
   const ua = String(userAgent);
+  const name = next ? 'fpvOS Companion Next' : 'fpvOS Companion';
+  const asset = name.replaceAll(' ', '-');
   if (/\bMac OS X\b|\bMacintosh\b/.test(ua)) {
-    const file = 'fpvOS-Companion-macOS.zip';
+    const file = `${asset}-macOS.zip`;
     return {
       os: 'macOS',
+      name,
       label: 'Download the app instead',
       file,
-      terminal: recoveryTerminalCommand(absoluteRecoveryAppUrl(file)),
+      terminal: recoveryTerminalCommand(absoluteRecoveryAppUrl(file), name),
       note: 'macOS then asks for your password once: only an administrator can take the USB device from the system.',
       firstRun: 'If you download the app instead, macOS may say the first time that it cannot verify it and offer to '
         + 'move it to the Trash. Choose Done, open System Settings › Privacy & Security, scroll down to Security, '
-        + 'click Open Anyway next to fpvOS Companion and enter your password, then open the app again.',
+        + `click Open Anyway next to ${name} and enter your password, then open the app again.`,
     };
   }
   if (/\bWindows\b/.test(ua)) {
     return {
       os: 'Windows',
+      name,
       label: 'Download for Windows',
-      file: 'fpvOS-Companion-win.zip',
+      file: `${asset}-win.zip`,
       note: 'The first time, Windows asks once to let it install the USB driver for the bootloader: choose Yes.',
       firstRun: 'The first time, Windows SmartScreen may say it protected your PC. Choose More info, then Run anyway.',
     };

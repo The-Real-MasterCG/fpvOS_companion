@@ -617,7 +617,8 @@ async function showRecoveryAppUi(choice, dl, port) {
   state.prepChoice = choice;
   state.flow = null;
   state.recoveryApp = dl;
-  $('recovery-summary').textContent = `Install fpvOS on your ${ui.name} with the fpvOS Companion app`;
+  $('recovery-summary').textContent = `Install fpvOS on your ${ui.name} with the ${dl.name} app`;
+  $('recovery-app-name').textContent = dl.name;
   // why the app: the browser and the stock bootloader, or the unit's own reason
   recoveryWhy ??= $('recovery-why').innerHTML;
   if (ui.appWhy) $('recovery-why').textContent = ui.appWhy;

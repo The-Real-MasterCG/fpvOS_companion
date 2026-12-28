@@ -3,7 +3,7 @@
 // that names the OS and points at Linux/ChromeOS.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl, recoveryTerminalCommand, DESKTOP_APP_RELEASE } from '../prepare-support.js';
+import { browserPrepareSupport, recoveryAppDownload, isNextPage, recoveryAppUrl, recoveryTerminalCommand, DESKTOP_APP_RELEASE } from '../prepare-support.js';
 
 const UA = {
   linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36',
@@ -126,4 +126,19 @@ test('recoveryAppUrl builds a release asset URL from a file name: the app releas
 // page (the Firmware catalog choice), never passed in the command.
 test('macOS: the Terminal command only opens the app', () => {
   assert.ok(recoveryAppDownload(UA.mac).terminal.endsWith('open "$D/fpvOS Companion.app"'));
+});
+
+// Each app opens its own page: the next page hands out Companion Next, every
+// other page the live app.
+test('the next page offers fpvOS Companion Next, the other pages fpvOS Companion', () => {
+  for (const path of ['/fpvOS_companion/next/', '/fpvOS_companion/next/index.html']) assert.equal(isNextPage(path), true, path);
+  for (const path of ['/fpvOS_companion/', '/fpvOS_companion/index.html', '/next', '/nextish/', '']) assert.equal(isNextPage(path), false, path);
+  const mac = recoveryAppDownload(UA.mac, { next: true }), win = recoveryAppDownload(UA.windows, { next: true });
+  assert.equal(mac.name, 'fpvOS Companion Next');
+  assert.equal(mac.file, 'fpvOS-Companion-Next-macOS.zip');
+  assert.ok(mac.terminal.includes(`'${recoveryAppUrl(mac.file)}'`));
+  assert.ok(mac.terminal.endsWith('open "$D/fpvOS Companion Next.app"'));
+  assert.match(mac.firstRun, /next to fpvOS Companion Next and/);
+  assert.equal(win.file, 'fpvOS-Companion-Next-win.zip');
+  assert.equal(recoveryAppDownload(UA.mac).file, 'fpvOS-Companion-macOS.zip');
 });

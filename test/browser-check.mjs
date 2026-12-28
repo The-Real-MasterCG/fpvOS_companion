@@ -164,6 +164,17 @@ async function preparationBlockedOffLinux(linuxUA) {
       await new Promise((r) => setTimeout(r, 1500));
       if (await js('window.__fake.opens')) fail.push(`${os}: the page opened the Companion's installer port`);
     }
+    // on the next page: its own app, which opens that page
+    await cdp('Emulation.setUserAgentOverride', { userAgent: uas.macOS });
+    await cdp('Page.navigate', { url: `${base}?device=sdstock` });
+    await until("document.readyState === 'complete' && !document.querySelector('#header-connect').hidden", 10000, 'stock page, as the next page');
+    await js("history.replaceState(null, '', '/next/' + location.search + location.hash); document.querySelector('#header-connect').click()");
+    await until("document.querySelector('#unit-choice').open", 3000, 'which stock Sirius unit (next page)');
+    await js("[...document.querySelectorAll('#unit-choice-options button')].find((b) => b.textContent === 'Skyzone SteadyDigital').click()");
+    await until("document.querySelector('#recovery-app').open", 3000, 'recovery app panel (next page)');
+    if (!await js(`/fpvOS-Companion-Next-macOS\\.zip'.*fpvOS Companion Next\\.app"$/.test(document.querySelector('#recovery-command').textContent)
+      && document.querySelector('#recovery-app-name').textContent === 'fpvOS Companion Next'
+      && /with the fpvOS Companion Next app$/.test(document.querySelector('#recovery-summary').textContent)`)) fail.push('the next page does not hand out fpvOS Companion Next');
   } finally {
     await cdp('Emulation.setUserAgentOverride', { userAgent: linuxUA });
   }
@@ -2219,7 +2230,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { nexusX5, catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
