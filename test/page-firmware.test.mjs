@@ -17,9 +17,9 @@ const card = Buffer.from('a whole card, not opened');
 const sha256 = createHash('sha256').update(card).digest('hex');
 const base = 'https://gist.githubusercontent.com/someone/abc/raw/0123/';
 
-// build-page.sh next with LISTED as its tools/next-firmware.json; every
+// build-page.sh PAGE with LISTED as its tools/<page>-firmware.json; every
 // download answers with the same bytes (curl faked), and no fpvOS release.
-function build(listed) {
+function build(listed, page = 'next') {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'next-firmware-'));
   try {
     const tree = path.join(tmp, 'tree'), bin = path.join(tmp, 'bin'), fw = path.join(tmp, 'fw'), out = path.join(tmp, 'out');
@@ -27,11 +27,11 @@ function build(listed) {
     for (const f of fs.readdirSync(root)) if (!['.git', 'tools', 'node_modules'].includes(f)) fs.symlinkSync(path.join(root, f), path.join(tree, f));
     fs.mkdirSync(path.join(tree, 'tools'));
     for (const f of ['build-page.sh', 'make-catalog.mjs']) fs.copyFileSync(path.join(root, 'tools', f), path.join(tree, 'tools', f));
-    fs.writeFileSync(path.join(tree, 'tools/next-firmware.json'), JSON.stringify(listed));
+    fs.writeFileSync(path.join(tree, `tools/${page}-firmware.json`), JSON.stringify(listed));
     fs.writeFileSync(path.join(fw, 'tags'), '');
     fs.writeFileSync(path.join(tmp, 'card'), card);
     fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\ncp '${path.join(tmp, 'card')}' "$2"\n`, { mode: 0o755 });
-    const run = spawnSync('bash', [path.join(tree, 'tools/build-page.sh'), 'next', out, fw], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    const run = spawnSync('bash', [path.join(tree, 'tools/build-page.sh'), page, out, fw], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
     if (run.status !== 0) return { failed: true };
     return { files: fs.readdirSync(out, { recursive: true }), catalog: JSON.parse(fs.readFileSync(path.join(out, 'catalog.json'), 'utf8')) };
   } finally {
@@ -44,6 +44,12 @@ test('"link": true lists the files at their URLs and copies none', { skip }, () 
   const { files, catalog } = build({ release: '2026.12.beta2', link: true, files: [file()] });
   assert.deepEqual(files, ['catalog.json']);
   assert.equal(catalog.releases[0].release, '2026.12.beta2');
+  assert.equal(catalog.releases[0].cards[0].file, `${base}card.img.xz`);
+});
+
+test('the live page lists its own the same way', { skip }, () => {
+  const { files, catalog } = build({ release: '2026.12.beta2', link: true, files: [file()] }, 'live');
+  assert.deepEqual(files, ['catalog.json']);
   assert.equal(catalog.releases[0].cards[0].file, `${base}card.img.xz`);
 });
 

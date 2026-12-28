@@ -12,8 +12,8 @@
 #
 # The live page lists every release, newest first, unless its commit has
 # tools/live-catalog.json: {"releases": []} lists none, {"catalog": URL} links
-# a catalog elsewhere (as tools/<page>-catalog.json below). Another page lists first
-# what its tools/<page>-firmware.json names (each file checked against its
+# a catalog elsewhere (as tools/<page>-catalog.json below). Any page, the live
+# one too, lists first what its tools/<page>-firmware.json names (each file checked against its
 # sha256, every board offered; a file may name its own "release" and be a
 # unit's SD "card"), then the same releases unless the list says
 # "releases": false. With "link": true in the list, those files are checked the
@@ -64,8 +64,7 @@ if [ "$page" = live ]; then
     echo "live: no release published (tools/live-catalog.json)"
     exit 0
   fi
-  releases
-  exit 0
+  # else tools/live-firmware.json's files, if it is there, and the releases
 fi
 
 if [ -f "tools/$page-catalog.json" ]; then

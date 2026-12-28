@@ -1,33 +1,35 @@
 name: pages
 
 # Tests every push to main and every pull request. Publishes to GitHub Pages,
-# which serves it over https as Web Serial needs, the commit the `live` tag
-# points to at the root, the commit the `preview` tag points to at /preview/,
+# which serves it over https as Web Serial needs, the `main` branch at the root
+# (the live page) on every push to it, the commit the `preview` tag points to at /preview/,
 # the `preview1` tag's at /preview1/ and the `alpha` tag's at /alpha/ (index.html, application
 # modules, assets and fonts; not the tests), and the `next` branch at /next/, on
-# every push to it. main moves on without changing any page. Every deploy rebuilds them all, so a push of one tag keeps the
+# every push to it. Every deploy rebuilds them all, so a push of one keeps the
 # others; deleting `preview`, `alpha` or the `next` branch takes its page down. Each page and its
 # firmware catalog are built from its own commit (tools/build-page.sh; /next/'s
 # catalog: tools/next-catalog.json or tools/next-firmware.json on next),
 # so a tag push never changes another page; this file only runs them.
-#   git tag -f live <commit> && git push -f origin live
 #   git tag -f preview <commit> && git push -f origin preview
 #   git tag -f preview1 <commit> && git push -f origin preview1
 #   git tag -f alpha <commit> && git push -f origin alpha
 #   git push origin --delete preview
+# The `live` tag is where the live page was until 2026-12-28; nothing reads it now.
+# Do not push it, nor a branch or tag at a commit from before then as a page's:
+# its copy of this file puts the tag's commit back at the root.
 # A tag push runs this file as it is in the tagged commit: a commit without
 # these triggers (an older one, a fork's pull request) is published by hand:
 #   gh workflow run pages.yml --ref main
 # and a commit whose copy of this file knows fewer pages publishes only those:
-# after tagging one (a `live` from before /alpha/, say), run it by hand too.
+# after tagging one (from before /alpha/, say), run it by hand too.
 # One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions;
 # Settings > Environments > github-pages > Deployment branches and tags: main,
-# next and the tags `live`, `preview`, `preview1` and `alpha`.
+# next and the tags `preview`, `preview1` and `alpha`.
 
 on:
   push:
     branches: [main, next]
-    tags: [live, preview, preview1, alpha]
+    tags: [preview, preview1, alpha]
   pull_request:
   workflow_dispatch:
   delete:
@@ -78,9 +80,9 @@ jobs:
           if-no-files-found: ignore
 
   build:
-    # a push of a page's tag or of the `next` branch once its tests pass, a run
-    # by hand, or the deletion of one other than `live` (test skipped)
-    if: ${{ !failure() && !cancelled() && (github.ref == 'refs/tags/live' || github.ref == 'refs/tags/preview' || github.ref == 'refs/tags/preview1' || github.ref == 'refs/tags/alpha' || github.ref == 'refs/heads/next' || github.event_name == 'workflow_dispatch' || (github.event_name == 'delete' && github.event.ref_type == 'tag' && (github.event.ref == 'preview' || github.event.ref == 'preview1' || github.event.ref == 'alpha')) || (github.event_name == 'delete' && github.event.ref_type == 'branch' && github.event.ref == 'next')) }}
+    # a push of a page's tag, of `main` or of the `next` branch once its tests pass, a run
+    # by hand, or the deletion of one other than `main` (test skipped)
+    if: ${{ !failure() && !cancelled() && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/preview' || github.ref == 'refs/tags/preview1' || github.ref == 'refs/tags/alpha' || github.ref == 'refs/heads/next' || github.event_name == 'workflow_dispatch' || (github.event_name == 'delete' && github.event.ref_type == 'tag' && (github.event.ref == 'preview' || github.event.ref == 'preview1' || github.event.ref == 'alpha')) || (github.event_name == 'delete' && github.event.ref_type == 'branch' && github.event.ref == 'next')) }}
     needs: test
     runs-on: ubuntu-24.04
     permissions:
@@ -106,7 +108,7 @@ jobs:
               python3 "$RUNNER_TEMP/version-site.py" "$2" "$(git rev-parse "$1^{commit}")"
             fi
           }
-          publish refs/tags/live _site
+          publish refs/remotes/origin/main _site   # the live page
           for page in preview preview1 alpha; do
             if git rev-parse -q --verify "refs/tags/$page" >/dev/null; then
               publish "refs/tags/$page" "_site/$page"
@@ -125,9 +127,9 @@ jobs:
         # on GitHub's asset host), so they are published next to the pages, and
         # the Flasher Companion downloads only from these pages. They are
         # downloaded once here; each page's catalog is then built by its own
-        # commit's tools/build-page.sh, run from a checkout of that tag, so the
-        # live commit builds the root page and the preview commit /preview/,
-        # whichever tag's push started this run. A tagged commit from before
+        # commit's tools/build-page.sh, run from a checkout of it, so main
+        # builds the root page (`live` there) and the preview commit /preview/,
+        # whichever one's push started this run. A tagged commit from before
         # build-page.sh gets this commit's copy run from its own checkout.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,7 +145,11 @@ jobs:
             out=_site/$page/firmware; [ "$page" = live ] && out=_site/firmware
             [ "$page" = live ] || [ -d "_site/$page" ] || continue
             src="$RUNNER_TEMP/src/$page"
-            ref="refs/tags/$page"; [ "$page" = next ] && ref=refs/remotes/origin/next
+            case "$page" in
+              live) ref=refs/remotes/origin/main ;;
+              next) ref=refs/remotes/origin/next ;;
+              *) ref="refs/tags/$page" ;;
+            esac
             git worktree add -q --detach "$src" "$ref"
             if [ ! -f "$src/tools/make-catalog.mjs" ]; then echo "$page: no catalog tool in its commit"; continue; fi
             if [ ! -f "$src/tools/build-page.sh" ]; then
@@ -158,7 +164,7 @@ jobs:
         # the page's firmware/catalog.json with the page added. The app reads
         # its own release's at start (fpvOS_flasher_companion src/page.rs), so
         # the page whose commit names a release (DESKTOP_APP_RELEASE in
-        # prepare-support.js, RECOVERY_APP_RELEASE before 2026-12-16) owns that build: moving the tag moves the app.
+        # prepare-support.js, RECOVERY_APP_RELEASE before 2026-12-16) owns that build: moving the page moves the app.
         # The live page names none and links the latest release, which it owns
         # unless another page names it; two pages naming one release fail here.
         # The live commit's tool writes them (this commit's if it has none).
@@ -174,7 +180,7 @@ jobs:
             git show "$1:prepare-support.js" 2>/dev/null |
               sed -nE "s/^export const (DESKTOP|RECOVERY)_APP_RELEASE = '([^']*)'.*/\2/p" | grep '^flasher-companion-v' | head -1 || true
           }
-          rel=$(named refs/tags/live)
+          rel=$(named refs/remotes/origin/main)
           if [ -n "$rel" ]; then
             entries=(".:$rel:named")
           else

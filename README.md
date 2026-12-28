@@ -298,17 +298,13 @@ for the device-module contract.
 
 ### Deploy
 
-A push to `main` runs the tests. GitHub Pages publishes the commit the `live`
-tag points to at the root, the `next` branch at `/next/` on every push to it,
+A push to `main` runs the tests and publishes it: GitHub Pages serves `main` at the
+root (the live page) and the `next` branch at `/next/`, each on every push to it,
 the `preview` tag at `/preview/` and the `alpha` tag at `/alpha/` (same origin, so the same browser permissions); every deploy
 rebuilds them all.
 
 ```bash
 git tag -f preview COMMIT && git push -f origin preview
-```
-
-```bash
-git tag -f live COMMIT && git push -f origin live
 ```
 
 ```bash
@@ -337,7 +333,10 @@ so; a test catalog (a gist's id in the catalog box) still installs. With
 `tools/<page>-catalog.json` does: a gist's `catalog.json` pinned to one revision
 (`https://gist.githubusercontent.com/<user>/<id>/raw/<revision>/catalog.json`,
 made with `tools/make-gist-catalog.mjs`), its images beside it.
-To publish the releases again, delete that file and move `live` to the commit.
+To publish the releases again, delete that file on `main`.
+Without that file, `tools/live-firmware.json` lists images ahead of the releases
+(the format of `tools/preview-firmware.json`); with `"link": true` they stay at
+their URLs, a gist's, and the site keeps no copy.
 
 ## License
 
