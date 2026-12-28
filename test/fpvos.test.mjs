@@ -36,7 +36,7 @@ function bundle(kind = 0, board = 485) {
 function fixHeader(b) { b.fill(0, 508, 512); b.writeUInt32LE(crc32(b.subarray(0, 512)), 508); return b; }
 const info = { name: 'fpvOS updater', hardware: 'Gnd485', serial: 'fpvos-ar9311', status: 0, maxChunk: 1024,
   firmware: 'fpvOS unsigned development updates', detail: 'clean RAM mode' };
-const p1Info = { ...info, hardware: 'P1_SKY', serial: 'fpvos-p1-air', sdk: '2026.11.beta1+gee0531f0' };
+const p1Info = { ...info, hardware: 'P1_SKY', serial: 'fpvos-p1-air', sdk: '2026.12.alpha11+g2c63c1b5' };
 const aioInfo = { ...info, hardware: 'P1_AIO', serial: 'fpvos-p1-aio' };
 
 test('P1 board contents select its profile regardless of filename, with shared USB IDs', async () => {
@@ -89,12 +89,17 @@ test('fpvOS versions name their commit', () => {
   assert.equal(fpvosCommit('2026.11-3-g215bf29'), '215bf29');
   assert.equal(fpvosCommit('2026.11-3-g215bf29-dirty'), '215bf29');
   for (const sdk of ['development', '', undefined, '2026.11.beta1', 'gee0531f0']) assert.equal(fpvosCommit(sdk), null);
-  assert.deepEqual(p1RootIssues({ sdk: '2026.11.beta1+g215bf295' }), []);
-  assert.deepEqual(p1RootIssues({ sdk: '2026.11.beta1+g8f40bc87-dirty' }), []);
+  // named after 2026.11: only an updater running from RAM is known by its commit, never the fpvOS a unit runs
+  for (const sdk of ['2026.11.beta1+g215bf295', '2026.11.beta1+g8f40bc87-dirty']) {
+    assert.deepEqual(p1RootIssues({ sdk, detail: 'clean RAM mode' }), []);
+    assert.equal(p1RootIssues({ sdk, detail: 'normal mode' })[0]?.level, 'error', sdk);
+  }
   // a release built on its tag reports the tag alone: 2026.12 on carries the root on flash
-  for (const sdk of ['2026.12.alpha1', '2026.12.alpha3', '2026.12.beta1', '2026.12.beta1.1', '2026.12', '2027.01.alpha1'])
+  for (const sdk of ['2026.12.alpha1', '2026.12.alpha3', '2026.12.beta1', '2026.12.beta1.1', '2026.12', '2027.01.alpha1',
+    // and so does a test build named after one
+    '2026.12.alpha11+g2c63c1b5', '2026.12.alpha11+g86dd6206-dirty', '2026.12.alpha11-hdz100hz', '2026.12.alpha3-2-gabc1234', '2026.12+gdeadbeef'])
     assert.deepEqual(p1RootIssues({ sdk }), [], sdk);
-  for (const sdk of ['2026.11.beta1', '2026.10.beta4.1', '2026.12.alpha3-dirty', '2026.12.alpha3+gdeadbeef', '2026.1'])
+  for (const sdk of ['2026.11.beta1', '2026.10.beta4.1', '2026.11.beta1+gdeadbeef', '2026.11.beta1-dirty', '2026.11-3-gdeadbeef', '2026.12.', '2026.12 x', '2026.1'])
     assert.equal(p1RootIssues({ sdk })[0]?.level, 'error', sdk);
 });
 
@@ -105,10 +110,10 @@ test('a P1 on fpvOS from before the root moved to flash is stopped before anythi
   assert.deepEqual(gnd.parsed.errors, []);
   const gndInfo = { ...info, hardware: 'P1_GND', serial: 'fpvos-p1-gnd', firmware: '5'.repeat(64), detail: 'normal mode' };
   for (const [profile, image, unit] of [[FPVOS_P1_AIR, air, p1Info], [FPVOS_P1_GND, gnd, gndInfo]]) {
-    assert.equal(evaluateSelection({ info: { ...unit, sdk: '2026.11.beta1+gee0531f0' }, profile, image }).canFlash, true);
+    assert.equal(evaluateSelection({ info: { ...unit, sdk: '2026.12.alpha11+g2c63c1b5' }, profile, image }).canFlash, true);
     // the bench unit of 2026-12-09: a build from before 215bf29, its recovery from 255c30b
-    for (const sdk of ['2026.11.beta1+g70b18057-hudexpo', '2026.11.beta1+g255c30bf', 'development', undefined]) {
-      const old = { ...unit, sdk };
+    for (const sdk of ['2026.11.beta1+g70b18057-hudexpo', '2026.11.beta1+gee0531f0', '2026.11.beta1', 'development', undefined]) {
+      const old = { ...unit, sdk, detail: 'normal mode' };
       const plan = evaluateSelection({ info: old, profile, image });
       assert.equal(plan.canFlash, false);
       assert.match(plan.issues.find((i) => i.level === 'error').text, /^This unit needs to be installed from its stock firmware: switch it back to stock in Configuration/);
