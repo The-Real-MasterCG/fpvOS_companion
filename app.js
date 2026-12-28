@@ -1473,7 +1473,10 @@ function askUnit(releases) {
 // one per release, or one per unit of it where the device has a bundle per
 // unit (key: what the firmware choice holds, the release or release/unit).
 const releasesFor = (profile) => ((profile && state.catalog) || []).flatMap((r) => {
-  const images = r.images.filter((i) => i.devices?.includes(profile.meta.id));
+  // and that the connected unit can run (a Nexus X5: not every air unit image)
+  const info = profile === state.profile ? state.info : null;
+  const images = r.images.filter((i) => i.devices?.includes(profile.meta.id)
+    && (!info || profile.meta.takesImage?.(info, i) !== false));
   // a bundle per unit: only the connected unit's, once it is known (askUnit),
   // or the unit a stock install was started for
   const unit = profile === state.profile ? state.unitId

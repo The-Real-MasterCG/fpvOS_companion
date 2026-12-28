@@ -196,6 +196,7 @@ export function gistCatalog(gist, catalog, { test = { gist: gist?.id ?? null, ow
       const file = resolve(where, i.file, i.size);
       if (!file) continue;
       images.push({ devices, ...(i.unit && { unit: i.unit, unitName: typeof i.unitName === 'string' ? i.unitName : i.unit }),
+        ...(i.nexus === true && { nexus: true }),
         file, name: i.name, size: i.size, md5, ...(sha256 && { sha256 }), test });
     }
     // SD card images (cards, the VRX Pro's): linked by the page in place of the

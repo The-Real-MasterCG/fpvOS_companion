@@ -82,7 +82,7 @@ export function evaluateSelection({ info = null, profile = null, image = null, s
   }
   if (target && parsed?.profileId && target.meta.id !== parsed.profileId && !(bootstrapRequested && target === profile)) issues.push({ level: 'error', text: `This image is for ${getProfile(parsed.profileId).meta.name}, not ${target.meta.name}.` });
   // what the connected unit's own firmware cannot install (a P1 on fpvOS from before the root moved to flash)
-  if (info && profile?.meta.installIssues && parsed?.profileId === profile.meta.id) issues.push(...profile.meta.installIssues(info, { developer }));
+  if (info && profile?.meta.installIssues && parsed?.profileId === profile.meta.id) issues.push(...profile.meta.installIssues(info, { developer, parsed }));
   const have = info && profile ? profile.meta.deviceVersion(info) : null;
   const matching = !!profile && (parsed?.profileId === profile.meta.id || bootstrapSelected) && !parsed.errors.length;
   const comparison = matching && have && parsed.version ? compareVersions(parsed.version, have) : null;

@@ -115,6 +115,9 @@ test('a gist\'s catalog offers only what a published one can', () => {
   const mixed = offered(airEntry({ devices: ['ascent-air', 'nope'] }));
   assert.deepEqual(mixed.releases[0].images[0].devices, ['ascent-air']);
   assert.match(mixed.problems[0], /no device "nope"/);
+  // an image for the Nexus X5 too stays marked; anything but true is not a mark
+  assert.equal(offered(airEntry({ nexus: true })).releases[0].images[0].nexus, true);
+  assert.equal('nexus' in offered(airEntry({ nexus: 'yes' })).releases[0].images[0], false);
   // no redirect to another catalog, no catalog at all
   assert.match(gistCatalog(gist, { catalog: 'https://example.com/catalog.json' }).problems[0], /points at another catalog/);
   assert.match(gistCatalog(gist, []).problems[0], /not a catalog/);

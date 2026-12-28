@@ -287,7 +287,7 @@ try {
     const rated = await js("Object.fromEntries([...document.querySelectorAll('#supported tbody tr')].map((tr) => [tr.querySelector('td').textContent, tr.querySelector('.rating').getAttribute('aria-label')]))");
     if (['P1 AIO', 'P1 Air', 'P1 HD VRX / Nano', 'SteadyDigital'].some((unit) => rated[unit] !== '3 of 4, Tested') || rated['VR04 HD / HD Pro'] !== '2 of 4, Boots') fail.push(`supported units: ${JSON.stringify(rated)}`);
     await check("/battery/.test(document.querySelector('#help').textContent) && /restart it/.test(document.querySelector('#help').textContent)", 'My device isn\'t found: no tip about the battery and a restart');
-    await check("!/older P1 Air/.test(document.querySelector('#start').textContent) && document.querySelectorAll('.supported-note').length === 2", 'the landing still has the note about older P1 Air units');
+    await check("!/older P1 Air/.test(document.querySelector('#start').textContent) && document.querySelectorAll('.supported-note').length === 3", 'the landing still has the note about older P1 Air units');
     // the one † is the Draco air unit's: the A1 camera caveat, on its row and its note
     await check("[...document.querySelectorAll('.supported-note')].filter((p) => p.textContent.includes('†')).map((p) => /A1 camera is not supported yet/.test(p.textContent)).join() === 'true' && [...document.querySelectorAll('#supported td')].filter((td) => td.textContent.includes('†')).map((td) => td.textContent).join() === 'Draco A2 Pro Air†'", 'the † is not the Draco air unit\'s alone');
     await shot('unpublished-landing');

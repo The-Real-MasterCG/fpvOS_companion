@@ -443,3 +443,39 @@ test('a Lite or VRX an earlier attempt left in update mode is named, and nothing
     [{ ...airInfo, detail: 'clean RAM mode', sdk: '2026.11.beta1' }, air], [airCleanInfo, vrx]])
     assert.equal(leftInUpdateMode(info, usb), null, JSON.stringify(info));
 });
+
+test('Nexus X5 / X5S: the air profile, and only images that carry its radio config', async () => {
+  // as an X5S on stock 18.21.17 answers
+  const nexus = { name: 'Ascent_Nexus_X5', firmware: 'Ascent_H_Sky_18_21_17', hardware: 'FPV-Ascent-Sky-X5A-V1.3-1.0', serial: '1_0001' };
+  assert.equal(profileForDevice(nexus, air.meta.usb[0]), air);
+  assert.match(air.meta.describe(nexus).model, /Nexus X5/);
+  const clean = { ...airCleanInfo, firmware: nexus.firmware };
+  assert.equal(air.meta.identity.updateMatches(clean, nexus, 'clean'), true);
+  const plain = airImage([18, 21, 17]), text = new TextEncoder().encode('bb_config_sky_cx4722.json');
+  const image = async (bytes) => prepareFirmware(new File([bytes], 'Ascent_H_Sky_18_21_17.img'), { profile: air });
+  const select = async (info, bytes) => evaluateSelection({ info, profile: air, image: await image(bytes) });
+  const refused = await select(nexus, plain);
+  assert.equal(refused.canFlash, false);
+  assert.match(refused.issues.map((i) => i.text).join(' '), /no Nexus X5 support/);
+  // the same image is fine for a Lite
+  assert.equal((await select({ ...airInfo, firmware: nexus.firmware }, plain)).canFlash, true);
+  const { parseAirImage } = await import('../devices/ascent-air.js');
+  const marked = plain.slice(); marked.set(text, marked.length - text.length);
+  assert.equal(parseAirImage(plain).nexus, false);
+  assert.equal(parseAirImage(marked).nexus, true);
+  assert.equal(air.meta.installIssues(nexus, { parsed: { nexus: true } }).length, 0);
+  // the catalog's images: a Nexus is offered only those listed for it, a Lite all
+  assert.equal(air.meta.takesImage(nexus, {}), false);
+  assert.equal(air.meta.takesImage(nexus, { nexus: true }), true);
+  assert.equal(air.meta.takesImage(airInfo, {}), true);
+});
+
+test('a Nexus X5 on fpvOS: an image without its radio setup is refused, whatever its other bank holds', () => {
+  const nexus = { name: 'Ascent_Nexus_X5', firmware: 'Ascent_H_Sky_18_21_17', hardware: 'FPV-Ascent-Sky-X5A-V1.3-1.0', detail: 'normal mode', sdk: '2026.12.beta1' };
+  const issues = (banks, has) => air.meta.installIssues({ ...nexus, banks }, { parsed: { nexus: has } }).map((i) => i.text).join(' ');
+  for (const banks of [null, { keepsStock: true, other: 'stock' }, { keepsStock: false }]) {
+    assert.match(issues(banks, false), /no Nexus X5 support/);
+    assert.doesNotMatch(issues(banks, true), /no Nexus X5 support/);
+  }
+  assert.match(issues({ keepsStock: false }, true), /write over the stock firmware/);
+});

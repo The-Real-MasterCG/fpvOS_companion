@@ -48,7 +48,7 @@ export async function gistCatalogImages(sources) {
     if (images.some((i) => i.devices.some((d) => devices.includes(d)) && (!unit || !i.unit || i.unit === unit.id))) {
       throw new Error(`${source}: a second image for ${devices.join(', ')}${unit ? ` (${unit.name})` : ''}`);
     }
-    images.push({ devices, ...(unit && { unit: unit.id, unitName: unit.name }), file: name,
+    images.push({ devices, ...(unit && { unit: unit.id, unitName: unit.name }), ...(parsed.nexus && { nexus: true }), file: name,
       // the name the page gives the download: what the unit is sent (fpvos.fwu)
       name: parsed.remoteName ?? name, size: bytes.length, md5: image.md5,
       sha256: createHash('sha256').update(bytes).digest('hex'), version: parsed.versionText || null });

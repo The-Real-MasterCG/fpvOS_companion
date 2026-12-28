@@ -51,12 +51,13 @@ a level until its fix is checked on hardware.
 | BETAFPV P1 Air, P1 AIO, P1 HD VRX (Standard, Nano) | 3 Tested |
 | Skyzone SteadyDigital | 3 Tested |
 | Ascent GT Pro 4W | 2 Boots |
+| Ascent Nexus X5 / X5S | 2 Boots |
 | Ascent VRX | 2 Boots |
 | BETAFPV VR04 HD and HD Pro goggles | 2 Boots |
 | HGLRC Draco A2 Pro Air | 2 Boots |
 | HGLRC Draco VRX | 2 Boots |
 
-Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19, the GT Pro 4W's and the Draco A2 Pro Air's 2026-12-26; the Draco air unit's from its port's author, on one unit: installed beside stock, video and the link up from a cold start). Where a hardware check behind a rating left no stock
+Ratings set 2026-12-06 (the P1 AIO's and the P1 HD VRX's 2026-12-19, the Nexus X5S's 2026-12-27 on one unit, the GT Pro 4W's and the Draco A2 Pro Air's 2026-12-26; the Draco air unit's from its port's author, on one unit: installed beside stock, video and the link up from a cold start). Where a hardware check behind a rating left no stock
 version or host OS, the tables below keep ☑️ for it.
 
 ### Stock → fpvOS
@@ -71,6 +72,7 @@ image without a version check, so other Lite versions may work).
 | | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23 |
 | Ascent Lite+ | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23; keeps its serial number |
 | Ascent GT Pro 4W | 17.5.16 | | | | your own `.img` only, no release; on one unit, from a Mac: stock → fpvOS and Switch to stock 2026-12-23, an update over fpvOS 2026-12-26 (rated Boots). fpvOS goes on the bank stock is not on. Not run on a unit: stock on bank 1; bridge mode (Device mode, on fpvOS builds after 2026.12.beta1) |
+| Ascent Nexus X5 / X5S | 18.21.17 | ✅ | | | an X5S, 2026-12-27, from this page (Linux Chrome): Switch to stock, stock started, fpvOS installed again, its pairing kept and video on a VRX Pro; the plain X5 has not been tried. Needs an fpvOS image that carries the Nexus's radio setup: 2026.12.beta1 and older do not, and the page neither offers nor installs them there |
 | Ascent VRX | 17.5.3 | ☑️ | ☑️ | ☑️ | checked on hardware (rated Boots); stock version and host OS not recorded |
 | | 17.5.8 | ☑️ | ☑️ | ☑️ | |
 | | 18.21.10 | ☑️ | ☑️ | ☑️ | |
@@ -104,6 +106,7 @@ itself. The app only uses the unit's memory; the page then installs as usual.
 | Device | How | Linux | macOS | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Ascent Lite / Lite+ | fpvOS `.img` through the unit's updater | ☑️ | ☑️ | ☑️ | host OS not recorded |
+| Ascent Nexus X5 / X5S | fpvOS `.img` through the unit's updater | ✅ | | | an X5S, 2026-12-27, from Node; its pairing and stock's bank were kept |
 | Ascent VRX | `.fwu` through fpvOS recovery | ☑️ | ☑️ | ☑️ | checked on hardware (rated Boots); host OS not recorded |
 | BETAFPV P1 Air | `.fwu` through fpvOS recovery | ☑️ | ☑️ | ☑️ | the 2026-11-03 install ran this step on Linux; checked on hardware since (rated Tested), host OS not recorded |
 | BETAFPV VR04 goggles / P1 HD VRX | `.fwu` through fpvOS recovery | ☑️ | ☑️ | ☑️ | checked on hardware (rated Boots); host OS not recorded |

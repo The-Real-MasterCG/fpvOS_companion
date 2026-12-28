@@ -26,6 +26,14 @@ export function airImage(version = [18, 21, 10], board = 3, writes = [1, 1, 1, 1
   return d;
 }
 
+// one that also runs a Nexus X5: told by a file name in its app volume
+export function nexusImage(version) {
+  const d = airImage(version), v = new DataView(d.buffer);
+  d.set(Buffer.from('bb_config_sky_cx4722.json'), v.getUint32(0x14 + 12 * 4 + 8, true));
+  v.setUint32(0x70, crc32(d.subarray(0x80)), true);
+  return d;
+}
+
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const jwk = keys.publicKey.export({ format: 'jwk' });
 export const TEST_VRX_KEY = { modulus: Buffer.from(jwk.n, 'base64url').toString('hex'), exponent: 65537 };

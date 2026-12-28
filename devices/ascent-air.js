@@ -13,6 +13,16 @@ const SECTION_NAMES = { 0: 'boot', 1: 'env', 2: 'kernel', 4: 'rootfs', 5: 'fpv' 
 // the stock kernel itself can exceed its declared allocation.
 const PART_SIZE = { 2: 4 << 20, 4: 16 << 20, 5: 32 << 20 };
 
+function includesText(bytes, text) {
+  const want = new TextEncoder().encode(text);
+  for (let i = bytes.indexOf(want[0]); i >= 0 && i + want.length <= bytes.length; i = bytes.indexOf(want[0], i + 1)) {
+    let n = 1;
+    while (n < want.length && bytes[i + n] === want[n]) n++;
+    if (n === want.length) return true;
+  }
+  return false;
+}
+
 // Header: ASW magic, board at 4, version at 8/12/16, five 12-byte
 // descriptors at 0x14, payload CRC at 0x70 and total file size at 0x74.
 export const parseAirImage = (bytes, fileName = '') => parseSkyImage(bytes, fileName, { board: 3, prefix: 'Ascent_H_Sky', unit: 'an H_Sky air unit' });
@@ -61,6 +71,11 @@ export function parseSkyImage(bytes, fileName, { board: wanted, prefix, unit }) 
     }
   });
 
+  // The Nexus X5's radio config, by its name in the app volume (UBIFS keeps
+  // names uncompressed): an image without it knows no board type 4722 and
+  // runs the Nexus as a Lite, on the wrong radio firmware.
+  r.nexus = includesText(bytes, 'bb_config_sky_cx4722.json');
+
   // The updater takes its version from the filename; use the ASW version.
   r.remoteName = `${prefix}_${r.version.join('_')}.img`;
   const m = /(\d+)_(\d+)_(\d+)\.img$/i.exec(fileName);
@@ -91,7 +106,7 @@ export function airUploadName(info, parsed) {
   return compareVersions(image, have) < 0 ? `Ascent_H_Sky_${have.join('_')}.img` : null;
 }
 
-const matchesAir = (info) => /^(Ascent_H_Sky|Ascent_Lite(?:_?\+|_plus)?|Ascent_Lite_Plus)$/i.test(info.name ?? '')
+const matchesAir = (info) => /^(Ascent_H_Sky|Ascent_Lite(?:_?\+|_plus)?|Ascent_Lite_Plus|Ascent_Nexus_X5)$/i.test(info.name ?? '')
   && (!info.firmware || /^Ascent_H_Sky(?:_\d+_\d+_\d+)?$/i.test(info.firmware));
 function airNormalMatches(current, before) {
   if (!matchesAir(current) || !matchesAir(before)) return false;
@@ -135,12 +150,20 @@ export function switchesToStockBank(info) {
   const v = parseFpvosVersion(info.sdk);
   return !!v && v.year * 12 + v.month > 2026 * 12 + 10;
 }
-const airModel = (info) => /-472-/.test(info.hardware ?? '') || /plus|\+/i.test(info.name ?? '')
+// The Nexus X5 and X5S AIO flight controllers' video side: one name and one
+// board type (4722) for both on stock 18.21.17.
+const isNexus = (info) => /^Ascent_Nexus_X5$/i.test(info?.name ?? '');
+const nexusIssues = (info, { parsed } = {}) => (isNexus(info) && parsed && !parsed.nexus
+  ? [{ level: 'error', text: 'This image has no Nexus X5 support: it would run the unit as an Ascent Lite, with the wrong radio setup.' }] : []);
+const airModel = (info) => isNexus(info) ? 'Caddx Ascent Nexus X5 / X5S' : /-472-/.test(info.hardware ?? '') || /plus|\+/i.test(info.name ?? '')
   ? 'Caddx Ascent Lite+' : 'Caddx Ascent Lite';
 
 export const ASCENT_AIR = defineDevice({
   meta: {
-    id: 'ascent-air', name: 'Ascent Lite / Lite+ air unit', models: ['Ascent Lite air unit', 'Ascent Lite+ air unit'],
+    id: 'ascent-air', name: 'Ascent Lite / Lite+ air unit', models: ['Ascent Lite air unit', 'Ascent Lite+ air unit', 'Ascent Nexus X5 / X5S'],
+    // a catalog's image this unit can run (app.js offers no other): a Nexus only
+    // one listed with its radio setup (tools/make-catalog.mjs, from parsed.nexus)
+    takesImage: (info, image) => !isNexus(info) || image.nexus === true,
     // Stock's serial port, and fpvOS's bridge mode: the AR8030's boot ROM, then
     // the running chip (the serial port stays, with the updater on it).
     usb: [{ usbVendorId: 0x1d76, usbProductId: 0x0101 }, { usbVendorId: 0x4152, usbProductId: 0x8030 },
@@ -153,14 +176,15 @@ export const ASCENT_AIR = defineDevice({
     // refuses the switch then); else Caddx's own update, flashed here
     stockReturn: (info) => (info.banks?.keepsStock ? info.banks.other === 'stock' ? 'bank' : 'flash'
       : switchesToStockBank(info) ? 'bank-if-kept' : 'flash'),
-    // an updater that would write over stock: through stock, unless it has none
-    installIssues: (info) => {
-      if (!runsFpvos(info) || !info.banks || info.banks.keepsStock || info.banks.stockGone) return [];
+    // an image a Nexus cannot run; an updater that would write over stock: through stock, unless it has none
+    installIssues: (info, { parsed } = {}) => {
+      const nexus = nexusIssues(info, { parsed });
+      if (!runsFpvos(info) || !info.banks || info.banks.keepsStock || info.banks.stockGone) return nexus;
       if (!switchesToStockBank(info)) {
-        return [{ level: 'warn', text: 'This unit\'s fpvOS is too old to keep the stock firmware on its other bank: this install writes over it. '
+        return [...nexus, { level: 'warn', text: 'This unit\'s fpvOS is too old to keep the stock firmware on its other bank: this install writes over it. '
           + 'Caddx\'s own update, installed here, brings stock back.' }];
       }
-      return [{ level: 'error', action: 'stock', text: 'This unit\'s fpvOS would write over the stock firmware kept on its other bank. Switch it to stock below, then install: '
+      return [...nexus, { level: 'error', action: 'stock', text: 'This unit\'s fpvOS would write over the stock firmware kept on its other bank. Switch it to stock below, then install: '
         + 'stock then stays on its bank. A unit that has no stock left says so, and the install goes on from here.' }];
     },
     // Whether a unit on this fpvOS release says it runs fpvOS (its updater's
@@ -172,7 +196,7 @@ export const ASCENT_AIR = defineDevice({
     // earlier attempt left it: a power cycle starts it normally again.
     leftInUpdateMode: (info) => info.name === 'Ascent' && info.hardware === 'FPV-Edu-Sky-V0.0-0.0'
       && /^Ascent_H_Sky_\d+_\d+_\d+$/.test(info.firmware ?? ''),
-    updateModeModel: 'Caddx Ascent Lite or Lite+',
+    updateModeModel: 'Caddx Ascent Lite, Lite+ or Nexus X5',
     uploadName: airUploadName,
     identity: { matches: matchesAir, normalMatches: airNormalMatches, updateMatches: airUpdateMatches },
     image: aswImage({ prefix: 'Ascent_H_Sky', board: 3, parse: parseAirImage, checks: skyImageChecks }),

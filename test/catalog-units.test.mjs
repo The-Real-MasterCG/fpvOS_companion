@@ -70,3 +70,19 @@ test('the catalog lists one image per unit, each in its own folder; never two fo
   assert.deepEqual(live[0].images.map((i) => i.unit), P1_GND_UNITS.map((u) => u.id));
   fs.rmSync(dir, { recursive: true });
 });
+
+test('an air unit image that runs a Nexus X5 is listed as one, by both catalog tools', async () => {
+  const { airImage, nexusImage } = await import('./fixtures.mjs');
+  const { gistCatalogImages } = await import('../tools/make-gist-catalog.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalog-nexus-'));
+  const tool = fileURLToPath(new URL('../tools/make-catalog.mjs', import.meta.url));
+  for (const [bytes, want] of [[airImage(), undefined], [nexusImage(), true]]) {
+    const file = path.join(dir, 'Ascent_H_Sky_18_21_10.img');
+    fs.writeFileSync(file, bytes);
+    execFileSync(process.execPath, [tool, '--release', '2026.12.beta2', '--out', dir, file], { stdio: 'pipe' });
+    const [image] = JSON.parse(fs.readFileSync(path.join(dir, 'catalog.json'), 'utf8')).releases[0].images;
+    assert.deepEqual([image.devices, image.nexus], [['ascent-air'], want]);
+    assert.equal((await gistCatalogImages([file]))[0].nexus, want);
+  }
+  fs.rmSync(dir, { recursive: true });
+});

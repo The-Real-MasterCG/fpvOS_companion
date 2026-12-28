@@ -14,6 +14,8 @@
 // every .fwu is sent as fpvos.fwu. A device with a bundle per unit (the P1
 // ground units: the parser names the unit, parsed.unit) gets one image per
 // unit, each in its own folder and listed with the unit's id and name.
+// An air unit image that also runs a Nexus X5 says so (nexus: true): the page
+// offers a Nexus no other.
 // --url BASE: the images are already published at BASE<file name> (a gist's
 // files at one revision): nothing is copied, each is listed by its URL, and
 // OUT/catalog.json is the catalog to publish beside them (the test page's
@@ -86,7 +88,7 @@ for (const source of args) {
     fs.mkdirSync(path.join(out, folder), { recursive: true });
     fs.writeFileSync(path.join(out, file), bytes);
   }
-  images.push({ devices, ...(unit && { unit: unit.id, unitName: unit.name }), file, name, size: bytes.length, md5: image.md5 });
+  images.push({ devices, ...(unit && { unit: unit.id, unitName: unit.name }), ...(parsed.nexus && { nexus: true }), file, name, size: bytes.length, md5: image.md5 });
   console.log(`${file}: ${devices.join(', ')}${unit ? ` (${unit.name})` : ''}, ${bytes.length} bytes, md5 ${image.md5}`);
 }
 const cards = [];

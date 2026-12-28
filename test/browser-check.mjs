@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { airImage, vrxImage, storedZip } from './fixtures.mjs';
+import { airImage, nexusImage, vrxImage, storedZip } from './fixtures.mjs';
 import { openBrowser, PUBLIC_ASSETS } from './browser-harness.mjs';
 import { crc32 } from '../checksum.js';
 
@@ -262,6 +262,41 @@ async function p1StockDetection() {
   await until("!document.querySelector('#device').hidden && document.querySelector('#device-title').textContent === 'Install fpvOS'", 3000, 'goggles Pro card');
   const pro = String(await js("[...document.querySelectorAll('#release option')].map((o) => o.value).join('|') + ' ' + document.querySelector('#release').value"));
   if (!/^(test-units\/[a-z0-9-]+) \1$/.test(pro) || /vrx$/.test(pro)) fail.push(`goggles Pro card takes another bundle: ${pro}`);
+  return fail;
+}
+
+// A Nexus X5 is offered only the releases listed for it, and refuses a chosen
+// air unit image without its radio setup; one with it installs.
+async function nexusX5() {
+  console.log('--- Nexus X5: only images that carry its radio setup');
+  const fail = [], query = '?nexus&fw=18_21_17&installsFpvos=test-nexus';
+  const options = () => js("[...document.querySelectorAll('#release option')].map((o) => o.textContent).join('|')");
+  await connectedPage(query);
+  await until("/No fpvOS|Choose a|no fpvOS|test build/.test(document.querySelector('#hint').textContent)", 8000, 'the catalog read');
+  if (!/Nexus X5/.test(await js("document.querySelector('#header-unit-name').textContent"))) fail.push('Nexus not named');
+  if (/fpvOS test-(new|old)/.test(await options())) fail.push(`Nexus offered a release without its setup: ${await options()}`);
+  await shot('nexus-no-release');
+  await chooseFile(img);
+  await until("/no Nexus X5 support/.test(document.querySelector('#checks').textContent)", 10000, 'image without Nexus support refused');
+  if (!await js("document.querySelector('#flash').disabled")) fail.push('Nexus: flash enabled for an image without its setup');
+  const before = fs.readFileSync(catalog, 'utf8');
+  try {
+    const all = JSON.parse(before), bytes = fs.readFileSync(nexusImg);
+    all.releases.splice(1, 0, { release: 'test-nexus', images: [{ devices: ['ascent-air'], nexus: true, file: 'test-nexus/air.img',
+      name: 'Ascent_H_Sky_18_21_10.img', size: bytes.length, md5: createHash('md5').update(bytes).digest('hex') }] });
+    fs.writeFileSync(catalog, JSON.stringify(all));
+    await connectedPage(query);
+    await until("document.querySelector('#flash').textContent === 'Install fpvOS test-nexus'", 8000, 'the Nexus release chosen');
+    if (/fpvOS test-(new|old)/.test(await options())) fail.push(`Nexus also offered: ${await options()}`);
+    await shot('nexus-release');
+    await js("document.querySelector('#flash').click()");
+    await until("document.querySelector('#ask').open", 10000, 'confirm dialog');
+    await js("document.querySelector('#ask-ok').click()");
+    await until("!document.querySelector('#result').hidden", 60000, 'installed');
+    const r = await js("({ ok: document.querySelector('#result').dataset.ok, text: document.querySelector('#result').textContent, path: window.__fake.remotePath, md5ok: window.__fake.md5ok })");
+    if (r.ok !== 'true' || !r.md5ok || !/Nexus X5.*runs fpvOS test-nexus/.test(r.text)) fail.push(`Nexus install: ${JSON.stringify(r)}`);
+    if (!/Ascent_H_Sky_18_21_17\.img$/.test(r.path)) fail.push(`Nexus image sent as ${r.path}`);
+  } finally { fs.writeFileSync(catalog, before); }
   return fail;
 }
 
@@ -2130,6 +2165,9 @@ const gogglesFwu = path.join(out, 'fpvos-vr04-hd.fwu');
 
 // two published releases for the firmware choice: the synthetic air image
 const catalog = path.join(out, 'catalog.json');
+// the synthetic air image with the Nexus X5's radio setup in it
+const nexusImg = path.join(fs.mkdtempSync(path.join(out, 'nexus-')), 'Ascent_H_Sky_18_21_10.img');
+fs.writeFileSync(nexusImg, nexusImage());
 const published = (release) => ({ release, images: [{ devices: ['ascent-air'], file: `${release}/air.img`,
   name: 'Ascent_H_Sky_18_21_10.img', size: fs.statSync(img).size, md5: createHash('md5').update(fs.readFileSync(img)).digest('hex') }] });
 // and one for the P1 ground units, an image per unit (never downloaded here)
@@ -2152,7 +2190,7 @@ const harness = await openBrowser({ root, out, extra: { 'firmware/catalog.json':
   ...Object.fromEntries(EXPORT_FIXTURES.map((f) => [`test/fixtures/export/${f}`, path.join(root, 'test/fixtures/export', f)])),
   'test/fixtures/export/sd-damaged.mp4': path.join(root, 'test/fixtures/export/sd-damaged.mp4'),
   'test/fixtures/export/fpvOS_20261214_170000.mp4': path.join(root, 'test/fixtures/export/fpvOS_20261214_170000.mp4'),
-  'firmware/test-new/air.img': img, 'firmware/test-old/air.img': img,
+  'firmware/test-new/air.img': img, 'firmware/test-old/air.img': img, 'firmware/test-nexus/air.img': nexusImg,
   'test-firmware/': listing('test-root.html', testRoot), 'test-firmware/fpvOS-new-Ascent_H_Sky.img': img,
   [`test-firmware/${build}/`]: listing('test-build.html', [buildImg, 'notes.txt', '../']),
   [`test-firmware/${build}/${buildImg}`]: img, 'test-firmware/fpvOS-old-Ascent_H_Sky.img': img } });
@@ -2181,7 +2219,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { nexusX5, catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2199,10 +2237,11 @@ try {
   failures.push(...await scenario('xz', '', { reselect: false, file: xzFile }));
   failures.push(...await scenario('stock-18.21.17', '?fw=18_21_17', { reselect: false, sentAs: 'Ascent_H_Sky_18_21_17.img' }));
   failures.push(...await scenario('lost', '?regrant=0', { reselect: true }));
+  failures.push(...await nexusX5());
   failures.push(...await pickedPortBusy());
   failures.push(...await portHeld());
   failures.push(...await connectByHand());
-  failures.push(...await leftInUpdateMode('lite left in update mode', '?airMode=clean', 'Caddx Ascent Lite or Lite+'));
+  failures.push(...await leftInUpdateMode('lite left in update mode', '?airMode=clean', 'Caddx Ascent Lite, Lite+ or Nexus X5'));
   failures.push(...await leftInUpdateMode('vrx left in update mode', '?device=vrx&airMode=clean', 'Caddx Ascent VRX'));
   failures.push(...await leftInUpdateMode('gt pro left in update mode', '?device=gtpro&airMode=clean', 'Caddx Ascent GT'));
   failures.push(...await gtPro());

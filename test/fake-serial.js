@@ -26,8 +26,9 @@
   let custom = type === 'fpvos' || type === 'p1' || type === 'p1gnd' || type === 'vrxpro';
   const stockP1 = type === 'p1stock' || type === 'sdstock';   // a stock P1 / SteadyDigital on its Sirius serial port, not yet fpvOS
   const stockPid = type === 'sdstock' ? 0x0210 : 0x0101;
-  const name = type === 'air' ? 'Ascent_H_Sky' : type === 'vrx' ? 'Ascent_VRX' : 'Ascent_VRX_Pro';
-  const factory = { name, serial: 'FAKE0001', hardware: type === 'air' ? 'FPV-Ascent-Sky-482-V1.3-1.0'
+  const nexus = params.has('nexus');   // an air unit that is a Nexus X5S, as stock 18.21.17 answers on one
+  const name = nexus ? 'Ascent_Nexus_X5' : type === 'air' ? 'Ascent_H_Sky' : type === 'vrx' ? 'Ascent_VRX' : 'Ascent_VRX_Pro';
+  const factory = { name, serial: 'FAKE0001', hardware: nexus ? 'FPV-Ascent-Sky-X5A-V1.3-1.0' : type === 'air' ? 'FPV-Ascent-Sky-482-V1.3-1.0'
     : type === 'vrx' ? 'FPV-Ascent-Gnd-485-V1.2-1.0' : 'HW_V1.0' };
   if (gtpro) Object.assign(factory, { name: 'Ascent_GT_pro', serial: '1_FAKE0001', hardware: 'FPV-Ascent-Sky-486-V1.0-1.0' });
   // ?installed=SHA256: an fpvOS updater that reports the bundle it installed
@@ -270,7 +271,7 @@
           if (type === 'air' && !gtpro) {
             if (params.get('installsFpvos')) fake.fpvosInstalled = params.get('installsFpvos');
             const lite = firmware === 'Ascent_H_Sky_18_21_10';
-            Object.assign(factory, { name: lite ? 'Ascent_lite' : 'Ascent_H_Sky', serial: lite ? '1_FAKE0001' : 'FAKE0001',
+            if (!nexus) Object.assign(factory, { name: lite ? 'Ascent_lite' : 'Ascent_H_Sky', serial: lite ? '1_FAKE0001' : 'FAKE0001',
               hardware: `FPV-Ascent-Sky-482-V1.3-${lite ? '1.1' : '1.0'}` });
           }
           if (gtpro && params.has('fpvosPort')) fake.fpvosInstalled = '2026.12.beta1';
