@@ -186,15 +186,20 @@ jobs:
         run: cargo tauri build --bundles appimage,deb -- --locked
         env:
           FPVOS_BETAFPV_STOCK_PASSWORDS: ${{ secrets.FPVOS_BETAFPV_STOCK_PASSWORDS }}
-      - name: Package fpvOS Companion Next (nothing compiled again)
-        run: desktop/tools/bundle-next.sh appimage,deb
       - name: Name the files
+        # before Next is packaged: the AppImage bundler empties bundle/appimage first
         run: |
           set -eux
           # -maxdepth 1: bundle/appimage/tools/ holds linuxdeploy's own AppImages
           B=desktop/target/release/bundle
-          cp "$(find $B/appimage -maxdepth 1 -name '*.AppImage' ! -name '*Next*' | head -1)" fpvOS-Companion-linux-x86_64.AppImage
-          cp "$(find $B/deb -maxdepth 1 -name '*.deb' ! -name '*Next*' | head -1)" fpvOS-Companion-linux-amd64.deb
+          cp "$(find $B/appimage -maxdepth 1 -name '*.AppImage' | head -1)" fpvOS-Companion-linux-x86_64.AppImage
+          cp "$(find $B/deb -maxdepth 1 -name '*.deb' | head -1)" fpvOS-Companion-linux-amd64.deb
+      - name: Package fpvOS Companion Next (nothing compiled again)
+        run: desktop/tools/bundle-next.sh appimage,deb
+      - name: Name Next's files, and check both
+        run: |
+          set -eux
+          B=desktop/target/release/bundle
           cp "$(find $B/appimage -maxdepth 1 -name '*Next*.AppImage' | head -1)" fpvOS-Companion-Next-linux-x86_64.AppImage
           cp "$(find $B/deb -maxdepth 1 -name '*Next*.deb' | head -1)" fpvOS-Companion-Next-linux-amd64.deb
           # the app with WebKitGTK inside, not a 16 MB linuxdeploy tool
