@@ -16,7 +16,9 @@
 # what its tools/<page>-firmware.json names (each file checked against its
 # sha256, every board offered; a file may name its own "release" and be a
 # unit's SD "card"), then the same releases unless the list says
-# "releases": false. A page whose commit has tools/<page>-catalog.json,
+# "releases": false. With "link": true in the list, those files are checked the
+# same way but not copied into the site: the catalog lists each at its own URL
+# (a gist's raw files, one folder a release). A page whose commit has tools/<page>-catalog.json,
 # {"catalog": URL}, gets that as its catalog and nothing else: its catalog and
 # images live elsewhere (a gist, made with make-catalog.mjs --url).
 set -euo pipefail
@@ -78,6 +80,7 @@ list="tools/$page-firmware.json"
 if [ -f "$list" ]; then
   candidate=$(jq -r .release "$list")
   with_releases=$(jq -r 'if has("releases") then .releases else true end' "$list")
+  link=$(jq -r '.link // false' "$list")
   jq -r '.files[] | "\(.url) \(.sha256) \(.name)"' "$list" |
     while read -r url sum name; do
       case "$name" in */*|.*|'') echo "bad file name: $name"; exit 1 ;; esac
@@ -88,6 +91,11 @@ if [ -f "$list" ]; then
     'reduce (.files[] | .release // $top) as $r ([]; if index([$r]) then . else . + [$r] end) | .[]' "$list" |
     while read -r rel; do
       args=()
+      if [ "$link" = true ]; then
+        base=$(jq -r --arg r "$rel" --arg top "$candidate" \
+          '[.files[] | select((.release // $top) == $r) | .url | sub("[^/]*$"; "")] | unique | if length == 1 then .[0] else error("linked files of one release: more than one folder") end' "$list")
+        args=(--url "$base")
+      fi
       while read -r name card; do
         if [ "$card" = - ]; then args+=("$tmp/$name")
         else args+=(--card "$card=$tmp/$name"); fi

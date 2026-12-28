@@ -325,7 +325,8 @@ until the workflow is run by hand from `main` (`gh workflow run pages.yml --ref 
 
 `/next/` has a catalog of its own, from the `next` branch:
 `tools/next-catalog.json`, `{"catalog": URL}`, for one kept elsewhere (a gist), or
-`tools/next-firmware.json` for images listed ahead of the releases; with neither
+`tools/next-firmware.json` for images listed ahead of the releases (with
+`"link": true` they stay at their URLs, a gist's, and the site keeps no copy); with neither
 it lists every release. Merging next into main leaves the live page's catalog
 alone. The `github-pages` environment must allow the `next` branch.
 
