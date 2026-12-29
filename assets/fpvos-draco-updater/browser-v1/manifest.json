@@ -4,25 +4,30 @@
   "board": "hglrc-draco",
   "board_id": 1146241871,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "1f0d97e891e6c7b2b351f92369b1bd6fad1f6960",
+  "source_commit": "d2a93c1fd250a4bcbe17d12e9154a81d482e3cca",
   "build_config": "draco_defconfig",
   "supported_stock_firmware": [
+    "HGL_AirPro_V1.0.0B02",
+    "HGL_GndPro_V2.0.0B02",
+    "HGLRC_PRO_V2.0.0B03",
+    "HGLRC_VRXPro_V2.0.0B04",
+    "HGLRC_VRXPro_V2.0.0B05",
     "HGLRC_VRXPro_V2.0.0B07"
   ],
   "files": {
     "kernel.img": {
-      "size": 4361728,
-      "sha256": "3289f878bbc9b63a7f311093fc66d94d16b294de5484a86400ccaa59b871bf5d",
+      "size": 4363008,
+      "sha256": "def7824f916fef47bd1b6d0188b4683746d30600b96d901527141d774c9d7801",
       "address": 608174080
     },
     "hglrc-draco.dtb": {
-      "size": 12970,
-      "sha256": "d23aa6a35e26ee5f8e66f05eabc5ade8fa7496b27e5d7738c86d94e5985d5dae",
+      "size": 13174,
+      "sha256": "abd252b2ee41ca285f17258d8c1f06b3f874e93ac2083080e1e570be7454ae91",
       "address": 570949632
     },
     "recovery-initrd.img": {
-      "size": 1332,
-      "sha256": "f1be60828684c9b9cd99e5bfd0357242fc151bad9a5ea873deea975abf534154",
+      "size": 1487,
+      "sha256": "9a70313fc14b0c5b462645b71b448e4b830b2b017d214c79cd74448bcb8e365c",
       "address": 637534208
     }
   },
