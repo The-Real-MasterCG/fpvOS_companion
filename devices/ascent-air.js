@@ -91,19 +91,28 @@ export const skyImageChecks = (p) => [['CRC-32', p.crcStored == null ? '' : p.cr
   ? `OK · ${formatHex(p.crcCalc)}` : `bad: ${formatHex(p.crcStored)} in header, file is ${formatHex(p.crcCalc)}`,
 p.crcStored === p.crcCalc ? 'good' : '']];
 
-// Stock versions whose updater takes an image older than itself when the file
-// is named for its own version (it reads the version from the name): fpvOS's
-// image is built on 18.21.10, so a unit on 18.21.17 gets it under that name.
-export const STOCK_ALLOW = Object.freeze(['18.21.10', '18.21.17']);
+// Stock 18.21.x's updater reads an image's version from the file name and
+// refuses one older than itself. fpvOS's image is built on 18.21.10, so a unit
+// on a later 18.21.x gets it under its own version's name.
+const is1821 = (v) => v?.[0] === 18 && v[1] === 21;
+// The stock 18.21.x versions an install from is verified: 18.21.10 and 18.21.17
+// on hardware; 18.21.18's air image is 18.21.17's file, byte for byte.
+export const VERIFIED_STOCK = Object.freeze(['18.21.10', '18.21.17', '18.21.18']);
+const airVersion = (info) => /^Ascent_H_Sky_(\d+)_(\d+)_(\d+)$/.exec(info?.firmware ?? '')?.slice(1).map(Number) ?? null;
 // The name to send `parsed` under to the unit `info`: its own version's when
-// both versions are allowed and the image is the older one, else null (the
-// image's own name).
+// both are 18.21.x and the image is the older one, else null (the image's own
+// name).
 export function airUploadName(info, parsed) {
-  const unit = /^Ascent_H_Sky_(\d+)_(\d+)_(\d+)$/.exec(info?.firmware ?? '');
-  if (!unit || !parsed?.version) return null;
-  const have = unit.slice(1).map(Number), image = parsed.version;
-  if (!STOCK_ALLOW.includes(have.join('.')) || !STOCK_ALLOW.includes(image.join('.'))) return null;
+  const have = airVersion(info), image = parsed?.version;
+  if (!is1821(have) || !is1821(image)) return null;
   return compareVersions(image, have) < 0 ? `Ascent_H_Sky_${have.join('_')}.img` : null;
+}
+// Stock 18.21.x that no install was verified from: allowed, and said before it starts.
+function unverifiedStock(info, { parsed } = {}) {
+  const have = airVersion(info);
+  if (runsFpvos(info) || !is1821(have) || !is1821(parsed?.version) || VERIFIED_STOCK.includes(have.join('.'))) return [];
+  return [{ level: 'warn', confirm: true, text: `Installing from stock ${have.join('.')} has not been verified yet: it may fail. `
+    + `Verified stock versions: ${VERIFIED_STOCK.join(', ')}.` }];
 }
 
 const matchesAir = (info) => /^(Ascent_H_Sky|Ascent_Lite(?:_?\+|_plus)?|Ascent_Lite_Plus|Ascent_Nexus_X5)$/i.test(info.name ?? '')
@@ -176,15 +185,15 @@ export const ASCENT_AIR = defineDevice({
     // refuses the switch then); else Caddx's own update, flashed here
     stockReturn: (info) => (info.banks?.keepsStock ? info.banks.other === 'stock' ? 'bank' : 'flash'
       : switchesToStockBank(info) ? 'bank-if-kept' : 'flash'),
-    // an image a Nexus cannot run; an updater that would write over stock: through stock, unless it has none
+    // an image a Nexus cannot run; a stock version not verified; an updater that would write over stock: through stock, unless it has none
     installIssues: (info, { parsed } = {}) => {
-      const nexus = nexusIssues(info, { parsed });
-      if (!runsFpvos(info) || !info.banks || info.banks.keepsStock || info.banks.stockGone) return nexus;
+      const issues = [...nexusIssues(info, { parsed }), ...unverifiedStock(info, { parsed })];
+      if (!runsFpvos(info) || !info.banks || info.banks.keepsStock || info.banks.stockGone) return issues;
       if (!switchesToStockBank(info)) {
-        return [...nexus, { level: 'warn', text: 'This unit\'s fpvOS is too old to keep the stock firmware on its other bank: this install writes over it. '
+        return [...issues, { level: 'warn', text: 'This unit\'s fpvOS is too old to keep the stock firmware on its other bank: this install writes over it. '
           + 'Caddx\'s own update, installed here, brings stock back.' }];
       }
-      return [...nexus, { level: 'error', action: 'stock', text: 'This unit\'s fpvOS would write over the stock firmware kept on its other bank. Switch it to stock below, then install: '
+      return [...issues, { level: 'error', action: 'stock', text: 'This unit\'s fpvOS would write over the stock firmware kept on its other bank. Switch it to stock below, then install: '
         + 'stock then stays on its bank. A unit that has no stock left says so, and the install goes on from here.' }];
     },
     // Whether a unit on this fpvOS release says it runs fpvOS (its updater's

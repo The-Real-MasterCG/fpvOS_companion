@@ -94,20 +94,34 @@ test('air postflash accepts the Lite identity presentation after an H_Sky upgrad
   assert.equal(after.firmware, 'Ascent_H_Sky_18_21_10');
 });
 
-test('a stock 18.21.17 air unit takes the 18.21.10 image under its own version\'s name; others are not renamed', async () => {
+test('a stock 18.21.x air unit takes the 18.21.10 image under its own version\'s name, with a warning on one not verified; others are not renamed', async () => {
   const image = await prepareFirmware(new File([airImage()], 'Ascent_H_Sky_18_21_10.img'), { profile: air });
   const on = (firmware) => ({ ...airLegacyInfo, firmware });
-  // the selection: no downgrade warning on an allowed version, the warning kept on another
-  const plan = evaluateSelection({ info: on('Ascent_H_Sky_18_21_17'), profile: air, image });
-  assert.equal(plan.sendAs, 'Ascent_H_Sky_18_21_17.img');
-  assert.equal(plan.downgrade, false);
-  assert.equal(plan.canFlash, true);
-  assert.ok(plan.issues.some((i) => i.level === 'info' && /sent as Ascent_H_Sky_18_21_17\.img/.test(i.text)));
-  assert.ok(!plan.issues.some((i) => i.level === 'warn'));
-  const other = evaluateSelection({ info: on('Ascent_H_Sky_18_21_20'), profile: air, image });
-  assert.equal(other.sendAs, null);
-  assert.equal(other.downgrade, true);
-  assert.ok(other.issues.some((i) => i.level === 'warn' && /older than the device's 18\.21\.20/.test(i.text)));
+  // the selection: no downgrade warning on any 18.21.x; one no install was verified from is warned of
+  for (const [patch, verified] of [[17, true], [18, true], [11, false], [20, false]]) {
+    const plan = evaluateSelection({ info: on(`Ascent_H_Sky_18_21_${patch}`), profile: air, image });
+    assert.equal(plan.sendAs, `Ascent_H_Sky_18_21_${patch}.img`);
+    assert.equal(plan.downgrade, false);
+    assert.equal(plan.canFlash, true);
+    assert.ok(plan.issues.some((i) => i.level === 'info' && i.text.includes(`sent as Ascent_H_Sky_18_21_${patch}.img`)));
+    const warned = plan.issues.filter((i) => i.level === 'warn');
+    assert.equal(warned.length, verified ? 0 : 1, patch);
+    if (!verified) assert.ok(warned[0].confirm && warned[0].text.includes(`stock 18.21.${patch} has not been verified`));
+  }
+  // older than the image: its own name, and the warning
+  const older = evaluateSelection({ info: on('Ascent_H_Sky_18_21_7'), profile: air, image });
+  assert.equal(older.sendAs, null);
+  assert.ok(older.issues.some((i) => i.confirm));
+  // a unit on fpvOS is not on that stock version, whatever name it reports
+  assert.ok(!evaluateSelection({ info: { ...on('Ascent_H_Sky_18_21_20'), detail: 'normal mode' }, profile: air, image }).issues.some((i) => i.confirm));
+  // another stock line: not renamed, the downgrade warning kept
+  for (const v of ['19_1_1', '18_22_1']) {
+    const other = evaluateSelection({ info: on(`Ascent_H_Sky_${v}`), profile: air, image });
+    assert.equal(other.sendAs, null);
+    assert.equal(other.downgrade, true);
+    assert.ok(other.issues.some((i) => i.level === 'warn' && /The device may refuse it/.test(i.text)));
+    assert.ok(!other.issues.some((i) => i.confirm));
+  }
   assert.equal(evaluateSelection({ info: on('Ascent_H_Sky_18_21_10'), profile: air, image }).sendAs, null);
   // stock 18.21.17 back onto 18.21.10, an upgrade: its own name
   const newer = await prepareFirmware(new File([airImage([18, 21, 17])], 'Ascent_H_Sky_18_21_17.img'), { profile: air });
@@ -120,8 +134,8 @@ test('a stock 18.21.17 air unit takes the 18.21.10 image under its own version\'
   assert.deepEqual(unit.starts, ['/tmp/pc/Ascent_H_Sky_18_21_17.img']);
   assert.equal(after.firmware, 'Ascent_H_Sky_18_21_17');
   assert.ok(logs.some((m) => /sending the 18\.21\.10 image as Ascent_H_Sky_18_21_17\.img/.test(m)));
-  // without the allow-list the same updater refuses it
-  const { session: s2, info: i2 } = await openSimulatedDevice(air, { ...on('Ascent_H_Sky_18_21_20'), cleanInfo: { ...airCleanInfo, firmware: 'Ascent_H_Sky_18_21_20' },
+  // another line's updater refuses it
+  const { session: s2, info: i2 } = await openSimulatedDevice(air, { ...on('Ascent_H_Sky_19_1_1'), cleanInfo: { ...airCleanInfo, firmware: 'Ascent_H_Sky_19_1_1' },
     dataAckLength: 0, enforceRollback: true, installFirmware: true });
   await assert.rejects(flashFirmware(s2, air, image, { info: i2 }));
 });

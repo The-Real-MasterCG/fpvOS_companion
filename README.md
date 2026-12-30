@@ -77,6 +77,9 @@ image without a version check, so other Lite versions may work).
 | Ascent Lite | 17.5.3 | ☑️ | ☑️ | ☑️ | |
 | | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23 |
 | Ascent Lite+ | 18.21.10 | ✅ | ✅ | ✅ | Linux, macOS and Windows: stock → fpvOS 2026.10.beta4-99 (test build), 2026-11-23; keeps its serial number |
+| Ascent Lite / Lite+ | 18.21.17 | ☑️ | ☑️ | ☑️ | a Lite+, 2026-12-15 (fpvOS 2026.12.alpha2), host OS not recorded: the 18.21.10-based image is sent under the unit's own version |
+| | 18.21.18 | | | | the same air image as 18.21.17, byte for byte; not run on a unit yet |
+| | any other 18.21.x | | | | allowed, with a warning before the install: not verified |
 | Ascent GT Pro 4W | 17.5.16 | | | | your own `.img` only, no release; on one unit, from a Mac: stock → fpvOS and Switch to stock 2026-12-23, an update over fpvOS 2026-12-26 (rated Boots). fpvOS goes on the bank stock is not on. Not run on a unit: stock on bank 1; bridge mode (Device mode, on fpvOS builds after 2026.12.beta1) |
 | Ascent Nexus X5 / X5S | 18.21.17 | ✅ | | | an X5S, 2026-12-27, from this page (Linux Chrome): Switch to stock, stock started, fpvOS installed again, its pairing kept and video on a VRX Pro; the plain X5 has not been tried. Needs an fpvOS image that carries the Nexus's radio setup: 2026.12.beta1 and older do not, and the page neither offers nor installs them there |
 | Ascent VRX | 17.5.3 | ☑️ | ☑️ | ☑️ | checked on hardware (rated Boots); stock version and host OS not recorded |

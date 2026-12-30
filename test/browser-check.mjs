@@ -312,7 +312,7 @@ async function nexusX5() {
   return fail;
 }
 
-async function scenario(name, query, { reselect, file = img, source = img, profile = 'ascent-air', unlock = false, bootstrap = false, sentAs = null, during = null }) {
+async function scenario(name, query, { reselect, file = img, source = img, profile = 'ascent-air', unlock = false, bootstrap = false, sentAs = null, unverified = null, during = null }) {
   console.log(`--- ${name}`);
   await connectedPage(query);
   if (profile === 'fpvos-p1-air') {
@@ -342,6 +342,8 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   if (unlock && !/0\.0\.0/.test(notice)) throw new Error('unlock confirmation lacks the version overlay policy');
   if (bootstrap && !/RAM updater/.test(notice)) throw new Error('bootstrap confirmation lacks its experimental preparation policy');
   if (profile === 'fpvos-vrx-pro' && !/SD card in/.test(notice)) throw new Error('VRX Pro confirmation does not say to keep the SD card in');
+  const warned = notice.match(/Installing from stock (\S+) has not been verified/)?.[1] ?? null;
+  if (warned !== unverified) throw new Error(`${name}: the confirmation warns of stock ${warned}, expected ${unverified}`);
   await shot(`${name}-confirm`);
   await js("document.querySelector('#ask-ok').click()");
   let reselects = 0;
@@ -380,6 +382,25 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   if (unlock && (r.starts.length !== 3 || r.reboots[0] !== 'normal' || r.cmds.filter(c => /FILE_END/.test(c)).length !== 1)) fail.push('unlock staging/reboot/update trigger order was wrong');
   if (bootstrap && (r.starts.length !== 4 || r.starts[0] !== '/usrdata/fpvos-update' || r.starts[1] !== '/usrdata/fpvos-bootstrap.sh'
     || r.reboots[0] !== 'normal' || r.cmds.filter(c => /FILE_END/.test(c)).length !== 1)) fail.push('bootstrap staging/reboot/update trigger order was wrong');
+  return fail;
+}
+
+// Stock 18.21.x newer than the image: sent under the unit's own version, and
+// one no install was verified from is warned of in the confirmation, for a file
+// and for a published release (downloaded, so checked, only on Install).
+async function stockVersions() {
+  const fail = [
+    ...await scenario('stock-18.21.17', '?fw=18_21_17', { reselect: false, sentAs: 'Ascent_H_Sky_18_21_17.img' }),
+    ...await scenario('stock-18.21.20', '?fw=18_21_20', { reselect: false, sentAs: 'Ascent_H_Sky_18_21_20.img', unverified: '18.21.20' }),
+  ];
+  for (const [fw, warns] of [['18_21_18', false], ['18_21_20', true]]) {
+    await connectedPage(`?fw=${fw}`);
+    await until("document.querySelector('#flash').textContent === 'Install fpvOS test-new'", 5000, 'latest release selected');
+    await js("document.querySelector('#flash').click()");
+    await until("document.querySelector('#ask').open", 10000, 'install confirm');
+    if (await js("/has not been verified/.test(document.querySelector('#ask-text').textContent)") !== warns) fail.push(`release on stock ${fw}: warning ${warns ? 'missing' : 'shown'}`);
+    await shot(`release-on-${fw}`);
+  }
   return fail;
 }
 
@@ -2440,7 +2461,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand, vrxProUpdate, vrxProTools };
+  const ONLY = { stockVersions, nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand, vrxProUpdate, vrxProTools };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2456,7 +2477,7 @@ try {
   failures.push(...await scenario('kept', '?fw=17_5_3', { reselect: false }));
   failures.push(...await scenario('zip', '', { reselect: false, file: zip }));
   failures.push(...await scenario('xz', '', { reselect: false, file: xzFile }));
-  failures.push(...await scenario('stock-18.21.17', '?fw=18_21_17', { reselect: false, sentAs: 'Ascent_H_Sky_18_21_17.img' }));
+  failures.push(...await stockVersions());
   failures.push(...await scenario('lost', '?regrant=0', { reselect: true }));
   failures.push(...await nexusX5());
   failures.push(...await pickedPortBusy());

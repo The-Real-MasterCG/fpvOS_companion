@@ -1673,7 +1673,9 @@ const flowUnit = () => (state.flow?.status === 'running' ? state.flow.choice.uni
 const STAGES = ['download', 'unlock', 'clean', 'upload', 'install', 'restart'];
 let abort = null;
 
-// confirmed: the install flow's own button was the confirmation
+// confirmed: the install flow's own button was the confirmation. An issue with
+// `confirm` is said in the question too: a published release is downloaded, and
+// so checked, only once Install is pressed.
 async function flash({ confirmed = false } = {}) {
   const img = state.image;
   if (!canFlash()) return;
@@ -1686,7 +1688,7 @@ async function flash({ confirmed = false } = {}) {
     : `${unlock ? 'Unlock and flash' : 'Flash'} ${img.parsed.remoteName}?`;
   // a test catalog's image: warned of here, or by the install card before it started (testWarned)
   const ok = (confirmed && (!img.catalog?.test || testWarned === img.catalog.key)) || await ask(title,
-    `${img.catalog?.test ? `${testWarning(img.catalog)} ` : ''}${plan.bootstrapSelected ? 'Upload the experimental RAM updater, then select this VRX’s new USB port. Disconnect other VRXs. No backup export is performed. ' : ''}${unlock ? profile.meta.unlock.notice + ' ' : ''}${plan.executionProfile.meta.notices.flash} This flasher is experimental: use it at your own risk.`,
+    `${plan.issues.filter((i) => i.confirm).map((i) => `${i.text} `).join('')}${img.catalog?.test ? `${testWarning(img.catalog)} ` : ''}${plan.bootstrapSelected ? 'Upload the experimental RAM updater, then select this VRX’s new USB port. Disconnect other VRXs. No backup export is performed. ' : ''}${unlock ? profile.meta.unlock.notice + ' ' : ''}${plan.executionProfile.meta.notices.flash} This flasher is experimental: use it at your own risk.`,
     img.catalog?.test ? 'Install the test image' : img.catalog ? 'Install' : unlock ? 'Unlock and flash' : 'Flash');
   if (!ok || !canFlash() || state.image !== img || state.profile !== profile || state.session !== session
     || state.info !== info || selection().unlockSelected !== unlock) return;
