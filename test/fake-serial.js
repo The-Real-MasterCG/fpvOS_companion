@@ -11,7 +11,7 @@
   const readyAt = Date.now() + Number(params.get('startupDelay') ?? 0);
   // gtpro: an air unit as the GT Pro's stock updater answers; once flashed it leaves stock's port for good (?fpvosPort: back at once on fpvOS's, allowed before; ?stockAgain: it comes back on stock; ?airFpvos: on fpvOS, on its USB id)
   const gtpro = params.get('device') === 'gtpro';
-  const type = gtpro ? 'air' : params.get('device') ?? 'air';
+  let type = gtpro ? 'air' : params.get('device') ?? 'air';
   const rejectData = params.has('rejectData');
   // ?wrongUnit=IS:CHOSEN: an fpvOS recovery loaded on a unit it is not for (the
   // CHOSEN unit's, on an IS): its flash check failed at its start, which it
@@ -25,7 +25,7 @@
   // p1gnd: a P1 ground unit on fpvOS's updater; vrxpro: a VRX Pro running fpvOS from its card
   // (?card: an fpvOS that updates that card over USB; without it, one from before that)
   let custom = type === 'fpvos' || type === 'p1' || type === 'p1gnd' || type === 'vrxpro';
-  const stockP1 = type === 'p1stock' || type === 'sdstock';   // a stock P1 / SteadyDigital on its Sirius serial port, not yet fpvOS
+  let stockP1 = type === 'p1stock' || type === 'sdstock';   // a stock P1 / SteadyDigital on its Sirius serial port, not yet fpvOS
   const stockPid = type === 'sdstock' ? 0x0210 : 0x0101;
   const nexus = params.has('nexus');   // an air unit that is a Nexus X5S, as stock 18.21.17 answers on one
   const name = nexus ? 'Ascent_Nexus_X5' : type === 'air' ? 'Ascent_H_Sky' : type === 'vrx' ? 'Ascent_VRX' : 'Ascent_VRX_Pro';
@@ -454,6 +454,18 @@
     unit.stockP1 = false;
     granted.push(unit.port);
     fire('connect', unit.port);
+  };
+  // The stock P1's fpvOS recovery loaded over HID: the unit is back as a P1 Air
+  // on fpvOS's updater, on a port this page was allowed before.
+  fake.recovery = () => {
+    type = 'p1'; custom = true; stockP1 = false;
+    fake.unplug();
+    setTimeout(() => {
+      device = new FakeUnit('clean');
+      fake.mode = 'clean';
+      granted.push(device.port);
+      fire('connect', device.port);
+    }, fake.bootMs);
   };
   fake.installerUp = () => {
     const old = device;

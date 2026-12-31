@@ -33,7 +33,8 @@ import { desktopApp, heldByAnother, recipeFor, stepsOf, runRecipe } from './desk
 import { SshRefused, P1_STOCK_NET_USB, loaderStockVersion } from './stages/p1-ssh-bootstrap.js';
 import { loadAr9311Bootstrap } from './stages/ar9311-bootstrap.js';
 import { saveText, DOWNLOADS } from './save.js';
-import { chosenGist, parseGistRef, readGist, refText, remember, rememberedGist, testWarning, verifyDownload } from './gist-catalog.js';
+import { chosenGist, parseGistRef, readGist, refText, remember, rememberedGist, testWarning } from './gist-catalog.js';
+import { downloadFile } from './download.js';
 import { buildBundle, settingsText } from './report/bundle.js';
 import { unitReportSerial, unitReportSsh } from './report/sources.js';
 
@@ -710,10 +711,8 @@ async function recipeStep(id, extra = {}) {
   try {
     let fwu = step.fwu ? own : null;
     if (step.fwu && !fwu) {
-      status(`Downloading fpvOS ${entry.release}…`);
       bar.hidden = false;
-      fwu = await download(new URL(entry.file, state.catalogUrl ?? new URL('firmware/catalog.json', location.href)), entry.name, entry.size,
-        (frac) => fill(frac), entry.sha256);
+      fwu = await downloadRelease(entry, { show: (text, frac) => { status(`${text}…`); fill(frac); } });
       log(`downloaded ${entry.file}: ${formatBytes(fwu.size)}`);
     }
     const said = await runRecipe(recipe, id, { fwu, password: password || null, ...extra, onUpdate: (u) => {
@@ -910,7 +909,20 @@ async function runFlow() {
   render();
   let staged = false;
   f.stockVersion = null;
+  f.fetched = null;
   try {
+    // The release first, while the unit is still on stock: a download that
+    // fails leaves no unit in its recovery without a file, and none runs as the
+    // recovery's USB network comes up. A unit already in its bootloader is not
+    // kept waiting there (it may stop answering): its download comes after.
+    if (entry && !f.inLoader) {
+      begin(at);
+      const file = await downloadRelease(entry, { signal, show: (text, frac) => setStep(at, { detail: text, frac }) })
+        .catch((e) => { throw e.name === 'AbortError' ? e : new Error(downloadFailed(e)); });
+      f.fetched = { entry, file };
+      log(`downloaded ${entry.file}: ${formatBytes(file.size)}`);
+      setStep(at, { frac: null });
+    }
     if (ssh) staged = await sshInstaller(ssh, { ui, password, signal, begin, done, stockRead: (v) => { f.stockVersion = v; } });
   } catch (e) {
     state.preparing = false; preparationAbort = null; releaseLock?.(); render();
@@ -1129,6 +1141,7 @@ function flowAction() {
   if (f.status === 'ready') runFlow();
   else if (f.status === 'running') {
     if (preparationAbort) preparationAbort.abort();
+    else if (downloadAbort) downloadAbort.abort();
     else if (!$('cancel').hidden) $('cancel').click();
   } else leaveFlow();
 }
@@ -1503,24 +1516,22 @@ const pickedIsFile = () => state.pick === 'file' || state.pick.startsWith('test:
 const pickedFile = () => state.pick === 'file' ? state.localFile
   : state.testFile && state.pick === `test:${state.testFile.path}` ? state.testFile.file : null;
 
-async function download(url, name, size, onProgress, sha256 = null) {
-  const r = await fetch(url, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`the server answered ${r.status}`);
-  const total = size || Number(r.headers.get('content-length')) || 0;
-  const reader = r.body.getReader();
-  const parts = [];
-  for (let got = 0; ;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    if (total) onProgress(Math.min(got / total, 1));
-  }
-  const file = new File(parts, name);
-  // its size and SHA-256 as listed; the MD5 once opened (loadFile)
-  await verifyDownload(new Uint8Array(await file.arrayBuffer()), { size, sha256 });
-  return file;
+// A firmware file downloaded (download.js: tried again when the network fails
+// it), show(text, frac) saying how it goes.
+function download(url, name, { size = 0, sha256 = null, signal = null, text, show }) {
+  return downloadFile(url, { name, size, sha256, signal,
+    onProgress: (frac) => show(text, frac),
+    onRetry: ({ error, attempt, attempts }) => {
+      log(`download of ${name}: ${error.message}, trying again (${attempt} of ${attempts})`, 'warn');
+      show(`${text}: the connection was interrupted, trying again (${attempt} of ${attempts})`, 0);
+    } });
 }
+const downloadRelease = (entry, { signal, show }) => download(new URL(entry.file, state.catalogUrl ?? new URL('firmware/catalog.json', location.href)),
+  entry.name, { size: entry.size, sha256: entry.sha256, signal, text: `Downloading fpvOS ${entry.release}`, show });
+const downloadFailed = (e) => (e.name === 'AbortError' ? 'Cancelled: nothing was sent to the unit.'
+  : `The download failed (${e.message}). Check the internet connection and try again.`);
+// ends the download under way (state.downloading), a wait between two tries too
+let downloadAbort = null;
 
 // ------------------------------------------------------------ test builds --
 
@@ -1584,19 +1595,23 @@ async function loadTest(path) {
   if (!test || state.busy) return;
   const text = `Fetching ${path}`;
   state.downloading = true;
+  downloadAbort = new AbortController();
   render();
   setProgress({ stage: 'download', frac: 0, text });
   try {
-    const file = await download(test.url, path.split('/').pop(), 0, (frac) => setProgress({ stage: 'download', frac, text }));
+    const file = await download(test.url, path.split('/').pop(), { signal: downloadAbort.signal, text,
+      show: (said, frac) => setProgress({ stage: 'download', frac, text: said }) });
     state.testFile = { path, file };
     log(`fetched test build ${path}: ${formatBytes(file.size)}`);
   } catch (e) {
-    state.flashed = { ok: false, text: `Could not fetch ${path} (${e.message}).` };
-    log(`test build ${path}: ${e.message}`, 'error');
+    const stopped = e.name === 'AbortError';
+    state.flashed = { ok: false, text: stopped ? 'Cancelled.' : `Could not fetch ${path} (${e.message}).` };
+    log(`test build ${path}: ${e.message}`, stopped ? 'warn' : 'error');
     setProgress({ stage: 'failed', frac: null, text: 'Failed' });
     return;
   } finally {
     state.downloading = false;
+    downloadAbort = null;
     render();
   }
   if (state.pick === `test:${path}`) loadFile(state.testFile.file);
@@ -1620,29 +1635,39 @@ function pick(value) {
   else render();
 }
 
+// The release the stock install flow downloaded before it restarted the unit,
+// null for any other image than that one.
+function fetchedByFlow(entry) {
+  const got = state.flow?.status === 'running' ? state.flow.fetched : null;
+  return got && ['file', 'size', 'sha256'].every((k) => got.entry[k] === entry[k]) ? got.file : null;
+}
+
 // The main button: the chosen file as it is, or the chosen release downloaded,
 // checked against the published MD5, then the same flash.
 async function go({ confirmed = false } = {}) {
   if (pickedIsFile()) { await flash({ confirmed }); return; }
   const entry = pickedRelease();
   if (!entry || !state.session || state.busy || state.connecting) return;
-  const text = `Downloading fpvOS ${entry.release}`;
   state.downloading = true;
+  downloadAbort = new AbortController();
   state.flashed = null;
   render();
-  setProgress({ stage: 'download', frac: 0, text });
+  setProgress({ stage: 'download', frac: 0, text: `Downloading fpvOS ${entry.release}` });
   let file;
   try {
-    file = await download(new URL(entry.file, state.catalogUrl ?? new URL('firmware/catalog.json', location.href)), entry.name, entry.size,
-      (frac) => setProgress({ stage: 'download', frac, text }), entry.sha256);
-    log(`downloaded ${entry.file}: ${formatBytes(file.size)}`);
+    file = fetchedByFlow(entry);
+    if (!file) {
+      file = await downloadRelease(entry, { signal: downloadAbort.signal, show: (text, frac) => setProgress({ stage: 'download', frac, text }) });
+      log(`downloaded ${entry.file}: ${formatBytes(file.size)}`);
+    }
   } catch (e) {
-    state.flashed = { ok: false, text: `The download failed (${e.message}). Check the internet connection and try again.` };
-    log(`download ${entry.file}: ${e.message}`, 'error');
+    state.flashed = { ok: false, text: downloadFailed(e) };
+    log(`download ${entry.file}: ${e.message}`, e.name === 'AbortError' ? 'warn' : 'error');
     setProgress({ stage: 'failed', frac: null, text: 'Failed' });
     return;
   } finally {
     state.downloading = false;
+    downloadAbort = null;
     render();
   }
   // unplugged meanwhile (render saw it): nothing is sent to whatever is plugged in next
@@ -1784,7 +1809,7 @@ function setProgress({ stage, frac, text }) {
   $('bar').dataset.state = stage === 'failed' ? 'failed' : stage === 'done' ? 'done' : 'run';
   $('stage-text').textContent = text;
   delete $('stage-text').dataset.warn;
-  $('cancel').hidden = !state.busy || !['unlock', 'clean', 'upload'].includes(stage);
+  $('cancel').hidden = !downloadAbort && (!state.busy || !['unlock', 'clean', 'upload'].includes(stage));
   const idx = STAGES.indexOf(stage);
   document.querySelectorAll('#stages li').forEach((li, i) => {
     li.dataset.state = stage === 'done' || i < idx ? 'done' : i === idx ? 'active' : '';
@@ -3190,7 +3215,7 @@ function render() {
     : ready && pickedIsFile() ? 'Install fpvOS from this file'
     : pickedIsFile() ? (plan.unlockSelected ? 'Unlock and flash' : 'Flash this file')
     : entry ? `Install ${entry.test ? 'the test image' : 'fpvOS'} ${entry.release}${entry.unitName ? ` · ${entry.unitName}` : ''}` : 'Install';
-  $('cancel').hidden = !state.operation || !['unlock', 'clean', 'upload'].includes(currentStage);
+  $('cancel').hidden = !downloadAbort && (!state.operation || !['unlock', 'clean', 'upload'].includes(currentStage));
   $('progress').hidden = !state.operation && !state.downloading && !state.flashed;
   $('keep-plugged').hidden = !state.operation;
   $('stage-download').hidden = !fromCatalog && !state.downloading;
@@ -3377,7 +3402,7 @@ function renderFlow() {
     $('flow-result').dataset.kind = f.result.ok ? 'done' : 'failed';
   }
   const go = $('flow-go');
-  const cancellable = f.status === 'running' && (preparationAbort != null || !$('cancel').hidden);
+  const cancellable = f.status === 'running' && (preparationAbort != null || downloadAbort != null || !$('cancel').hidden);
   go.textContent = { ready: 'Install fpvOS', running: 'Cancel', done: 'Done', failed: 'Back to all devices' }[f.status];
   go.hidden = f.status === 'running' && !cancellable;
   go.className = f.status === 'running' ? 'big' : 'solid big';
@@ -3482,7 +3507,10 @@ function init() {
   $('choose-file').onclick = $('none-file').onclick = () => $('file').click();
   $('result-log').onclick = () => navigator.clipboard.writeText(logText());
   $('unlock-before-flash').onchange = () => { state.unlockOverride = $('unlock-before-flash').checked; render(); };
-  $('cancel').onclick = () => { abort?.abort(); log('cancelling after the current step', 'warn'); };
+  $('cancel').onclick = () => {
+    if (downloadAbort) { downloadAbort.abort(); return; }
+    abort?.abort(); log('cancelling after the current step', 'warn');
+  };
   // cleared after each pick: choosing the same file again fires no change
   // event otherwise, and the pick would be silently ignored
   $('file').onchange = (e) => {

@@ -709,6 +709,112 @@ async function unpluggedDuringDownload() {
   return fail;
 }
 
+// The page's image requests: the first `fails` fail as when the network
+// changes under them, the rest are answered.
+const failImages = (fails) => js(`(() => { const f = window.fetch; window.__images = 0;
+  window.fetch = async (...a) => {
+    const u = String(a[0]?.url ?? a[0]);
+    if (u.includes('/firmware/') && !u.includes('catalog') && ++window.__images <= ${fails}) throw new TypeError('Failed to fetch');
+    return f(...a);
+  }; })()`);
+
+// The network drops the release's download: said, tried again, then checked and
+// installed as any other. Cancel ends the wait at once, with nothing sent.
+async function downloadRetries() {
+  console.log('--- firmware choice: a download the network failed is tried again, or cancelled');
+  const fail = [];
+  await connectedPage();
+  await until("document.querySelector('#flash').textContent === 'Install fpvOS test-new'", 5000, 'latest release selected');
+  await failImages(2);
+  await js("document.querySelector('#flash').click()");
+  await until("/interrupted, trying again \\(2 of 6\\)/.test(document.querySelector('#stage-text').textContent)", 3000, 'the first retry said');
+  if (!await js("document.querySelector('#cancel').checkVisibility()")) fail.push('download retry: no Cancel');
+  await shot('download-retry');
+  await until("/interrupted, trying again \\(3 of 6\\)/.test(document.querySelector('#stage-text').textContent)", 5000, 'the second retry said');
+  await until("document.querySelector('#ask').open", 10000, 'downloaded: the install confirm');
+  if (await js('window.__images') !== 3) fail.push(`download retry: ${await js('window.__images')} requests, not 3`);
+  await js("document.querySelector('#ask button[value=cancel]').click()");
+
+  await connectedPage();
+  await until("document.querySelector('#flash').textContent === 'Install fpvOS test-new'", 5000, 'latest release selected again');
+  await failImages(99);
+  await js("document.querySelector('#flash').click()");
+  await until("/3 of 6/.test(document.querySelector('#stage-text').textContent)", 5000, 'waiting for the third try');
+  // read right after the click's own tasks: the wait itself lasts 2 s
+  const r = await js(`(async () => { document.querySelector('#cancel').click(); await new Promise((r) => setTimeout(r, 200));
+    return { text: document.querySelector('#result').textContent, shown: document.querySelector('#result').checkVisibility(),
+      cancel: document.querySelector('#cancel').checkVisibility(), flash: document.querySelector('#flash').disabled,
+      ask: document.querySelector('#ask').open, starts: window.__fake.starts.length }; })()`);
+  if (!r.shown || !/^Cancelled: nothing was sent/.test(r.text) || r.cancel || r.flash || r.ask || r.starts) fail.push(`download cancelled: ${JSON.stringify(r)}`);
+  await sleep(2500);
+  if (await js('window.__images') !== 2) fail.push('download cancelled: asked again after Cancel');
+  return fail;
+}
+
+// A stock install takes its release before it restarts the unit: a network
+// that fails leaves the unit on stock, and the recovery, once up, is sent the
+// file already here. The bootloader and the recovery are the simulation's.
+async function stockDownloadFirst() {
+  console.log('--- stock install: the release first, then the restart');
+  const fail = [], before = fs.readFileSync(catalog, 'utf8'), bytes = fs.readFileSync(p1Fwu);
+  const step = "document.querySelector('#flow-list li:nth-child(1)')";
+  const start = async (fails) => {
+    await stockCard('?device=p1stock', 'BETAFPV P1 Air');
+    await until("document.querySelector('#flash').textContent === 'Install fpvOS test-p1'", 5000, 'the P1 release selected');
+    await js("navigator.hid.requestDevice = async () => [{}]");
+    await failImages(fails);
+    await js("document.querySelector('#flash').click()");
+  };
+  const restarted = () => js('Array.isArray(window.__fake.p1RebootRaw)');
+  try {
+    const all = JSON.parse(before);
+    all.releases.unshift({ release: 'test-p1', images: [{ devices: ['fpvos-p1-air'], file: 'test-p1/fpvos.fwu', name: 'fpvos.fwu',
+      size: bytes.length, md5: createHash('md5').update(bytes).digest('hex'), sha256: createHash('sha256').update(bytes).digest('hex') }] });
+    fs.writeFileSync(catalog, JSON.stringify(all));
+    const stage = fs.readFileSync(path.join(root, 'stages/p1-bootstrap.js'), 'utf8');
+    const stub = stage.replace(/export const prepareP1Recovery = .*/, 'export const prepareP1Recovery = async () => { window.__fake.recovery(); };');
+    if (stub === stage) throw new Error('stages/p1-bootstrap.js: no prepareP1Recovery to simulate');
+    served['stages/p1-bootstrap.js'] = path.join(out, 'p1-bootstrap-simulated.js');
+    fs.writeFileSync(served['stages/p1-bootstrap.js'], stub);
+
+    // cancelled while it waits: the unit was not touched
+    served['firmware/test-p1/fpvos.fwu'] = p1Fwu;
+    await start(99);
+    await until(`/trying again/.test(${step}.textContent)`, 3000, 'the retry said in the first step');
+    await shot('stock-download-retry');
+    await js("document.querySelector('#flow-go').click()");
+    await until(`${step}.dataset.state === 'failed'`, 900, 'Cancel ends the wait');
+    if (await restarted()) fail.push('stock download cancelled: the unit was restarted');
+    if (!await js("/Nothing was written/.test(document.querySelector('#flow-result').textContent)")) fail.push('stock download cancelled: not said that nothing was written');
+
+    // a file the server does not have: said at once, the unit still on stock
+    delete served['firmware/test-p1/fpvos.fwu'];
+    await start(0);
+    await until(`/answered 404/.test(${step}.textContent) && ${step}.dataset.state === 'failed'`, 900, 'a 404 is not tried again');
+    if (await js('window.__images') !== 1 || await restarted()) fail.push('stock download 404: asked again, or the unit was restarted');
+
+    // one failure, then the whole install, on one downloaded file
+    served['firmware/test-p1/fpvos.fwu'] = p1Fwu;
+    await start(1);
+    await until(`/trying again/.test(${step}.textContent)`, 3000, 'the failed download said');
+    if (await restarted()) fail.push('stock download: the unit was restarted before its release was here');
+    await until("document.querySelector('#flow-list li:nth-child(2) button.pick')", 10000, 'the bootloader to pick');
+    if (await js('window.__images') !== 2) fail.push('stock download: not here before the bootloader');
+    await js("document.querySelector('#flow-list li:nth-child(2) button.pick').click()");
+    await until("!document.querySelector('#flow-result').hidden", 60000, 'the install ended');
+    const r = await js(`({ kind: document.querySelector('#flow-result').dataset.kind, text: document.querySelector('#flow-result').textContent,
+      images: window.__images, starts: window.__fake.starts.length })`);
+    console.log(r.text);
+    if (r.kind !== 'done' || r.starts !== 1) fail.push(`stock install: ${JSON.stringify(r)}`);
+    if (r.images !== 2) fail.push(`stock install: the release was downloaded again (${r.images} requests)`);
+    await shot('stock-download-installed');
+  } finally {
+    fs.writeFileSync(catalog, before);
+    delete served['stages/p1-bootstrap.js']; delete served['firmware/test-p1/fpvos.fwu'];
+  }
+  return fail;
+}
+
 // The unit card's own file is another unit's no longer: a card opened for the
 // next unit starts at its latest release.
 async function flowFileNotCarriedOver() {
@@ -2455,14 +2561,15 @@ const listing = (name, links) => {
 const build = '2026-11-06-fpvOS-abc1234', buildImg = 'fpvOS-abc1234-Ascent_H_Sky_18_21_10.img';
 const testRoot = [`${build}/`, 'fpvOS-vrxpro-abc1234.img.xz', 'fpvOS-old-Ascent_H_Sky.img', '?C=N;O=D'];
 const EXPORT_FIXTURES = ['fpvOS_20261214_143000.mp4', 'fpvOS_20261214_150000.mp4'].flatMap((f) => [f, `${f}.telemetry.jsonl`]);
-const harness = await openBrowser({ root, out, extra: { 'firmware/catalog.json': catalog,
+const served = { 'firmware/catalog.json': catalog,
   ...Object.fromEntries(EXPORT_FIXTURES.map((f) => [`test/fixtures/export/${f}`, path.join(root, 'test/fixtures/export', f)])),
   'test/fixtures/export/sd-damaged.mp4': path.join(root, 'test/fixtures/export/sd-damaged.mp4'),
   'test/fixtures/export/fpvOS_20261214_170000.mp4': path.join(root, 'test/fixtures/export/fpvOS_20261214_170000.mp4'),
   'firmware/test-new/air.img': img, 'firmware/test-old/air.img': img, 'firmware/test-nexus/air.img': nexusImg,
   'test-firmware/': listing('test-root.html', testRoot), 'test-firmware/fpvOS-new-Ascent_H_Sky.img': img,
   [`test-firmware/${build}/`]: listing('test-build.html', [buildImg, 'notes.txt', '../']),
-  [`test-firmware/${build}/${buildImg}`]: img, 'test-firmware/fpvOS-old-Ascent_H_Sky.img': img } });
+  [`test-firmware/${build}/${buildImg}`]: img, 'test-firmware/fpvOS-old-Ascent_H_Sky.img': img };
+const harness = await openBrowser({ root, out, extra: served });
 const { cdp, evaluate: js, until, screenshot: shot, chooseFile, problems } = harness;
 const base = `${harness.origin}/`;
 let failures = [];
@@ -2490,7 +2597,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { stockVersions, nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand, vrxProUpdate, vrxProTools };
+  const ONLY = { stockVersions, nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand, downloadRetries, stockDownloadFirst, vrxProUpdate, vrxProTools };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2554,6 +2661,8 @@ try {
   failures.push(...await oneQuestion());
   failures.push(...await stockCardKept());
   failures.push(...await unpluggedDuringDownload());
+  failures.push(...await downloadRetries());
+  failures.push(...await stockDownloadFirst());
   failures.push(...await catalogInstallStillStock());
   failures.push(...await testBuilds());
   failures.push(...await deviceModes());
