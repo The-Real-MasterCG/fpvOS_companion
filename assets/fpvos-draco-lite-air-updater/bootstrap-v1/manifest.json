@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "version": "bootstrap-v1",
+  "board": "draco-lite-air",
+  "board_id": 1145123404,
+  "source": "https://github.com/gehee/fpvOS",
+  "source_commit": "ebfbe1e4451f51f9c21f3bc370b109d28b3989c2",
+  "stock": {
+    "product": "P1_SKY",
+    "versions": [
+      "HGLRC_AirTurbo_V2.0.0B02",
+      "HGLRC_TURBO_V2.0.0B01"
+    ],
+    "start_clean_system_sha256": {
+      "HGLRC_AirTurbo_V2.0.0B02": "dc802e48d52086fdfb8c7681d1133d4ad790fc2d107b8259f478bb035dd3b132",
+      "HGLRC_TURBO_V2.0.0B01": "dc802e48d52086fdfb8c7681d1133d4ad790fc2d107b8259f478bb035dd3b132"
+    }
+  },
+  "files": {
+    "fpvos-update-draco-lite-air.xz": {
+      "size": 487664,
+      "sha256": "1fc4aa9342c1edad570087433591bb86eefa87b7a8d69089d3df2eeecd9688c0"
+    },
+    "bootstrap.sh": {
+      "size": 402,
+      "sha256": "9c805fbbc0cede73a4954143131ced286e143c49ef2dccc662668cecde07e7dc"
+    }
+  }
+}

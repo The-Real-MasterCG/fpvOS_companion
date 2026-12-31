@@ -1,6 +1,6 @@
 // Fetch and verify all recovery assets before any bootloader RAM modification.
-import { P1HidRecovery, P1_RAM_FILES, P1_GND_RAM_FILES, STEADYDIGITAL_RAM_FILES, DRACO_RAM_FILES, DRACO_AIR_RAM_FILES, p1Bootloader, sha256 } from '../transports/p1-hid.js';
-export { enterP1Bootloader, enterSteadyDigitalBootloader, enterDracoBootloader, enterDracoAirBootloader, P1_STOCK_USB, STEADYDIGITAL_STOCK_USB, DRACO_STOCK_USB, P1_HID_FILTER, P1_STOCK_VERSIONS, P1_GND_STOCK_VERSIONS, DRACO_AIR_RAM_FILES, P1_AUTO, P1_AUTO_V2_FIRST } from '../transports/p1-hid.js';
+import { P1HidRecovery, P1_RAM_FILES, P1_GND_RAM_FILES, STEADYDIGITAL_RAM_FILES, DRACO_RAM_FILES, DRACO_AIR_RAM_FILES, DRACO_LITE_AIR_RAM_FILES, p1Bootloader, sha256 } from '../transports/p1-hid.js';
+export { enterP1Bootloader, enterSteadyDigitalBootloader, enterDracoBootloader, enterDracoAirBootloader, enterDracoLiteAirBootloader, P1_STOCK_USB, STEADYDIGITAL_STOCK_USB, DRACO_STOCK_USB, P1_HID_FILTER, P1_STOCK_VERSIONS, P1_GND_STOCK_VERSIONS, DRACO_AIR_RAM_FILES, DRACO_LITE_AIR_RAM_FILES, P1_AUTO, P1_AUTO_V2_FIRST } from '../transports/p1-hid.js';
 export const P1_RECOVERY_BASE = new URL('../assets/p1-updater/browser-v1/', import.meta.url);
 export const P1_RECOVERY_MANIFEST_SHA256 = 'aaae115896bc9eda97967391824091facd60e9cf23efa0975a7ef37f54fad3cf';
 export const P1_GND_RECOVERY_BASE = new URL('../assets/p1-gnd-updater/browser-v1/', import.meta.url);
@@ -11,6 +11,8 @@ export const DRACO_RECOVERY_BASE = new URL('../assets/fpvos-draco-updater/browse
 export const DRACO_RECOVERY_MANIFEST_SHA256 = 'cfefaf717d405dbd7969a14229a74faf194eb2eb9a92822960d58cf331fabaa2';
 export const DRACO_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-air-updater/browser-v1/', import.meta.url);
 export const DRACO_AIR_RECOVERY_MANIFEST_SHA256 = 'e3ac1c44b83c89b5868ab9363926bc2981376cdf586eba6f03c370733d295e88';
+export const DRACO_LITE_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-lite-air-updater/browser-v1/', import.meta.url);
+export const DRACO_LITE_AIR_RECOVERY_MANIFEST_SHA256 = '3633d7123c6e03ebb6c6f20926f403b7687b2929b1a40f4bd45bdc7d68902d2d';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {
   const response = await fetcher(new URL(name, base), { signal, cache: 'no-store' });
   if (!response.ok) throw new Error(`Cannot load ${label} recovery ${name}: HTTP ${response.status}.`);
@@ -85,6 +87,9 @@ export const prepareDracoRecovery = (device, options = {}) => prepareP1(device, 
 export const loadDracoAirRecovery = ({ fetcher = globalThis.fetch, signal } = {}) => loadRecovery({ label: 'Draco Air', base: DRACO_AIR_RECOVERY_BASE,
   manifestSha256: DRACO_AIR_RECOVERY_MANIFEST_SHA256, boardId: 1145123408, ramFiles: DRACO_AIR_RAM_FILES, fetcher, signal });
 export const prepareDracoAirRecovery = (device, options = {}) => prepareP1(device, options, DRACO_AIR_RAM_FILES, loadDracoAirRecovery, 'Draco Air');
+export const loadDracoLiteAirRecovery = ({ fetcher = globalThis.fetch, signal } = {}) => loadRecovery({ label: 'Draco Lite Air', base: DRACO_LITE_AIR_RECOVERY_BASE,
+  manifestSha256: DRACO_LITE_AIR_RECOVERY_MANIFEST_SHA256, boardId: 1145123404, ramFiles: DRACO_LITE_AIR_RAM_FILES, fetcher, signal });
+export const prepareDracoLiteAirRecovery = (device, options = {}) => prepareP1(device, options, DRACO_LITE_AIR_RAM_FILES, loadDracoLiteAirRecovery, 'Draco Lite Air');
 // SteadyDigital: the same v2 bootloader, which takes frames of one 64-byte
 // packet: 15 data bytes a write (the layout's own size) and commands of 15
 // characters, so the images are booted with short `set` commands. It is read
