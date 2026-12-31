@@ -90,7 +90,7 @@ export const P1_SSH_BOARDS = Object.freeze({
     // (HGLRC_AirPro_V2.0.0B07) both sit at .98, unlike the P1's .99/.100
     remotes: Object.freeze([[192, 168, 3, 98]]) }),
   'draco-lite-air': Object.freeze({ name: 'Draco Lite Air', secret: DRACO_LITE_AIR_SSH_SECRET, base: new URL('../assets/fpvos-draco-lite-air-updater/bootstrap-v1/', import.meta.url),
-    manifestSha256: 'f8181d9bec391f7b5fffc99f342ac9136e3ca143fe556952f722d908b35de64f', boardId: 1145123404, product: 'P1_SKY',
+    manifestSha256: 'b2012de88772fc7c16e311a02963a7fb80a67b4a6b828c68494e7d281f60cec3', boardId: 1145123404, product: 'P1_SKY',
     // the Draco Lite Air's stock is the LITE+ (HGLRC_AirTurbo_V2.0.0B02) and
     // TURBO (HGLRC_TURBO_V2.0.0B01) builds, at .98 like the Pro Air's; their
     // product says P1_SKY as the P1 Air's does, so the version tells the two
