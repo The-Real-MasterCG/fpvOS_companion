@@ -1,0 +1,12 @@
+# Keep ModemManager off the fpvOS/Artosyn flashing gadgets: it otherwise grabs
+# their CDC ACM ports mid-install (QCDM probes, port churn, "teardown not called
+# before dispose" on 1d6b:0104/0210) and stutters the USB flash.
+# USB-device level: no modem is created for the gadget at all.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0100", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0101", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0104", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0210", ENV{ID_MM_DEVICE_IGNORE}="1"
+# tty level (belt and braces): the ACM serial ports those gadgets expose
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0100", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0104", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0210", ENV{ID_MM_DEVICE_IGNORE}="1"

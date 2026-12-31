@@ -78,6 +78,12 @@ through libusb, which needs `linux/60-fpvos-companion.rules` (installed by the
 .deb; for the AppImage, copy it to `/etc/udev/rules.d/`): it gives the user at
 the computer the ids in `policy.rs`. Serial ports need the `dialout` group.
 
+ModemManager otherwise claims the units' CDC ACM ports as they enumerate and probes
+them mid-install, which stutters the bundle upload; `linux/62-fpvos-modemmanager-ignore.rules`
+sets `ID_MM_DEVICE_IGNORE` on the flashing ids, at the USB device level and on their tty ports,
+so it leaves the gadgets alone. The .deb installs it beside the 60- file; for the AppImage, copy
+it to `/etc/udev/rules.d/` and replug the unit.
+
 WebKitGTK has no WebCodecs, so the page's export of video says to use Chrome
 there; Chrome on Linux also has WebHID and Web Serial of its own, so the app
 is for the modules a browser lacks (the P1 AIO's USB network, SSH).
