@@ -4,7 +4,7 @@
   "board": "hglrc-draco",
   "board_id": 1146241871,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "2ac83361178bb20b7e5d90fbe52888188f3a9ffc",
+  "source_commit": "2b268a979a85304720c6f8d68d9a77a3d3912b31",
   "build_config": "draco_defconfig",
   "supported_stock_firmware": [
     "HGL_AirPro_V1.0.0B02",
@@ -16,8 +16,8 @@
   ],
   "files": {
     "kernel.img": {
-      "size": 4363776,
-      "sha256": "71dd05ef3f14190efdb868c44a3c358ed72199a6886ee7790f9befcde0d9e969",
+      "size": 3887104,
+      "sha256": "c604ca4e15e8aac8af3e2fc9099f65b80b25153db61289324701a6834e30ce3e",
       "address": 608174080
     },
     "hglrc-draco.dtb": {
