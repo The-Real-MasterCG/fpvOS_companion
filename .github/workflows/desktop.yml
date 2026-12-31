@@ -17,6 +17,7 @@ name: desktop
 #                             in the release beside it)
 #   fpvOS-Companion-linux-amd64.deb   Linux, with the udev rules installed
 #   60-fpvos-companion.rules  the udev rules, for the AppImage
+#   62-fpvos-modemmanager-ignore.rules  the same: keeps ModemManager off the units
 # and "fpvOS Companion Next", the app on the next branch's page (/next/), as
 # fpvOS-Companion-Next-* with the same endings: each job's last build step
 # packages the program it has just compiled a second time (desktop/tools/bundle-next.sh).
@@ -205,7 +206,7 @@ jobs:
           # the app with WebKitGTK inside, not a 16 MB linuxdeploy tool
           [ "$(stat -c %s fpvOS-Companion-linux-x86_64.AppImage)" -gt 40000000 ]
           [ "$(stat -c %s fpvOS-Companion-Next-linux-x86_64.AppImage)" -gt 40000000 ]
-          cp desktop/linux/60-fpvos-companion.rules .
+          cp desktop/linux/60-fpvos-companion.rules desktop/linux/62-fpvos-modemmanager-ignore.rules .
           dpkg-deb -c fpvOS-Companion-linux-amd64.deb | grep -q 'usr/lib/udev/rules.d/60-fpvos-companion.rules'
           # installed beside the other: no file of the two packages is the same
           # (folders are listed without a slash, and the names have spaces)
@@ -220,6 +221,7 @@ jobs:
             fpvOS-Companion-Next-linux-x86_64.AppImage
             fpvOS-Companion-Next-linux-amd64.deb
             60-fpvos-companion.rules
+            62-fpvos-modemmanager-ignore.rules
           if-no-files-found: error
 
   release:
@@ -252,6 +254,6 @@ jobs:
               --notes "The fpvOS Companion app for macOS, Windows and Linux: the Companion's page with native USB under it, for the one-time install from stock firmware that macOS and Windows browsers cannot do. On Linux, install the .deb, or for the AppImage copy 60-fpvos-companion.rules to /etc/udev/rules.d/; export video in Chrome. The Next files are the same app on the next version's page, for testers; it installs beside the other."
           fi
           gh release upload "$TAG" dist/fpvOS-Companion-macOS.zip dist/fpvOS-Companion-win.zip dist/fpvOS-Companion-setup.exe \
-            dist/fpvOS-Companion-linux-x86_64.AppImage dist/fpvOS-Companion-linux-amd64.deb dist/60-fpvos-companion.rules \
+            dist/fpvOS-Companion-linux-x86_64.AppImage dist/fpvOS-Companion-linux-amd64.deb dist/60-fpvos-companion.rules dist/62-fpvos-modemmanager-ignore.rules \
             dist/fpvOS-Companion-Next-macOS.zip dist/fpvOS-Companion-Next-win.zip dist/fpvOS-Companion-Next-setup.exe \
             dist/fpvOS-Companion-Next-linux-x86_64.AppImage dist/fpvOS-Companion-Next-linux-amd64.deb --clobber
