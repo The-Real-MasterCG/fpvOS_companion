@@ -8,7 +8,7 @@
 // "-dirty", "2026.12.alpha11-hdz100hz"): none was built before 215bf29.
 export const P1_ROOT_FROM_FLASH_RELEASE = 202612;
 export function releaseCarriesRoot(sdk) {
-  const m = /^(\d{4})\.(\d{2})(?:[.+-][\w.+-]+)?$/.exec(sdk ?? '');
+  const m = /^(\d{4})\.(\d{1,2})(?:[.+-][\w.+-]+)?$/.exec(sdk ?? '');
   return !!m && +m[1] * 100 + +m[2] >= P1_ROOT_FROM_FLASH_RELEASE;
 }
 
