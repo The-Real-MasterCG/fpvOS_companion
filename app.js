@@ -23,6 +23,7 @@ import { hostLocation } from './location.js';
 import {
   SIDES, SPOTS, FIELDS, DEFAULTS, PLACE, spotKey, choicesFor, readHudConfig, writeHudConfig, placeSupported, scaleSupported, placeRange, placeLabel,
 } from './hud-config.js';
+import { arSupported, arItems, arValues, arLabel, readArPage, writeArPage, doArAction, withoutAddress } from './ar-config.js';
 import { vrxStockRestore, unitStockRoot, VRX_STOCK_ROOTS } from './stages/vrx-stock-restore.js';
 import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl } from './prepare-support.js';
 import { desktopApp, heldByAnother, recipeFor, stepsOf, runRecipe } from './desktop-recipe.js';
@@ -74,7 +75,7 @@ const state = {
   reporting: false,  // a report is being read from the unit (saveReport, the Gallery's Save logs)
   reportNote: '',    // what the last Save a report did, beside its buttons
   toFlasher: false,
-  configTab: null,   // Configuration's open tab ('hud' or 'unit'); null: the first the unit has
+  configTab: null,   // Configuration's open tab ('hud', 'ar' or 'unit'); null: the first the unit has
   stockError: null,   // the unit refused the switch to stock, or it failed: said on its row, in the Flasher
   stockGone: false,   // it said its other bank holds no stock: no switch, flash stock instead
   modeError: null,   // the unit refused a device mode switch: said on its row, in Configuration  // Connect from Configuration: a stock unit's install goes to the Flasher
@@ -162,7 +163,7 @@ async function reportParts({ signal = null, onProgress = () => {}, receiverHost 
   let got = false;
   if (!session || !info) missing.push({ what: UNIT_REPORT, why: 'no unit was connected over USB serial (Connect, at the top of the page)' });
   else if (!about?.fpvos) missing.push({ what: UNIT_REPORT, why: 'the connected unit does not run fpvOS' });
-  else if (state.busy || state.connecting || state.syncing || state.hud?.loading || state.hud?.saving || state.reporting) {
+  else if (state.busy || state.connecting || state.syncing || settingsAtWork() || state.reporting) {
     missing.push({ what: UNIT_REPORT, why: 'the page was at work on the unit: save a report again once it is done' });
   } else {
     state.reporting = true;
@@ -1882,6 +1883,8 @@ async function syncTime() {
 // HUD layout: what each spot of an fpvOS goggle's Canopy HUD shows, or
 // nothing (hud-config.js). Read from the goggle when the Configuration page
 // shows it, sent back with Save; kestrel-gnd applies it at once and keeps it.
+// The goggle's settings are being read or written, the HUD's or AR's: one at a time.
+const settingsAtWork = () => !!(state.hud?.loading || state.hud?.saving || state.ar?.loading || state.ar?.saving);
 const HUD_ABOUT = 'Choose what each spot of the Canopy HUD shows, or hide it, and where the HUD sits on the screen';
 function hud() {
   if (state.hud?.session !== state.session) state.hud = { session: state.session };
@@ -1889,7 +1892,7 @@ function hud() {
 }
 async function hudLoad() {
   const h = hud(), session = state.session;
-  if (!session || h.loading || state.busy || state.reporting) return;
+  if (!session || settingsAtWork() || state.busy || state.reporting) return;
   h.loading = true; h.error = null; h.said = null;
   render();
   try {
@@ -1906,7 +1909,7 @@ async function hudLoad() {
 }
 async function hudSave() {
   const h = hud(), session = state.session;
-  if (!session || !h.device || h.saving || state.busy || state.reporting) return;
+  if (!session || !h.device || settingsAtWork() || state.busy || state.reporting) return;
   h.saving = true; h.error = null; h.said = 'Saving…';
   render();
   try {
@@ -1984,11 +1987,11 @@ function hudBlade(side, draft) {
   }
   return blade;
 }
-function renderHud(show) {
+function renderHud(show, read = show) {
   const h = hud();
   $('hud-layout').hidden = !show;
-  // read once per connection, when the page shows it
-  if (show && !h.device && !h.loading && !h.error && !state.busy && !state.connecting) { hudLoad(); return; }
+  // read once per connection, when Configuration is open (it says which other tabs the goggle has)
+  if (read && !h.device && !h.loading && !h.error && !state.busy && !state.connecting) { hudLoad(); return; }
   $('hud-editor').hidden = !show || !h.device;
   $('hud-reload').hidden = !show || h.loading || h.saving || !h.error && !h.device;
   $('hud-reload').disabled = state.busy || state.connecting;
@@ -1997,7 +2000,7 @@ function renderHud(show) {
     ?? (changed.length ? `${changed.length} change${changed.length > 1 ? 's' : ''} not saved yet` : HUD_ABOUT);
   if (!show) return;
   const ready = !!h.device && !h.loading;
-  $('hud-save').disabled = !ready || h.saving || !changed.length || state.busy;
+  $('hud-save').disabled = !ready || h.saving || state.ar?.loading || state.ar?.saving || !changed.length || state.busy;
   $('hud-revert').disabled = !ready || !changed.length;
   const placed = ready && placeSupported(h.device);
   $('hud-defaults').disabled = !ready || SIDES.every((side) => SPOTS.every((s) => h.draft[spotKey(side, s.id)] === DEFAULTS[side][s.id]))
@@ -2151,6 +2154,193 @@ function hudPlaceDrag() {
 }
 
 
+// AR: a goggle's AR settings (ar-config.js), drawn from what it says of each: a
+// heading per group, a row per setting with what it does, its control and the way
+// back to its default. Read when its tab is opened, sent with Save.
+const AR_ABOUT = 'Settings for AR in the goggles. What each quad needs is kept for that quad alone';
+function ar() {
+  if (state.ar?.session !== state.session) state.ar = { session: state.session };
+  return state.ar;
+}
+// One exchange with the goggle: fn resolves with the page as it is after it.
+// keep: the changes not saved yet stay (an action, a refusal).
+async function arDo(fn, { flag, keep = false, said = null, failed }) {
+  const a = ar(), session = state.session;
+  if (!session || settingsAtWork() || state.busy || state.reporting) return;
+  a[flag] = true; a.error = null; a.said = null;
+  render();
+  try {
+    const page = await fn(session, a);
+    const was = a.page && keep ? a : null;
+    const draft = arValues(page);
+    if (was) for (const i of arItems(was.page)) if (i.key in draft && was.draft[i.key] !== i.value) draft[i.key] = was.draft[i.key];
+    a.page = page; a.draft = draft; a.said = said?.() ?? null;
+  } catch (e) {
+    a.error = `${failed}${e.message}`;
+    log(`AR settings: ${withoutAddress(e.message)}`, 'warn');
+  } finally {
+    a[flag] = false;
+    if (state.session === session) render();
+  }
+}
+const arLoad = () => arDo((s) => readArPage(s), { flag: 'loading', keep: true, failed: '' });
+function arSave() {
+  const a = ar();
+  if (!a.page) return;
+  const late = arChanged(a).filter((i) => i.restart).map((i) => i.label);
+  arDo((s) => writeArPage(s, a.page, a.draft, { log }), { flag: 'saving', failed: 'Not saved: ',
+    said: () => (late.length ? `Saved. When the goggles are next switched on: ${late.join(', ')}` : 'Saved: the goggle uses it now') });
+}
+async function arAction(item) {
+  const session = state.session;
+  if (item.confirm && !await ask(`${item.label}?`, item.confirm, item.label)) return;
+  if (state.session !== session) return;
+  arDo((s) => doArAction(s, item, { log }), { flag: 'saving', keep: true, failed: `${item.label}: `, said: () => `${item.label}: done` });
+}
+const arChanged = (a) => (a.page ? arItems(a.page).filter((i) => a.draft[i.key] !== i.value) : []);
+function arSet(key, value) {
+  const a = ar();
+  if (!a.draft || a.loading || a.saving) return;
+  a.draft[key] = value; a.said = null; a.error = null;
+  render();
+}
+// A setting's row, and what puts it in step with the draft.
+function arRow(item, n) {
+  const row = hudEl('div', 'ar-row'), about = hudEl('div'), control = hudEl('div', 'control');
+  row.dataset.key = item.key;
+  const id = `ar-set-${n}`;
+  const name = hudEl('span', 'name', item.label); name.id = `${id}-name`;
+  const help = hudEl('p', 'help', item.help); help.id = `${id}-help`;
+  about.append(name, help);
+  row.append(about, control);
+  const named = (e) => { e.setAttribute('aria-labelledby', name.id); e.setAttribute('aria-describedby', help.id); return e; };
+  if (item.kind === 'action') {
+    const b = hudEl('button', '', item.label);
+    b.setAttribute('aria-describedby', help.id);
+    b.onclick = () => arAction(item);
+    control.append(b);
+    return { row, sync: (a) => { b.disabled = !!(a.loading || a.saving || state.busy); } };
+  }
+  const steps = [];   // each control kept in step: (value, disabled)
+  if (item.kind === 'switch') {
+    const both = named(hudEl('div', 'segmented')); both.setAttribute('role', 'radiogroup');
+    const buttons = ['on', 'off'].map((v) => {
+      const b = hudEl('button', '', v === 'on' ? 'On' : 'Off');
+      b.setAttribute('role', 'radio'); b.dataset.value = v;
+      b.onclick = () => arSet(item.key, v);
+      return b;
+    });
+    both.onkeydown = (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const other = buttons.find((b) => b.getAttribute('aria-checked') !== 'true');
+      other.click(); other.focus();
+    };
+    both.append(...buttons);
+    control.append(both);
+    steps.push((value, off) => buttons.forEach((b) => {
+      const on = b.dataset.value === value;
+      b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = off;
+    }));
+  } else {
+    const listed = item.kind === 'choice' ? item.choices : item.special;
+    const CUSTOM = ' custom';
+    const isListed = (value) => listed.some((c) => c.value === value);
+    if (listed.length) {
+      const select = named(hudEl('select'));
+      const option = (value, label) => { const o = hudEl('option', '', label); o.value = value; select.append(o); };
+      listed.forEach((c) => option(c.value, c.label));
+      if (item.range) option(CUSTOM, item.custom?.label ?? 'Set by hand');
+      // (the goggle's own file can hold another, set there by hand)
+      else if (!isListed(item.value)) option(item.value, arLabel(item, item.value));
+      select.onchange = () => arSet(item.key, select.value !== CUSTOM ? select.value
+        : !isListed(item.value) ? item.value : item.custom?.value ?? String(item.range.min));
+      control.append(select);
+      steps.push((value, off) => { select.value = item.range && !isListed(value) ? CUSTOM : value; select.disabled = off; });
+    }
+    if (item.range) {
+      const slide = hudEl('div', 'slide'), input = named(hudEl('input')), out = hudEl('output');
+      Object.assign(input, { type: 'range', min: item.range.min, max: item.range.max, step: item.range.step });
+      input.oninput = () => arSet(item.key, input.value);
+      slide.append(input, out);
+      control.append(slide);
+      steps.push((value, off) => {
+        slide.hidden = isListed(value);
+        if (!slide.hidden) { input.value = value; out.textContent = arLabel(item, value); input.setAttribute('aria-valuetext', out.textContent); }
+        input.disabled = off;
+      });
+    }
+  }
+  const back = hudEl('div', 'back'), said = hudEl('span', '', `Default: ${arLabel(item, item.def)}`), reset = hudEl('button', 'link', 'Set to default');
+  reset.setAttribute('aria-label', `${item.label}: set to default`);
+  reset.onclick = () => arSet(item.key, item.def);
+  back.append(said, reset);
+  control.append(back);
+  if (item.restart) about.append(hudEl('p', 'help', 'Takes effect when the goggles are next switched on.'));
+  return { row, sync: (a) => {
+    const value = a.draft[item.key], off = !!(a.loading || a.saving || state.busy);
+    steps.forEach((s) => s(value, off));
+    row.classList.toggle('changed', value !== item.value);
+    reset.hidden = value === item.def; reset.disabled = off;
+  } };
+}
+function arBuild(a) {
+  // the quads that were folded open stay so over a reading
+  const open = new Map([...document.querySelectorAll('#ar-groups details')].map((d) => [d.dataset.group, d.open]));
+  const quads = a.page.groups.filter((g) => g.id.startsWith('quad.'));
+  a.rows = [];
+  $('ar-groups').replaceChildren(...a.page.groups.map((g) => {
+    const quad = g.id.startsWith('quad.');
+    const box = hudEl(quad ? 'details' : 'section', `ar-group${quad ? ' quad' : ''}`);
+    box.dataset.group = g.id;
+    if (quad) box.open = open.get(g.id) ?? (!!g.badge || quads.length === 1);
+    const head = hudEl(quad ? 'summary' : 'h3', '', g.title);
+    if (g.badge) head.append(hudEl('span', 'badge', g.badge));
+    box.append(head);
+    if (g.about) box.append(hudEl('p', 'about', g.about));
+    if (g.facts.length) {
+      const dl = hudEl('dl', 'ar-facts');
+      for (const f of g.facts) { const d = hudEl('div'); d.append(hudEl('dt', '', f.value), hudEl('dd', '', f.label)); dl.append(d); }
+      box.append(dl);
+    }
+    const rows = hudEl('div', 'ar-rows');
+    if (g.items.length) box.append(rows);
+    const folds = new Map();   // some are folded away under a heading of their own; open while one of them is set
+    for (const item of g.items) {
+      const r = arRow(item, a.rows.length);
+      a.rows.push(r);
+      if (item.fold && !folds.has(item.fold)) {
+        const fold = hudEl('details', 'ar-fold');
+        fold.dataset.group = `${g.id} ${item.fold}`;
+        fold.open = open.get(fold.dataset.group) ?? g.items.some((i) => i.fold === item.fold && i.value !== i.def);
+        fold.append(hudEl('summary', '', item.fold));
+        folds.set(item.fold, fold); box.append(fold);
+      }
+      (item.fold ? folds.get(item.fold) : rows).append(r.row);
+    }
+    return box;
+  }));
+}
+function renderAr(show) {
+  const a = ar();
+  $('ar-settings').hidden = !show;
+  if (!show) return;
+  if (!a.page && !a.error && !settingsAtWork() && !state.busy && !state.connecting && !state.reporting) { arLoad(); return; }
+  const changed = arChanged(a), work = settingsAtWork();
+  $('ar-editor').hidden = !a.page;
+  $('ar-reload').hidden = work;
+  $('ar-reload').disabled = state.busy || state.connecting;
+  $('ar-note').textContent = a.loading ? 'Reading the goggle’s AR settings…' : a.saving ? 'Saving…' : a.error ?? a.said
+    ?? (changed.length ? `${changed.length} change${changed.length > 1 ? 's' : ''} not saved yet` : AR_ABOUT);
+  if (!a.page) return;
+  if (a.built !== a.page) { a.built = a.page; arBuild(a); }
+  a.rows.forEach((r) => r.sync(a));
+  $('ar-save').disabled = work || !changed.length || state.busy;
+  $('ar-revert').disabled = work || !changed.length;
+  $('ar-defaults').disabled = work || arItems(a.page).every((i) => a.draft[i.key] === i.def);
+  $('ar-status').textContent = a.loading ? 'Reading…' : a.saving ? 'Saving…' : changed.length ? `${changed.length} not saved` : '';
+}
+
 // What the Configuration page says of the connected unit when it has nothing
 // to set there, and the page itself: Connect, the unit, then its settings.
 function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name }) {
@@ -2181,8 +2371,9 @@ function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name })
     const a = document.createElement('a'); a.href = '#flasher'; a.textContent = 'Open the Flasher';
     $('config-why').append(' ', a);
   }
-  // a tab per group the unit has: the unit's own first, then the HUD layout
-  const groups = [settings && 'unit', linked && !!goggle && !why && !state.busy && 'hud'].filter(Boolean);
+  // a tab per group the unit has: the unit's own first, then the HUD layout, then AR on a goggle that has it
+  const hudTab = linked && !!goggle && !why && !state.busy;
+  const groups = [settings && 'unit', hudTab && 'hud', hudTab && arSupported(hud().device) && 'ar'].filter(Boolean);
   const tab = groups.includes(state.configTab) ? state.configTab : groups[0];
   $('config-tabs').hidden = groups.length < 2;
   for (const b of $('config-tabs').querySelectorAll('[role="tab"]')) {
@@ -2191,7 +2382,8 @@ function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name })
     b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   }
   $('unit-settings').hidden = tab !== 'unit';
-  renderHud(view() === 'configure' && tab === 'hud');
+  renderHud(view() === 'configure' && tab === 'hud', view() === 'configure' && hudTab);
+  renderAr(view() === 'configure' && tab === 'ar');
 }
 
 // Connect from Configuration or the home page: a stock unit's install is the Flasher's
@@ -2409,7 +2601,7 @@ function withTemp(node, name) {
 let tempReading = false;
 async function readTemp() {
   const session = state.session;
-  if (!session || !unitTemp() || tempReading || state.busy || state.syncing || state.reporting || state.hud?.loading || state.hud?.saving
+  if (!session || !unitTemp() || tempReading || state.busy || state.syncing || state.reporting || settingsAtWork()
     || document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
   tempReading = true;
   try {
@@ -3116,6 +3308,10 @@ function init() {
     state.configTab = next.dataset.tab; render(); next.focus();
   };
   $('hud-save').onclick = hudSave;
+  $('ar-save').onclick = arSave;
+  $('ar-reload').onclick = arLoad;
+  $('ar-revert').onclick = () => { const a = ar(); a.draft = arValues(a.page); a.said = a.error = null; render(); };
+  $('ar-defaults').onclick = () => { const a = ar(); for (const i of arItems(a.page)) a.draft[i.key] = i.def; a.said = a.error = null; render(); };
   $('hud-reload').onclick = () => { const h = hud(); h.device = null; h.error = null; h.said = null; hudLoad(); };
   $('hud-revert').onclick = () => { const h = hud(); if (h.device) { h.draft = { ...h.device.values }; h.said = null; h.error = null; render(); } };
   $('hud-defaults').onclick = () => {
@@ -3203,7 +3399,7 @@ function init() {
   // later: the release came out with the page long open, which may hold a
   // chosen file too.
   window.fpvosAtWork = (later = false) => !!(state.busy || state.preparing || state.connecting || state.downloading || state.syncing
-    || state.hud?.saving || inFlow() || document.querySelector('dialog[open]') || window.fpvosGalleryAtWork?.()
+    || state.hud?.saving || state.ar?.saving || inFlow() || document.querySelector('dialog[open]') || window.fpvosGalleryAtWork?.()
     || window.fpvosDiagnostics?.atWork() || state.link || (later && pickedIsFile()));
   // a file dropped anywhere on the page is a local file; the browser would
   // otherwise open it and leave the page

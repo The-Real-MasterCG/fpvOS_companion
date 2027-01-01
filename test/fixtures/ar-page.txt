@@ -1,0 +1,223 @@
+group.games: Games
+item.ar_area_m: games number
+ar_area_m: 120
+default.ar_area_m: 120
+label.ar_area_m: Distance from the take-off
+help.ar_area_m: How far from the take-off the games put anything. In a field with a Play Area, that area is used instead.
+unit.ar_area_m: m
+range.ar_area_m: 60,300,10
+item.ar_air_race_level: games choice
+ar_air_race_level: 0
+default.ar_air_race_level: 0
+label.ar_air_race_level: Air Race level
+help.ar_air_race_level: Easy: level and 45 degree banks. Medium: 90 degrees too. Hard: upside down and backward as well. Each level keeps its own best score.
+choices.ar_air_race_level: 0=Easy|1=Medium|2=Hard
+item.ar_race_gap_pct: games number
+ar_race_gap_pct: 100
+default.ar_race_gap_pct: 100
+label.ar_race_gap_pct: Distance between Air Race gates
+help.ar_race_gap_pct: 100 is the level's own: about 8 seconds of flying on Easy, 5.5 to 7.5 on Medium and Hard. Higher gives more time to get ready for the next gate. A small field or Play Area can keep them closer.
+unit.ar_race_gap_pct: %
+range.ar_race_gap_pct: 70,160,10
+item.ar_room_m: games number
+ar_room_m: 0
+default.ar_room_m: 0
+label.ar_room_m: Room size
+help.ar_room_m: For a quad without a GPS: the side of the clear floor, a square. What the games put up stays inside it. Not set: a room, but what they put up is ahead of you, walls or not. Outdoors: all of it larger and farther away.
+unit.ar_room_m: m
+range.ar_room_m: 4,30,1
+special.ar_room_m: 0=Not set|-1=Outdoors
+custom.ar_room_m: 6=Set the size
+item.ar_canyon_no: games number
+ar_canyon_no: 0
+default.ar_canyon_no: 0
+label.ar_canyon_no: Sky Canyon number
+help.ar_canyon_no: Each canyon has a number, shown when it comes up. Set one to fly it at every take-off. The same number in the same field is the same canyon.
+range.ar_canyon_no: 1,999,1
+special.ar_canyon_no: 0=Another each flight
+custom.ar_canyon_no: 1=Set the number
+item.ar_ceiling_m: games number
+ar_ceiling_m: 0
+default.ar_ceiling_m: 0
+label.ar_ceiling_m: Ceiling height
+help.ar_ceiling_m: The height of the Ceiling, counted from the take-off. The games stay under it. By country: the limit for flying for fun in the country set on the goggles, where one is known. Check the rules where you fly.
+unit.ar_ceiling_m: m
+range.ar_ceiling_m: 30,150,5
+special.ar_ceiling_m: 0=By country
+custom.ar_ceiling_m: 120=Set the height
+group.look: Look
+item.ar_style: look choice
+ar_style: 0
+default.ar_style: 0
+label.ar_style: Art style
+help.ar_style: What the AR is made of. Neon: dark walls and lines of light. Low poly: solid and lit by a sun, with an island of grass, rock, pines and houses. What is solid, what is open and the scores are the same in both.
+choices.ar_style: 0=Neon|1=Low poly
+item.ar_glow_alpha: look number
+ar_glow_alpha: 50
+default.ar_glow_alpha: 50
+label.ar_glow_alpha: Brightness of the AR lines
+help.ar_glow_alpha: How strongly the lines and rings cover the picture. Lower lets more of the picture through; higher is easier to see in sunlight.
+unit.ar_glow_alpha: %
+range.ar_glow_alpha: 20,100,5
+item.ar_walls_pct: look number
+ar_walls_pct: 100
+default.ar_walls_pct: 100
+label.ar_walls_pct: Solid walls
+help.ar_walls_pct: How much the walls of Bando, Floating Island and Sky Canyon hide of the picture behind them. 100 is as they come. Lower lets you see more of what is really there.
+unit.ar_walls_pct: %
+range.ar_walls_pct: 50,140,10
+group.quads: Quads
+about.quads: What the goggles learned of each air unit from flying it, and settings kept for that one alone. A change made while it is armed waits until it is disarmed.
+item.ar_gyro: quads choice
+ar_gyro: 0
+default.ar_gyro: 0
+label.ar_gyro: Gyro
+help.ar_gyro: Which gyro turns the AR view, on every quad. Auto: the camera's, or Betaflight's where the camera has none. One that is not there: the other is used.
+choices.ar_gyro: 0=Auto|1=Camera|2=Betaflight
+group.quad.00AABBCCDD02: Ascent Lite+ DD02
+badge.quad.00AABBCCDD02: Linked now
+facts.quad.00AABBCCDD02: Camera tilt=25 degrees|Lens width=127 degrees, known for this air unit|GPS rate=10 fixes a second|Accelerometer=2048 counts at 1 g
+item.quad.00AABBCCDD02.lens: quad.00AABBCCDD02 number
+quad.00AABBCCDD02.lens: auto
+special.quad.00AABBCCDD02.lens: auto=As learned (127 degrees)
+custom.quad.00AABBCCDD02.lens: 127=Set your own
+label.quad.00AABBCCDD02.lens: Lens width
+unit.quad.00AABBCCDD02.lens: degrees
+default.quad.00AABBCCDD02.lens: auto
+range.quad.00AABBCCDD02.lens: 70,190,1
+help.quad.00AABBCCDD02.lens: How wide the camera sees from left to right, over its whole sensor. Set your own if the gates swim against the ground as you turn.
+item.quad.00AABBCCDD02.gps: quad.00AABBCCDD02 number
+quad.00AABBCCDD02.gps: m10
+label.quad.00AABBCCDD02.gps: GPS delay
+unit.quad.00AABBCCDD02.gps: ms
+default.quad.00AABBCCDD02.gps: m10
+range.quad.00AABBCCDD02.gps: 20,200,5
+special.quad.00AABBCCDD02.gps: m10=M10 (60 ms)|m8=M8 (60 ms, a starting point)
+custom.quad.00AABBCCDD02.gps: 60=Custom
+help.quad.00AABBCCDD02.gps: How old a GPS position is when it reaches the air unit. M10 was measured in flight; no M8 has been, so its choice starts from the same figure. If the gates slide ahead the faster you fly, choose Custom and raise it; if they fall behind, lower it.
+item.quad.00AABBCCDD02.tilt: quad.00AABBCCDD02 number
+quad.00AABBCCDD02.tilt: auto
+special.quad.00AABBCCDD02.tilt: auto=As learned (25 degrees)
+custom.quad.00AABBCCDD02.tilt: 25=Set your own
+label.quad.00AABBCCDD02.tilt: Camera tilt
+help.quad.00AABBCCDD02.tilt: How far the camera looks up from the frame. Set your own if the goggles never finish learning this quad, or if the gates sit too high or too low. The tracker still corrects a degree or two in flight.
+default.quad.00AABBCCDD02.tilt: auto
+unit.quad.00AABBCCDD02.tilt: degrees
+range.quad.00AABBCCDD02.tilt: 0,70,1
+item.quad.00AABBCCDD02.rate: quad.00AABBCCDD02 choice
+quad.00AABBCCDD02.rate: auto
+choices.quad.00AABBCCDD02.rate: auto=As learned (10 a second)|5=5 a second|8=8 a second|10=10 a second|15=15 a second|18=18 a second|20=20 a second|25=25 a second|0=Faster than it is asked
+label.quad.00AABBCCDD02.rate: GPS rate
+help.quad.00AABBCCDD02.rate: How many positions a second the GPS gives. Set your own if it is not what the GPS is set to in Betaflight, or if the gates jump at a steady beat.
+default.quad.00AABBCCDD02.rate: auto
+item.quad.00AABBCCDD02.learn: quad.00AABBCCDD02 action
+quad.00AABBCCDD02.learn: go
+label.quad.00AABBCCDD02.learn: Learn again
+help.quad.00AABBCCDD02.learn: Forgets what was learned of this quad. Do it after changing its camera, flight controller or GPS.
+confirm.quad.00AABBCCDD02.learn: Forget what was learned of this quad? It is learned again on its next flight: half a minute to a minute of flying and turning before AR is shown.
+item.quad.00AABBCCDD02.yaw: quad.00AABBCCDD02 number
+quad.00AABBCCDD02.yaw: auto
+special.quad.00AABBCCDD02.yaw: auto=As learned (1 degree)
+custom.quad.00AABBCCDD02.yaw: 1=Set your own
+label.quad.00AABBCCDD02.yaw: Camera turned sideways
+help.quad.00AABBCCDD02.yaw: How far the camera points right of straight ahead; below 0, left. Set your own if the gates sit off to one side. The tracker still corrects a degree or two in flight.
+default.quad.00AABBCCDD02.yaw: auto
+unit.quad.00AABBCCDD02.yaw: degrees
+range.quad.00AABBCCDD02.yaw: -10,10,1
+fold.quad.00AABBCCDD02.yaw: Fine tuning
+item.quad.00AABBCCDD02.roll: quad.00AABBCCDD02 number
+quad.00AABBCCDD02.roll: auto
+special.quad.00AABBCCDD02.roll: auto=As learned (0 degrees)
+custom.quad.00AABBCCDD02.roll: 0=Set your own
+label.quad.00AABBCCDD02.roll: Camera leaning
+help.quad.00AABBCCDD02.roll: How far the camera leans to the right on the frame; below 0, to the left. Set your own if the gates lean while you fly level. The tracker still corrects a degree or two in flight.
+default.quad.00AABBCCDD02.roll: auto
+unit.quad.00AABBCCDD02.roll: degrees
+range.quad.00AABBCCDD02.roll: -10,10,1
+fold.quad.00AABBCCDD02.roll: Fine tuning
+item.quad.00AABBCCDD02.acc: quad.00AABBCCDD02 choice
+quad.00AABBCCDD02.acc: auto
+choices.quad.00AABBCCDD02.acc: auto=As learned (2048)|256=256|512=512|1024=1024|2048=2048|4096=4096
+label.quad.00AABBCCDD02.acc: Accelerometer scale
+help.quad.00AABBCCDD02.acc: What Betaflight's accelerometer reads at 1 g. Learned while the quad stands still. Set your own only if it is never learned, or is plainly wrong.
+default.quad.00AABBCCDD02.acc: auto
+fold.quad.00AABBCCDD02.acc: Fine tuning
+item.quad.00AABBCCDD02.fc: quad.00AABBCCDD02 number
+quad.00AABBCCDD02.fc: 10
+label.quad.00AABBCCDD02.fc: Betaflight delay
+help.quad.00AABBCCDD02.fc: How old Betaflight's attitude and height are when they reach the air unit. Not learned: 10 ms was measured on one quad. Raise it if the gates lag as you pitch and roll, with a slow link between the two.
+default.quad.00AABBCCDD02.fc: 10
+unit.quad.00AABBCCDD02.fc: ms
+range.quad.00AABBCCDD02.fc: 0,60,5
+fold.quad.00AABBCCDD02.fc: Fine tuning
+group.quad.00AABBCCDD01: Air unit DD01
+facts.quad.00AABBCCDD01: Camera tilt=25 degrees|Lens width=141 degrees|GPS rate=10 fixes a second|Accelerometer=2048 counts at 1 g
+item.quad.00AABBCCDD01.lens: quad.00AABBCCDD01 number
+quad.00AABBCCDD01.lens: auto
+special.quad.00AABBCCDD01.lens: auto=As learned (141 degrees)
+custom.quad.00AABBCCDD01.lens: 141=Set your own
+as.quad.00AABBCCDD01.lens: quad.00AABBCCDD02.lens
+item.quad.00AABBCCDD01.gps: quad.00AABBCCDD01 number
+quad.00AABBCCDD01.gps: m10
+as.quad.00AABBCCDD01.gps: quad.00AABBCCDD02.gps
+item.quad.00AABBCCDD01.tilt: quad.00AABBCCDD01 number
+quad.00AABBCCDD01.tilt: auto
+special.quad.00AABBCCDD01.tilt: auto=As learned (25 degrees)
+custom.quad.00AABBCCDD01.tilt: 25=Set your own
+as.quad.00AABBCCDD01.tilt: quad.00AABBCCDD02.tilt
+item.quad.00AABBCCDD01.rate: quad.00AABBCCDD01 choice
+quad.00AABBCCDD01.rate: auto
+choices.quad.00AABBCCDD01.rate: auto=As learned (10 a second)|5=5 a second|8=8 a second|10=10 a second|15=15 a second|18=18 a second|20=20 a second|25=25 a second|0=Faster than it is asked
+as.quad.00AABBCCDD01.rate: quad.00AABBCCDD02.rate
+item.quad.00AABBCCDD01.learn: quad.00AABBCCDD01 action
+quad.00AABBCCDD01.learn: go
+label.quad.00AABBCCDD01.learn: Learn again
+help.quad.00AABBCCDD01.learn: Forgets what was learned of this quad. Do it after changing its camera, flight controller or GPS.
+confirm.quad.00AABBCCDD01.learn: Forget what was learned of this quad? It is learned again on its next flight: half a minute to a minute of flying and turning before AR is shown.
+item.quad.00AABBCCDD01.yaw: quad.00AABBCCDD01 number
+quad.00AABBCCDD01.yaw: auto
+special.quad.00AABBCCDD01.yaw: auto=As learned (1 degree)
+custom.quad.00AABBCCDD01.yaw: 1=Set your own
+as.quad.00AABBCCDD01.yaw: quad.00AABBCCDD02.yaw
+item.quad.00AABBCCDD01.roll: quad.00AABBCCDD01 number
+quad.00AABBCCDD01.roll: auto
+special.quad.00AABBCCDD01.roll: auto=As learned (0 degrees)
+custom.quad.00AABBCCDD01.roll: 0=Set your own
+as.quad.00AABBCCDD01.roll: quad.00AABBCCDD02.roll
+item.quad.00AABBCCDD01.acc: quad.00AABBCCDD01 choice
+quad.00AABBCCDD01.acc: auto
+choices.quad.00AABBCCDD01.acc: auto=As learned (2048)|256=256|512=512|1024=1024|2048=2048|4096=4096
+as.quad.00AABBCCDD01.acc: quad.00AABBCCDD02.acc
+item.quad.00AABBCCDD01.fc: quad.00AABBCCDD01 number
+quad.00AABBCCDD01.fc: 10
+as.quad.00AABBCCDD01.fc: quad.00AABBCCDD02.fc
+group.advanced: Advanced
+about.advanced: How the goggles keep track of the quad. The defaults are what AR was flown with; change one at a time.
+item.ar_together: advanced switch
+ar_together: on
+default.ar_together: on
+label.ar_together: Track with the picture
+help.ar_together: Finds where the quad is from the picture together with its sensors. Off: GPS and barometer first, corrected by the picture.
+item.ar_vision: advanced switch
+ar_vision: on
+default.ar_vision: on
+label.ar_vision: North from the picture
+help.ar_vision: Puts the heading right by the way the ground moves in the picture, while the GPS alone gives it. Also used to learn a new quad's lens.
+item.ar_ground_hz: advanced choice
+ar_ground_hz: 30
+default.ar_ground_hz: 30
+label.ar_ground_hz: Pictures used for tracking
+help.ar_ground_hz: How many pictures a second are looked at. Fewer is less work for the goggles and less steady. Off: the quad's place comes from GPS and barometer alone, and the games cannot be played without a GPS.
+choices.ar_ground_hz: 0=Off|15=15 a second|20=20 a second|30=30 a second
+item.ar_ground_plane: advanced switch
+ar_ground_plane: on
+default.ar_ground_plane: on
+label.ar_ground_plane: Follow the ground
+help.ar_ground_plane: Finds the slope and height of the ground, and stands the gates on it. Off: the ground is taken as level with the take-off everywhere.
+when.ar_ground_plane: restart
+item.ar_record: advanced switch
+ar_record: on
+default.ar_record: on
+label.ar_record: Record flights
+help.ar_record: Saves what the AR was drawn from next to the DVR recordings, a few MB a minute, to look into a flight later. No latitude or longitude is in it.
+when.ar_record: restart

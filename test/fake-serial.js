@@ -313,12 +313,21 @@
       if ((f.cmd === C.GET_CONFIG || f.cmd === C.SET_CONFIG) && this.custom && this.mode === 'normal' && !params.has('noConfig')) {
         const cfg = fake.config ??= { left: { big: 'voltage', small: 'current', small2: 'none', bar1: 'cell', bar2: 'sag', row1: 'flight', row2: 'receiver' },
           right: { big: 'speed', small: 'distance', small2: 'snr', bar1: 'rc', bar2: 'video', row1: 'air_unit', row2: 'video_link' } };
+        // ?ar: a goggle with AR (test/ar-goggle.mjs, handed over by browser-check.mjs); ?arRefuse=TEXT
+        const arPage = params.has('ar') ? fake.ar ??= new window.__ArGoggle(window.__arText, { refuse: params.get('arRefuse') }) : null;
+        if (f.cmd === C.GET_CONFIG && arPage?.shown) {
+          const page = new TextEncoder().encode(arPage.shown), reply = new Uint8Array(4 + page.length);
+          reply.set(page, 4);
+          return this.send(f, reply);
+        }
         const defaults = { canopy_left_big: 'voltage', canopy_left_small: 'current', canopy_left_small2: 'none', canopy_left_bar1: 'cell',
           canopy_left_bar2: 'sag', canopy_left_row1: 'flight', canopy_left_row2: 'receiver', canopy_right_big: 'speed',
           canopy_right_small: 'distance', canopy_right_small2: 'snr', canopy_right_bar1: 'rc', canopy_right_bar2: 'video',
           canopy_right_row1: 'air_unit', canopy_right_row2: 'video_link' };
         if (f.cmd === C.SET_CONFIG) {
           const text = new TextDecoder().decode(f.payload);
+          const arSaid = arPage?.set(text) ?? null;
+          if (arSaid !== null) return this.send(f, this.struct(68, (i32, str) => { i32(0, arSaid ? -1 : 0); str(4, arSaid || 'OK'); }));
           (fake.configSets ??= []).push(text);
           const refuse = params.get('configRefuse');
           if (!refuse) for (const line of text.split('\n')) {
@@ -336,7 +345,7 @@
             .filter(([k]) => k !== 'ui_scale' || !params.has('noScale')).map(([k, v]) => `${k}: ${v}`)),
           ...(params.has('noPlace') ? [] : ['range.hud_height: -20,20,2', 'range.hud_inset: 0,20,2']),
           ...(params.has('noPlace') || params.has('noScale') ? [] : ['range.ui_scale: 50,200,10']),
-          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ''].join('\n');
+          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(arPage ? ['pages: ar'] : []), ''].join('\n');
         const body = new TextEncoder().encode(text), out = new Uint8Array(4 + body.length);
         out.set(body, 4);
         return this.send(f, out);

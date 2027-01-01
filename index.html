@@ -589,6 +589,36 @@
   #config-why { margin-top: 14px; }
   #hud-layout .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
   #hud-layout .panel-head h2 { flex: none; }
+  #ar-settings .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
+  #ar-settings .panel-head h2 { flex: none; }
+  .ar-group { margin-top: 22px; }
+  .ar-group > h3, .ar-group > summary { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .ar-group.quad { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .ar-group.quad > summary { font-size: 14.5px; }
+  .ar-group.quad[open] > summary { margin-bottom: 10px; }
+  .ar-group .badge { margin-left: 10px; color: var(--data); font-size: 12.5px; font-weight: 500; }
+  .ar-group > .about { margin: 3px 0 0; color: var(--quiet); font-size: 13.5px; max-width: 70ch; }
+  .ar-rows { margin-top: 10px; }
+  .ar-fold { border-top: 1px solid var(--line); }
+  .ar-fold > summary { padding: 12px 0; color: var(--quiet); font-size: 14px; }
+  .ar-row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 6px 28px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line); }
+  .ar-row .name { font-size: 14.5px; color: var(--text); }
+  .ar-row .help { margin: 3px 0 0; color: var(--quiet); font-size: 13.5px; line-height: 1.45; max-width: 68ch; }
+  .ar-row .control { display: grid; gap: 8px; justify-items: stretch; }
+  .ar-row select { width: 100%; }
+  .ar-row .slide { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em; gap: 12px; align-items: center; }
+  .ar-row .slide input { width: 100%; accent-color: var(--accent); }
+  .ar-row output { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; }
+  .ar-row .segmented { justify-self: start; }
+  .ar-row .control > button { justify-self: start; }
+  .ar-row .back { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; color: var(--quiet); font-size: 12.5px; }
+  .ar-row .back button { white-space: nowrap; }
+  .ar-row.changed .name::after { content: "Not saved"; margin-left: 10px; color: var(--accent); font-size: 12px; }
+  .ar-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 20px; margin: 0 0 12px; }
+  .ar-facts dt { color: var(--quiet); font-size: 12.5px; }
+  .ar-facts dd { margin: 2px 0 0; color: var(--text); font-size: 14px; }
+  #ar-actions { position: sticky; bottom: 0; z-index: 1; margin: 18px -18px -18px; padding: 12px 18px; background: var(--ar-bar, var(--ground)); border-top: 1px solid var(--line); }
+  @media (max-width: 760px) { .ar-row { grid-template-columns: 1fr; gap: 10px; } }
   .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; background: var(--sunk); }
   .segmented button { border: none; padding: 7px 18px; border-radius: 6px; }
   .segmented button[aria-checked="true"] { background: var(--data); color: var(--ground); opacity: 1; }
@@ -822,6 +852,7 @@
     <nav class="config-tabs" id="config-tabs" role="tablist" aria-label="Settings" hidden>
       <button role="tab" id="tab-unit" data-tab="unit" aria-controls="unit-settings">Unit</button>
       <button role="tab" id="tab-hud" data-tab="hud" aria-controls="hud-layout">HUD layout</button>
+      <button role="tab" id="tab-ar" data-tab="ar" aria-controls="ar-settings" hidden>AR</button>
     </nav>
     <section class="panel" id="unit-settings" role="tabpanel" aria-labelledby="tab-unit" hidden>
       <div class="panel-head"><h2>Unit</h2></div>
@@ -874,6 +905,22 @@
           <button id="hud-revert" class="link">Undo changes</button>
           <button id="hud-defaults" class="link">Default layout</button>
           <span id="hud-status" class="note"></span>
+        </div>
+      </div>
+    </section>
+    <!-- AR's settings, on a goggle that has AR: drawn from what the goggle says of each (ar-config.js). -->
+    <section class="panel" id="ar-settings" role="tabpanel" aria-labelledby="tab-ar" hidden>
+      <div class="panel-head">
+        <div><h2>AR</h2><p id="ar-note" role="status"></p></div>
+        <button id="ar-reload" class="link">Read again</button>
+      </div>
+      <div id="ar-editor" hidden>
+        <div id="ar-groups"></div>
+        <div class="flash-row" id="ar-actions">
+          <button id="ar-save" class="solid">Save to goggle</button>
+          <button id="ar-revert" class="link">Undo changes</button>
+          <button id="ar-defaults" class="link">All defaults</button>
+          <span id="ar-status" class="note"></span>
         </div>
       </div>
     </section>

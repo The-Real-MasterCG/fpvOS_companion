@@ -16,6 +16,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { airImage, nexusImage, vrxImage, storedZip } from './fixtures.mjs';
+import { ArGoggle } from './ar-goggle.mjs';
 import { openBrowser, PUBLIC_ASSETS } from './browser-harness.mjs';
 import { crc32 } from '../checksum.js';
 
@@ -1288,6 +1289,101 @@ async function configuration() {
   return fail;
 }
 
+// AR's settings, on a goggle that names the page: drawn from what it says, changed, saved, read
+// back; a quad's own; learned again; a refusal; a goggle without AR has no such tab.
+async function arSettings() {
+  console.log('--- Configuration: AR settings');
+  const fail = [];
+  const row = (key) => `document.querySelector('.ar-row[data-key="${key}"]')`;
+  const open = async (query) => {
+    await visitConnected(`${base}?device=fpvos&${query}#configure`);
+    await until("!document.querySelector('#tab-ar').hidden && document.querySelector('#tab-unit').getAttribute('aria-selected') === 'true'", 10000, 'the AR tab, by itself');
+    await js("document.querySelector('#tab-ar').click()");
+    await until("!document.querySelector('#ar-editor').hidden && !document.querySelector('#ar-reload').hidden", 10000, 'AR settings read');
+  };
+  const slide = (key, v) => js(`{ const e = ${row(key)}.querySelector('input'); e.value = '${v}'; e.dispatchEvent(new Event('input')); }`);
+  const pick = (key, v) => js(`{ const e = ${row(key)}.querySelector('select'); e.selectedIndex = [...e.options].findIndex((o) => o.textContent === ${JSON.stringify(v)}); e.dispatchEvent(new Event('change')); }`);
+  await open('ar');
+  const first = await js(`({ groups: [...document.querySelectorAll('.ar-group')].map((g) => g.dataset.group + (g.tagName === 'DETAILS' ? (g.open ? '+' : '-') : '')).join(),
+    rows: document.querySelectorAll('.ar-row').length, helped: [...document.querySelectorAll('.ar-row .help')].every((h) => h.textContent.length > 20),
+    save: document.querySelector('#ar-save').disabled, defaults: document.querySelector('#ar-defaults').disabled, area: ${row('ar_area_m')}.querySelector('output').textContent,
+    room: ${row('ar_room_m')}.querySelector('.slide').hidden, shows: window.__fake.ar.shows.join() })`);
+  if (first.groups !== 'games,look,quads,quad.00AABBCCDD02+,quad.00AABBCCDD01-,advanced' || first.rows !== 33 || !first.helped || !first.save || !first.defaults
+      || first.area !== '120 m' || !first.room || !/^(show: ar \d,){2,}show: hud$/.test(first.shows)) fail.push(`AR: as read ${JSON.stringify(first)}`);
+  await shot('configuration-ar');
+  await slide('ar_area_m', 200);
+  await pick('ar_room_m', 'Set the size');
+  await pick('quad.00AABBCCDD02.gps', 'Custom');
+  await slide('quad.00AABBCCDD02.gps', 95);
+  await js(`${row('ar_record')}.querySelector('[data-value="off"]').click()`);
+  const changed = await js(`({ note: document.querySelector('#ar-note').textContent, room: ${row('ar_room_m')}.querySelector('output').textContent,
+    gps: ${row('quad.00AABBCCDD02.gps')}.querySelector('output').textContent, marked: document.querySelectorAll('.ar-row.changed').length,
+    reset: ${row('ar_area_m')}.querySelector('.back button').hidden, off: ${row('ar_record')}.querySelector('[data-value="off"]').getAttribute('aria-checked') })`);
+  if (changed.note !== '4 changes not saved yet' || changed.room !== '6 m' || changed.gps !== '95 ms' || changed.marked !== 4 || changed.reset || changed.off !== 'true') fail.push(`AR: changed ${JSON.stringify(changed)}`);
+  // another tab and back: the changes are still there
+  await js("document.querySelector('#tab-hud').click()");
+  await until("!document.querySelector('#hud-editor').hidden", 8000, 'the HUD layout beside AR');
+  await js("document.querySelector('#tab-ar').click()");
+  await js(`${row('quad.00AABBCCDD02.gps')}.scrollIntoView({ block: 'center' })`);
+  await shot('configuration-ar-changed');
+  await js("document.querySelector('#ar-save').click()");
+  await until("/^Saved/.test(document.querySelector('#ar-note').textContent)", 10000, 'AR saved');
+  const saved = await js(`({ sets: window.__fake.ar.sets, hud: window.__fake.configSets ?? [], note: document.querySelector('#ar-note').textContent, marked: document.querySelectorAll('.ar-row.changed').length, area: ${row('ar_area_m')}.querySelector('output').textContent })`);
+  if (JSON.stringify(saved.sets) !== JSON.stringify(['format: 1\nar_area_m: 200\nar_room_m: 6\nquad.00AABBCCDD02.gps: 95\nar_record: off\n']) || saved.hud.length
+      || !/next switched on: Record flights$/.test(saved.note) || saved.marked || saved.area !== '200 m') fail.push(`AR: saved ${JSON.stringify(saved)}`);
+  // one setting back to its default, an unsaved change kept while a quad is learned again
+  await js(`${row('ar_area_m')}.querySelector('.back button').click()`);
+  await js(`${row('quad.00AABBCCDD01.learn')}.querySelector('button').click()`);
+  await until("document.querySelector('#ask').open", 3000, 'learn again asks');
+  await js("document.querySelector('#ask-ok').click()");
+  await until("document.querySelector('#ar-note').textContent === 'Learn again: done'", 10000, 'learned again');
+  const learn = await js(`({ last: window.__fake.ar.sets.at(-1), gone: !${row('quad.00AABBCCDD01.learn')}, area: ${row('ar_area_m')}.querySelector('output').textContent, save: document.querySelector('#ar-save').disabled })`);
+  if (learn.last !== 'format: 1\nquad.00AABBCCDD01.learn: go\n' || !learn.gone || learn.area !== '120 m' || learn.save) fail.push(`AR: learn again ${JSON.stringify(learn)}`);
+  // a quad's own values: tilt beside what was learned, the fine ones folded away until opened
+  const fold = "document.querySelector('.ar-group[data-group=\"quad.00AABBCCDD02\"] .ar-fold')";
+  const folded = await js(`({ open: ${fold}.open, seen: ${row('quad.00AABBCCDD02.yaw')}.checkVisibility(), rows: ${fold}.querySelectorAll('.ar-row').length, tilt: ${row('quad.00AABBCCDD02.tilt')}.querySelector('select').selectedOptions[0].textContent })`);
+  if (folded.open || folded.seen || folded.rows !== 4 || folded.tilt !== 'As learned (25 degrees)') fail.push(`AR: fine tuning ${JSON.stringify(folded)}`);
+  await js(`${fold}.querySelector('summary').click()`);
+  await pick('quad.00AABBCCDD02.tilt', 'Set your own');
+  await slide('quad.00AABBCCDD02.tilt', 32);
+  await pick('quad.00AABBCCDD02.yaw', 'Set your own');
+  await slide('quad.00AABBCCDD02.yaw', -3);
+  await pick('quad.00AABBCCDD02.acc', '4096');
+  await js(`${row('quad.00AABBCCDD02.tilt')}.scrollIntoView({ block: 'start' })`);
+  await shot('configuration-ar-fine');
+  await js("document.querySelector('#ar-save').click()");
+  await until("/^Saved/.test(document.querySelector('#ar-note').textContent)", 10000, 'own values saved');
+  const own = await js(`({ last: window.__fake.ar.sets.at(-1), open: ${fold}.open, yaw: ${row('quad.00AABBCCDD02.yaw')}.querySelector('output').textContent })`);
+  if (own.last !== 'format: 1\nar_area_m: default\nquad.00AABBCCDD02.tilt: 32\nquad.00AABBCCDD02.yaw: -3\nquad.00AABBCCDD02.acc: 4096\n' || !own.open || own.yaw !== '-3 degrees') fail.push(`AR: own values ${JSON.stringify(own)}`);
+  await js("document.querySelector('#ar-defaults').click()");
+  await js("document.querySelector('#ar-save').click()");
+  await until("/^Saved/.test(document.querySelector('#ar-note').textContent)", 10000, 'AR defaults saved');
+  if (await js('window.__fake.ar.sets.at(-1)') !== 'format: 1\nar_room_m: default\nquad.00AABBCCDD02.gps: default\nquad.00AABBCCDD02.tilt: default\nquad.00AABBCCDD02.yaw: default\nquad.00AABBCCDD02.acc: default\nar_record: default\n') fail.push('AR: defaults not sent as such');
+  if (await js("document.body.textContent.includes('00AABBCCDD')")) fail.push('AR: an air unit\'s whole address on the page or in its log');
+  // a refusal: said, and what was changed is still there
+  await open('ar&arRefuse=no%20room');
+  await slide('ar_area_m', 200);
+  await js("document.querySelector('#ar-save').click()");
+  await until("document.querySelector('#ar-note').textContent === 'Not saved: no room'", 8000, 'AR refusal shown');
+  if (await js(`${row('ar_area_m')}.querySelector('output').textContent`) !== '200 m') fail.push('AR: a refusal lost the change');
+  // a phone's width: nothing past the screen's edge
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await js(`document.querySelectorAll('.ar-fold').forEach((d) => { d.open = true; })`);
+  const narrow = await js(`({ page: document.documentElement.scrollWidth, out: [...document.querySelectorAll('#ar-settings *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > 376).length })`);
+  if (narrow.page > 375 || narrow.out) fail.push(`AR on a phone: ${JSON.stringify(narrow)}`);
+  await js("scrollTo(0, 0)");
+  await shot('configuration-ar-phone');
+  await js(`${row('quad.00AABBCCDD02.gps')}.scrollIntoView({ block: 'center' })`);
+  await shot('configuration-ar-phone-quad');
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  // no AR there (an AR9311 receiver, an older fpvOS): no tab, and the goggle is not asked
+  await visitConnected(`${base}?device=fpvos#configure`);
+  await toHud();
+  await until("!document.querySelector('#hud-editor').hidden", 10000, 'HUD layout read (no AR)');
+  if (await js("!document.querySelector('#tab-ar').hidden || !document.querySelector('#ar-settings').hidden || !!window.__fake.configSets")) fail.push('AR on a goggle without it');
+  return fail;
+}
+
 // A receiver's web server on another port, answering as kestrel-gnd's does
 // (export/receiver-http.js): /api/recordings, /dvr/<name> with Range, CORS
 // for this page's origin only (preflight with Chrome's private network
@@ -2227,6 +2323,7 @@ try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
     // the Flasher's view of the Companion, unless the address names another
     source: `if (!location.hash) history.replaceState(null, '', location.pathname + location.search + '#flasher');\n`
+      + `window.__ArGoggle = ${ArGoggle}; window.__arText = ${JSON.stringify(fs.readFileSync(path.join(root, 'test/fixtures/ar-page.txt'), 'utf8'))};\n`
       + `window.__fake = { regrant: !location.search.includes('regrant=0') };\n${fake}`,
   });
   // The stock-preparation gate (prepare-support.js) is OS-gated, and this check
@@ -2235,7 +2332,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2306,6 +2403,7 @@ try {
   failures.push(...await syncTime());
   failures.push(...await vrxProTools());
   failures.push(...await configuration());
+  failures.push(...await arSettings());
   failures.push(...await exportView());
   failures.push(...await galleryUnits());
   failures.push(...await saveLogs());

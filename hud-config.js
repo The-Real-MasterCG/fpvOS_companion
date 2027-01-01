@@ -96,10 +96,10 @@ export function placeLabel(key, value) {
 }
 
 // GET_CONFIG's text: { format, values: { key: id }, fields: { kind: [ids] },
-// ranges: { key: { min, max, step } } }. Lines this page does not know are
+// ranges: { key: { min, max, step } }, pages: [ids] (ar-config.js) }. Lines this page does not know are
 // kept out, not refused: a newer goggle may have more to say.
 export function parseConfig(text) {
-  const out = { format: 0, values: {}, fields: { figure: [], track: [], row: [] }, ranges: {} };
+  const out = { format: 0, values: {}, fields: { figure: [], track: [], row: [] }, ranges: {}, pages: [] };
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
@@ -107,6 +107,7 @@ export function parseConfig(text) {
     if (at < 0) continue;
     const key = line.slice(0, at).trim(), value = line.slice(at + 1).trim();
     if (key === 'format') out.format = Number(value);
+    else if (key === 'pages') out.pages = value.split(/[\s,]+/).filter(Boolean);
     else if (key.startsWith('fields.') && key.slice(7) in out.fields) out.fields[key.slice(7)] = value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [];
     else if (key.startsWith('range.') && isPlaceKey(key.slice(6))) {
       const [min, max, step] = value.split(',').map((s) => Number(s.trim()));
@@ -146,8 +147,8 @@ export function choicesFor(kind, fields) {
 }
 
 const decoder = new TextDecoder();
-async function exchange(session, cmd, payload) {
-  const f = await session.request(cmd, payload, { timeoutMs: 6000, retryMs: 0 });
+export async function exchangeConfig(session, cmd, said) {
+  const f = await session.request(cmd, said == null ? undefined : new TextEncoder().encode(said), { timeoutMs: 6000, retryMs: 0 });
   const v = new DataView(f.payload.buffer, f.payload.byteOffset, f.payload.byteLength);
   const status = f.payload.length >= 4 ? v.getInt32(0, true) : -1;
   const text = decoder.decode(f.payload.subarray(4));
@@ -156,13 +157,21 @@ async function exchange(session, cmd, payload) {
 }
 
 export async function readHudConfig(session) {
-  return parseConfig(await exchange(session, CMD.GET_CONFIG));
+  let text = await exchangeConfig(session, CMD.GET_CONFIG);
+  // A page (ar-config.js) read a moment ago and not put back: these settings again.
+  if (/^page: /m.test(text)) {
+    await endShow(session);
+    text = await exchangeConfig(session, CMD.GET_CONFIG);
+  }
+  return parseConfig(text);
 }
+// GET_CONFIG answers these settings again, after a page's.
+export const endShow = (session) => exchangeConfig(session, CMD.SET_CONFIG, 'show: hud\n');
 // Sends the changes; resolves with the goggle's settings as it has them now.
 export async function writeHudConfig(session, current, draft, { log = () => {} } = {}) {
   const text = formatChanges(current, draft);
   if (!text) return readHudConfig(session);
-  await exchange(session, CMD.SET_CONFIG, new TextEncoder().encode(text));
+  await exchangeConfig(session, CMD.SET_CONFIG, text);
   log(`HUD layout sent: ${text.trim().split('\n').slice(1).join(', ')}`);
   return readHudConfig(session);
 }

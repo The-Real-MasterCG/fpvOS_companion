@@ -11,7 +11,8 @@ of the same page (the address's `#`), over one connection to the unit:
 
 - **Configuration** (`#configure`): the settings of goggles and receivers
   running fpvOS, read from the unit and sent back. First, the Canopy HUD
-  layout: what each spot of the HUD shows, or nothing (`hud-config.js`).
+  layout: what each spot of the HUD shows, or nothing (`hud-config.js`). On
+  goggles with AR, also its settings (`ar-config.js`).
 - **Flasher** (`#flasher`): installs, updates and returns to stock. The page
   checks the image, then talks to the updater already on the device, which
   does the flashing itself. The rest of this file is mostly about it.
@@ -232,6 +233,24 @@ reason. Over the updater session: `GET_CONFIG` (203) answers `format: 1` and
 `SET_CONFIG` (204) sends the changes (`default` for a spot back at its
 default). An fpvOS too old to know them is told to update; a stock unit found
 from Configuration goes to the Flasher to install fpvOS first.
+
+The **AR** tab shows only on goggles that list a page of AR settings
+(`pages: ar` in their answer): the Caddx Ascent VRX Pro, with a kestrel-gnd
+that has them. Others show no tab and work as before. The goggles describe
+every setting (its name, sentence, range, default, and whether it waits for
+the next start) and check every value sent; the page only draws the
+description, so a setting added in kestrel-gnd (`hud/ar_settings.cpp`) needs
+nothing here. The page comes in parts: `show: ar 1` through `SET_CONFIG`, then
+`GET_CONFIG`, and so on, then `show: hud`. The updater on the goggles needs no
+change. For each quad the page shows what the goggles learned and lets the
+pilot set it by hand instead: lens width, GPS delay, camera tilt and GPS rate,
+and under **Fine tuning** the camera turned or leaning, the accelerometer's
+scale and Betaflight's delay. It is kept under its air unit's address; only the address's last digits are shown, and none is written to the
+log. No position, course or play area is ever sent. The goggles' side is in
+kestrel-gnd's `docs/ar-gates.md`.
+
+`test/fixtures/ar-page.txt` is a page as the goggles write it, printed by
+their own test: `ar_settings_test --text`.
 
 ## Gallery
 
