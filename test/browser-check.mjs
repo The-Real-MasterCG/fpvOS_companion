@@ -1674,8 +1674,13 @@ async function exportView() {
     }
     await until("import('/export/export-view.js').then((m) => m.previewState().mode === 'software' && m.previewState().drawn > 0 && m.previewState().copying !== null)", 8000, 'its first picture, from the receiver, before the copy');
     await shot('dvr-open-early');
-    // copied: the browser's own player, from the copy, the export offered
-    await until("document.querySelector('#dvr-bg-copy').hidden && import('/export/export-view.js').then((m) => m.previewState().mode === 'video')", 15000, 'copied, played from the copy');
+    // copied: the browser's own player from the copy, or — where the browser
+    // has no HEVC decoder — the software player the page falls back to for the
+    // same copy (video.onerror); the export is offered either way
+    await until(`document.querySelector('#dvr-bg-copy').hidden && import('/export/export-view.js').then((m) => {
+      const s = m.previewState();
+      return s.mode === 'video' || (s.mode === 'software' && s.drawn > 0);
+    })`, 60000, 'copied, played from the copy');
     if (!rx.seen.some((l) => new RegExp(`^GET /dvr/${HEVC}.telemetry.jsonl bytes=0-`).test(l)) || !rx.seen.some((l) => new RegExp(`^GET /dvr/${HEVC} bytes=0-`).test(l))) {
       fail.push(`DVR: not copied by ranges (${rx.seen.join('; ')})`);
     }

@@ -7,12 +7,14 @@ fpvos-update-draco.xz and bootstrap.sh are fpvOS's Draco updater and its stock
 clean-mode launcher, built from the fpvOS commit in manifest.json (draco:
 fpvos-update-draco.xz, fpvos-draco-bootstrap.sh). stages/p1-ssh-bootstrap.js
 pins manifest.json by SHA-256 and the files by the manifest, stages them on
-stock HGLRC_VRXPro_V2.0.0B07 over SSH and sets stock's one-shot clean flag; the
+a stock Draco - any of the six builds in manifest.json - over SSH and sets
+stock's one-shot clean flag; the
 launcher unpacks the updater in RAM, and it then comes up on USB as the recovery
 does. The executable embeds BusyBox (GPLv2, ../COPYING); its source is the
 pinned fpvOS commit. To update: a new directory, a new manifest, a new pin.
 
-What the checks expect of stock B07 was read from HGLRC's own packages, V1.0.0B02
-and V2.0.0B03 of the ground unit: 192.168.3.99, dropbear, and start_clean_system.sh
-with the SHA-256 in the manifest. A unit where any of it differs is refused before
+What the checks expect of stock was read from HGLRC's own packages, all six of
+the ground unit's builds (V1.0.0B02 through V2.0.0B07): 192.168.3.99, dropbear,
+and one byte-identical start_clean_system.sh across the six, with its SHA-256
+in the manifest for each. A unit where any of it differs is refused before
 anything is written, and the page goes on through the bootloader.
