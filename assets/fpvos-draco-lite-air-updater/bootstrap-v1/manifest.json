@@ -6,13 +6,15 @@
   "source": "https://github.com/gehee/fpvOS",
   "source_commit": "5e44021c82b1760efd7dffcea971dc2c6413fbc3",
   "stock": {
-    "product": "P1_SKY",
+    "product": null,
     "versions": [
       "HGLRC_AirTurbo_V2.0.0B02",
+      "HGLRC_AirTurbo_V2.1.0B01",
       "HGLRC_TURBO_V2.0.0B01"
     ],
     "start_clean_system_sha256": {
       "HGLRC_AirTurbo_V2.0.0B02": "dc802e48d52086fdfb8c7681d1133d4ad790fc2d107b8259f478bb035dd3b132",
+      "HGLRC_AirTurbo_V2.1.0B01": "dc802e48d52086fdfb8c7681d1133d4ad790fc2d107b8259f478bb035dd3b132",
       "HGLRC_TURBO_V2.0.0B01": "dc802e48d52086fdfb8c7681d1133d4ad790fc2d107b8259f478bb035dd3b132"
     }
   },

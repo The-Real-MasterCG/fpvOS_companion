@@ -18,6 +18,7 @@ const fetcher = async (url) => new Response(await fs.readFile(new URL(url)));
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const LITE = { at: '192.168.3.98', product: 'P1_SKY', version: 'HGLRC_AirTurbo_V2.0.0B02', secret: DRACO_LITE_AIR_SSH_SECRET };
 const LITE_TURBO = { ...LITE, version: 'HGLRC_TURBO_V2.0.0B01' };
+const LITE_V210 = { ...LITE, product: 'A1_SKY', version: 'HGLRC_AirTurbo_V2.1.0B01' };
 const AIR = { at: '192.168.3.98', product: 'A1_SKY', version: 'SZ_AirPro_V2.0.0B02', secret: DRACO_AIR_SSH_SECRET };
 const P1 = { at: '192.168.3.99', product: 'P1_SKY', version: '2.1.2.rel', secret: P1_SSH_SECRET };
 const P1_OLD = { ...P1, at: '192.168.3.100', version: '1.0.44.rel' };
@@ -35,29 +36,31 @@ function appWith(unit, { secrets = Object.keys(ALLOWED), ssh = 3 } = {}) {
     if (!at.includes(unit?.at)) throw new Error(`no answer from ${at.join(' or ')}:22`);
     if (/reboot/.test(req.command)) return { exitStatus: 0, text: '' };
     const stock = `STOCK ${unit.product} ${unit.version} V1.0\n`;
-    if (!req.command.includes(`"${unit.product}"`)) return { exitStatus: 3, text: `${stock}REFUSED: not this unit's stock firmware\n` };
+    if (/not this unit's stock firmware/.test(req.command) && !req.command.includes(`"${unit.product}"`)) return { exitStatus: 3, text: `${stock}REFUSED: not this unit's stock firmware\n` };
     return { exitStatus: 0, text: `${stock}CHECKED\n${req.input ? 'STAGED\n' : ''}` };
   } } };
 }
 const stage = async (app, load, auth, signal) => stageP1Installer({ app, auth, assets: await load({ fetcher }), signal, wait: async () => {} });
 
-test('its installer loads, matches its manifest, and is for its board and both stock versions', async () => {
+test('its installer loads, matches its manifest, and is for its board and its three stock versions', async () => {
   const a = await loadDracoLiteAirBootstrap({ fetcher });
   assert.equal(a.manifest.board_id, 1145123404);
   assert.equal(a.manifest.board, 'draco-lite-air');
-  assert.equal(a.manifest.stock.product, 'P1_SKY');
-  assert.deepEqual(a.manifest.stock.versions, ['HGLRC_AirTurbo_V2.0.0B02', 'HGLRC_TURBO_V2.0.0B01']);
+  assert.equal(a.manifest.stock.product, null);
+  assert.deepEqual(a.manifest.stock.versions, ['HGLRC_AirTurbo_V2.0.0B02', 'HGLRC_AirTurbo_V2.1.0B01', 'HGLRC_TURBO_V2.0.0B01']);
   assert.equal(a.staged, 'fpvos-update.xz');
   assert.equal(sha(a.binary.bytes), a.manifest.files['fpvos-update-draco-lite-air.xz'].sha256);
 });
 
 test('staged at 192.168.3.98 on the P1\'s USB id, with its own secret, and nowhere else', async () => {
-  const app = appWith(LITE);
-  await stage(app, loadDracoLiteAirBootstrap, { secret: DRACO_LITE_AIR_SSH_SECRET });
-  assert.equal(app.calls.length, 3);
-  for (const c of app.calls) {
-    assert.deepEqual([c.link.vendorId, c.link.productId, c.link.remote], [P1_STOCK_NET_USB.vendorId, P1_STOCK_NET_USB.productId, [192, 168, 3, 98]]);
-    assert.equal(c.secret, DRACO_LITE_AIR_SSH_SECRET);
+  for (const unit of [LITE, LITE_TURBO, LITE_V210]) {
+    const app = appWith(unit);
+    await stage(app, loadDracoLiteAirBootstrap, { secret: DRACO_LITE_AIR_SSH_SECRET });
+    assert.equal(app.calls.length, 3);
+    for (const c of app.calls) {
+      assert.deepEqual([c.link.vendorId, c.link.productId, c.link.remote], [P1_STOCK_NET_USB.vendorId, P1_STOCK_NET_USB.productId, [192, 168, 3, 98]]);
+      assert.equal(c.secret, DRACO_LITE_AIR_SSH_SECRET);
+    }
   }
 });
 
