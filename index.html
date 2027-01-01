@@ -589,8 +589,8 @@
   #config-why { margin-top: 14px; }
   #hud-layout .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
   #hud-layout .panel-head h2 { flex: none; }
-  #ar-settings .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
-  #ar-settings .panel-head h2 { flex: none; }
+  #ar-settings .panel-head p, #wifi-settings .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
+  #ar-settings .panel-head h2, #wifi-settings .panel-head h2 { flex: none; }
   .ar-group { margin-top: 22px; }
   .ar-group > h3, .ar-group > summary { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; }
   .ar-group.quad { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
@@ -609,6 +609,11 @@
   .ar-row .slide { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em; gap: 12px; align-items: center; }
   .ar-row .slide input { width: 100%; accent-color: var(--accent); }
   .ar-row output { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; }
+  .ar-row input[type="text"], .ar-row input[type="password"] { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); color: var(--text); font: inherit; }
+  .ar-row input[aria-invalid="true"] { border-color: var(--accent); }
+  .ar-row .show { display: flex; gap: 6px; align-items: center; color: var(--quiet); font-size: 13px; }
+  .ar-row .wrong { margin: 0; color: var(--accent); font-size: 13px; }
+  .ar-row .wrong:empty { display: none; }
   .ar-row .segmented { justify-self: start; }
   .ar-row .control > button { justify-self: start; }
   .ar-row .back { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; color: var(--quiet); font-size: 12.5px; }
@@ -617,7 +622,7 @@
   .ar-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 20px; margin: 0 0 12px; }
   .ar-facts dt { color: var(--quiet); font-size: 12.5px; }
   .ar-facts dd { margin: 2px 0 0; color: var(--text); font-size: 14px; }
-  #ar-actions { position: sticky; bottom: 0; z-index: 1; margin: 18px -18px -18px; padding: 12px 18px; background: var(--ar-bar, var(--ground)); border-top: 1px solid var(--line); }
+  #ar-actions, #wifi-actions { position: sticky; bottom: 0; z-index: 1; margin: 18px -18px -18px; padding: 12px 18px; background: var(--ar-bar, var(--ground)); border-top: 1px solid var(--line); }
   @media (max-width: 760px) { .ar-row { grid-template-columns: 1fr; gap: 10px; } }
   .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; background: var(--sunk); }
   .segmented button { border: none; padding: 7px 18px; border-radius: 6px; }
@@ -853,6 +858,7 @@
       <button role="tab" id="tab-unit" data-tab="unit" aria-controls="unit-settings">Unit</button>
       <button role="tab" id="tab-hud" data-tab="hud" aria-controls="hud-layout">HUD layout</button>
       <button role="tab" id="tab-ar" data-tab="ar" aria-controls="ar-settings" hidden>AR</button>
+      <button role="tab" id="tab-wifi" data-tab="wifi" aria-controls="wifi-settings" hidden>Wi-Fi</button>
     </nav>
     <section class="panel" id="unit-settings" role="tabpanel" aria-labelledby="tab-unit" hidden>
       <div class="panel-head"><h2>Unit</h2></div>
@@ -921,6 +927,22 @@
           <button id="ar-revert" class="link">Undo changes</button>
           <button id="ar-defaults" class="link">All defaults</button>
           <span id="ar-status" class="note"></span>
+        </div>
+      </div>
+    </section>
+    <!-- Its Wi-Fi's, likewise. -->
+    <section class="panel" id="wifi-settings" role="tabpanel" aria-labelledby="tab-wifi" hidden>
+      <div class="panel-head">
+        <div><h2>Wi-Fi</h2><p id="wifi-note" role="status"></p></div>
+        <button id="wifi-reload" class="link">Read again</button>
+      </div>
+      <div id="wifi-editor" hidden>
+        <div id="wifi-groups"></div>
+        <div class="flash-row" id="wifi-actions">
+          <button id="wifi-save" class="solid">Save to goggle</button>
+          <button id="wifi-revert" class="link">Undo changes</button>
+          <button id="wifi-defaults" class="link">All defaults</button>
+          <span id="wifi-status" class="note"></span>
         </div>
       </div>
     </section>

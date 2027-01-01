@@ -315,8 +315,11 @@
           right: { big: 'speed', small: 'distance', small2: 'snr', bar1: 'rc', bar2: 'video', row1: 'air_unit', row2: 'video_link' } };
         // ?ar: a goggle with AR (test/ar-goggle.mjs, handed over by browser-check.mjs); ?arRefuse=TEXT
         const arPage = params.has('ar') ? fake.ar ??= new window.__ArGoggle(window.__arText, { refuse: params.get('arRefuse') }) : null;
-        if (f.cmd === C.GET_CONFIG && arPage?.shown) {
-          const page = new TextEncoder().encode(arPage.shown), reply = new Uint8Array(4 + page.length);
+        // ?wifi: one whose Wi-Fi is set from here too; ?wifiRefuse=TEXT
+        const wifiPage = params.has('wifi') ? fake.wifi ??= new window.__ArGoggle(window.__wifiText, { id: 'wifi', refuse: params.get('wifiRefuse') }) : null;
+        const shownPage = arPage?.shown ?? wifiPage?.shown;
+        if (f.cmd === C.GET_CONFIG && shownPage) {
+          const page = new TextEncoder().encode(shownPage), reply = new Uint8Array(4 + page.length);
           reply.set(page, 4);
           return this.send(f, reply);
         }
@@ -326,7 +329,8 @@
           canopy_right_row1: 'air_unit', canopy_right_row2: 'video_link' };
         if (f.cmd === C.SET_CONFIG) {
           const text = new TextDecoder().decode(f.payload);
-          const arSaid = arPage?.set(text) ?? null;
+          const said = [arPage, wifiPage].filter(Boolean).map((p) => p.set(text)).filter((x) => x !== null);
+          const arSaid = said.length ? said[0] : (arPage || wifiPage) && text.startsWith('show: ') ? '' : null;
           if (arSaid !== null) return this.send(f, this.struct(68, (i32, str) => { i32(0, arSaid ? -1 : 0); str(4, arSaid || 'OK'); }));
           (fake.configSets ??= []).push(text);
           const refuse = params.get('configRefuse');
@@ -345,7 +349,7 @@
             .filter(([k]) => k !== 'ui_scale' || !params.has('noScale')).map(([k, v]) => `${k}: ${v}`)),
           ...(params.has('noPlace') ? [] : ['range.hud_height: -20,20,2', 'range.hud_inset: 0,20,2']),
           ...(params.has('noPlace') || params.has('noScale') ? [] : ['range.ui_scale: 50,200,10']),
-          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(arPage ? ['pages: ar'] : []), ''].join('\n');
+          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(arPage || wifiPage ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi'].filter(Boolean).join()}`] : []), ''].join('\n');
         const body = new TextEncoder().encode(text), out = new Uint8Array(4 + body.length);
         out.set(body, 4);
         return this.send(f, out);

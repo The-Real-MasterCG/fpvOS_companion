@@ -1,0 +1,55 @@
+group.wifi: Wi-Fi
+about.wifi: Plug an antenna into the goggles' Wi-Fi connector first. It sends on 2.4 GHz, as many radio controls do: range-test yours with the Wi-Fi on before you fly.
+facts.wifi: State=Off
+item.wifi_mode: wifi choice
+wifi_mode: 0
+default.wifi_mode: 0
+label.wifi_mode: Mode
+help.wifi_mode: Kept when the goggles are switched off: left on, it is on again. It can also be changed on the goggles: SYSTEM, WiFi.
+choices.wifi_mode: 0=Off|1=Own network|2=Join a network
+group.join: Network to join
+about.join: A phone's hotspot or a router, on 2.4 GHz. Everyone on that network can watch your video and open or delete your recordings, so join only one you trust. The goggles do not use its internet.
+item.wifi_join_name: join text
+wifi_join_name: =Field
+default.wifi_join_name: =
+label.wifi_join_name: Network name
+help.wifi_join_name: Exactly as it is written, capitals too.
+length.wifi_join_name: 0,32
+item.wifi_join_pass: join secret
+wifi_join_pass: none
+default.wifi_join_pass: none
+label.wifi_join_pass: Password
+help.wifi_join_pass: 8 to 63 characters. It is kept on the goggles and never shown.
+length.wifi_join_pass: 8,63
+item.wifi_join_open: join switch
+wifi_join_open: off
+default.wifi_join_open: off
+label.wifi_join_open: Open network
+help.wifi_join_open: On only for a network that has no password. Anyone nearby can get into one.
+group.ap: The goggles' own network
+about.ap: What a phone joins to watch your video, with the mode Own network.
+item.wifi_ap_name: ap text
+wifi_ap_name: =
+default.wifi_ap_name: =
+label.wifi_ap_name: Network name
+help.wifi_ap_name: Left empty, the goggles choose one: fpvOS and four characters.
+length.wifi_ap_name: 0,32
+item.wifi_ap_pass: ap secret
+wifi_ap_pass: none
+default.wifi_ap_pass: none
+label.wifi_ap_pass: Password
+help.wifi_ap_pass: 8 to 63 characters. Unless you set your own it is 12345678, which everyone knows.
+length.wifi_ap_pass: 8,63
+group.ssh: Advanced: SSH over Wi-Fi
+about.ssh: For developers: full control of the goggles from a computer on the network they joined. Only with your own key, never with a password, and never on the goggles' own network.
+item.wifi_ssh: ssh switch
+wifi_ssh: off
+default.wifi_ssh: off
+label.wifi_ssh: SSH over Wi-Fi
+help.wifi_ssh: It stays on from one flight to the next, whenever a network is joined.
+item.wifi_ssh_key: ssh text
+wifi_ssh_key: =
+default.wifi_ssh_key: =
+label.wifi_ssh_key: Your public key
+help.wifi_ssh_key: The one line in the file whose name ends in .pub, such as ~/.ssh/id_ed25519.pub. Whoever has the private key to it gets in.
+length.wifi_ssh_key: 0,1100

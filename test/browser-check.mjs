@@ -1384,6 +1384,82 @@ async function arSettings() {
   return fail;
 }
 
+async function wifiSettings() {
+  console.log('--- Configuration: Wi-Fi settings');
+  const fail = [];
+  const row = (key) => `document.querySelector('.ar-row[data-key="${key}"]')`;
+  const note = "document.querySelector('#wifi-note').textContent";
+  const facts = "document.querySelector('#wifi-groups .ar-facts').textContent";
+  const type = (key, v) => js(`{ const e = ${row(key)}.querySelector('input'); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input')); }`);
+  const open = async (query) => {
+    await visitConnected(`${base}?device=fpvos&${query}#configure`);
+    await until("!document.querySelector('#tab-wifi').hidden", 10000, 'the Wi-Fi tab, by itself');
+    await js("document.querySelector('#tab-wifi').click()");
+    await until("!document.querySelector('#wifi-editor').hidden && !document.querySelector('#wifi-reload').hidden", 10000, 'Wi-Fi settings read');
+  };
+  await open('wifi&ar');
+  const first = await js(`({ groups: [...document.querySelectorAll('#wifi-groups .ar-group')].map((g) => g.dataset.group).join(), rows: document.querySelectorAll('#wifi-groups .ar-row').length,
+    ar: document.querySelector('#tab-ar').hidden, save: document.querySelector('#wifi-save').disabled, facts: ${facts},
+    pass: ${row('wifi_join_pass')}.querySelector('input').type, hint: ${row('wifi_ap_pass')}.querySelector('input').placeholder })`);
+  if (first.groups !== 'wifi,join,ap,ssh' || first.rows !== 8 || first.ar || !first.save || first.facts !== 'StateOff' || first.pass !== 'password' || first.hint !== 'None set') fail.push(`Wi-Fi: as read ${JSON.stringify(first)}`);
+  // a password too short: said, and not sent
+  await type('wifi_join_pass', 'short');
+  const short = await js(`({ why: ${row('wifi_join_pass')}.querySelector('.wrong').textContent, save: document.querySelector('#wifi-save').disabled })`);
+  if (short.why !== '8 characters or more' || !short.save) fail.push(`Wi-Fi: a short password ${JSON.stringify(short)}`);
+  await shot('configuration-wifi-short');
+  await type('wifi_join_name', 'Gögg field ');
+  await type('wifi_join_pass', ' made up: one');
+  await js(`{ const e = ${row('wifi_mode')}.querySelector('select'); e.value = '2'; e.dispatchEvent(new Event('change')); }`);
+  await shot('configuration-wifi');
+  await js("document.querySelector('#wifi-save').click()");
+  await until(`${note} === 'Saved on the goggles'`, 10000, 'Wi-Fi saved');
+  const saved = await js(`({ sets: window.__fake.wifi.sets, ar: window.__fake.ar.sets.length, facts: ${facts}, pass: ${row('wifi_join_pass')}.querySelector('input').value,
+    hint: ${row('wifi_join_pass')}.querySelector('input').placeholder, name: ${row('wifi_join_name')}.querySelector('input').value })`);
+  if (JSON.stringify(saved.sets) !== JSON.stringify(['format: 1\nwifi_mode: 2\nwifi_join_name: =G%C3%B6gg%20field%20\nwifi_join_pass: =%20made%20up%3A%20one\n']) || saved.ar
+      || saved.facts !== 'StateJoining' || saved.pass || !/^Set\./.test(saved.hint) || saved.name !== 'Gögg field ') fail.push(`Wi-Fi: saved ${JSON.stringify(saved)}`);
+  // it goes on reading until the goggles have joined; what is typed meanwhile stays, and so does the cursor
+  await js(`${row('wifi_ap_name')}.querySelector('input').focus()`);
+  await type('wifi_ap_name', 'Mine');
+  await until(`${facts}.startsWith('StateJoined')`, 12000, 'joined, by itself');
+  const joined = await js(`({ facts: ${facts}, name: ${row('wifi_ap_name')}.querySelector('input').value, held: document.activeElement === ${row('wifi_ap_name')}.querySelector('input') })`);
+  if (joined.facts !== 'StateJoinedVideo and recordingshttp://10.1.2.3' || joined.name !== 'Mine' || !joined.held) fail.push(`Wi-Fi: joined ${JSON.stringify(joined)}`);
+  const shows = await js('window.__fake.wifi.shows.length');
+  await new Promise((r) => setTimeout(r, 1600));
+  if (await js('window.__fake.wifi.shows.length') !== shows) fail.push('Wi-Fi: still reading after it joined');
+  // its log says which settings went, never a name or a password
+  if (await js("/made|Gögg|G%C3/.test(document.body.textContent)")) fail.push("Wi-Fi: a network's name or password in the log");
+  if (!await js("document.body.textContent.includes('Wi-Fi settings sent: wifi_mode: 2, wifi_join_name, wifi_join_pass')")) fail.push('Wi-Fi: the log does not say what was sent');
+  // SSH's key: a private one is stopped here, a public one goes
+  await type('wifi_ssh_key', '-----BEGIN OPENSSH PRIVATE KEY----- madeup');
+  const priv = await js(`({ why: ${row('wifi_ssh_key')}.querySelector('.wrong').textContent, save: document.querySelector('#wifi-save').disabled })`);
+  if (!/private key/.test(priv.why) || !priv.save) fail.push(`Wi-Fi: a private key ${JSON.stringify(priv)}`);
+  await type('wifi_ssh_key', `ssh-ed25519 ${'A'.repeat(68)}`);
+  await js(`${row('wifi_ssh')}.querySelector('[data-value="on"]').click()`);
+  await js(`${row('wifi_ssh')}.scrollIntoView({ block: 'center' })`);
+  await shot('configuration-wifi-ssh');
+  // the password taken away
+  await js(`${row('wifi_join_pass')}.querySelector('.back button').click()`);
+  await js("document.querySelector('#wifi-save').click()");
+  await until(`${note} === 'Saved on the goggles'`, 10000, 'password removed');
+  if (!new RegExp(`wifi_ssh: on\nwifi_ssh_key: =ssh-ed25519%20${'A'.repeat(68)}\n`).test(await js('window.__fake.wifi.sets.at(-1)'))) fail.push("Wi-Fi: SSH's settings not sent");
+  if (!/wifi_join_pass: default\n/.test(await js('window.__fake.wifi.sets.at(-1)'))) fail.push('Wi-Fi: the password not removed');
+  // a refusal keeps what was typed
+  await open('wifi&wifiRefuse=give%20the%20password');
+  await type('wifi_join_name', 'Barn');
+  await js("document.querySelector('#wifi-save').click()");
+  await until(`${note} === 'Not saved: give the password'`, 8000, 'Wi-Fi refusal shown');
+  if (await js(`${row('wifi_join_name')}.querySelector('input').value`) !== 'Barn') fail.push('Wi-Fi: a refusal lost the name');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  const narrow = await js(`({ page: document.documentElement.scrollWidth, out: [...document.querySelectorAll('#wifi-settings *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > 376).length })`);
+  if (narrow.page > 375 || narrow.out) fail.push(`Wi-Fi on a phone: ${JSON.stringify(narrow)}`);
+  await shot('configuration-wifi-phone');
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  await visitConnected(`${base}?device=fpvos&ar#configure`);
+  await until("!document.querySelector('#tab-ar').hidden", 10000, 'AR alone');
+  if (!await js("document.querySelector('#tab-wifi').hidden")) fail.push('Wi-Fi on goggles that do not offer it');
+  return fail;
+}
+
 // A receiver's web server on another port, answering as kestrel-gnd's does
 // (export/receiver-http.js): /api/recordings, /dvr/<name> with Range, CORS
 // for this page's origin only (preflight with Chrome's private network
@@ -2324,6 +2400,7 @@ try {
     // the Flasher's view of the Companion, unless the address names another
     source: `if (!location.hash) history.replaceState(null, '', location.pathname + location.search + '#flasher');\n`
       + `window.__ArGoggle = ${ArGoggle}; window.__arText = ${JSON.stringify(fs.readFileSync(path.join(root, 'test/fixtures/ar-page.txt'), 'utf8'))};\n`
+      + `window.__wifiText = ${JSON.stringify(fs.readFileSync(path.join(root, 'test/fixtures/wifi-page.txt'), 'utf8'))};\n`
       + `window.__fake = { regrant: !location.search.includes('regrant=0') };\n${fake}`,
   });
   // The stock-preparation gate (prepare-support.js) is OS-gated, and this check
@@ -2332,7 +2409,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2404,6 +2481,7 @@ try {
   failures.push(...await vrxProTools());
   failures.push(...await configuration());
   failures.push(...await arSettings());
+  failures.push(...await wifiSettings());
   failures.push(...await exportView());
   failures.push(...await galleryUnits());
   failures.push(...await saveLogs());

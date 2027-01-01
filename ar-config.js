@@ -1,4 +1,5 @@
-// AR's settings on a goggle that has AR (fpvOS on the VRX Pro): the page is
+// The settings a goggle describes itself, a page of them each: AR's (fpvOS on the VRX Pro) and
+// Wi-Fi's (hud/wifi_page.hpp there, which has the two kinds of text). The page is
 // drawn from what the goggle says of them, so a setting added there needs
 // nothing here. kestrel-gnd describes them (hud/ar_settings.hpp has every
 // line's meaning), keeps them and checks each change again.
@@ -15,9 +16,11 @@ import { FORMAT, exchangeConfig, endShow } from './hud-config.js';
 import { CMD } from './transports/ascent.js';
 
 export const AR_PAGE = 'ar';
-export const arSupported = (config) => !!config?.pages?.includes(AR_PAGE);
+export const WIFI_PAGE = 'wifi';
+export const pageSupported = (config, id) => !!config?.pages?.includes(id);
+export const arSupported = (config) => pageSupported(config, AR_PAGE);
 
-const KINDS = ['number', 'choice', 'switch', 'action'];
+const KINDS = ['number', 'choice', 'switch', 'action', 'text', 'secret'];
 // "0=Auto|1=Camera" as [{ value, label }]
 const words = (text) => (text ?? '').split('|').map((s) => {
   const at = s.indexOf('=');
@@ -60,11 +63,17 @@ export function parseArPage(text) {
         item.range = { min, max, step };
       }
       if (kind === 'choice' && !item.choices.length) continue;
+      if (kind === 'text' || kind === 'secret') {
+        const [min, max] = (of('length') ?? '').split(',').map(Number);
+        if (![min, max].every(Number.isInteger) || max < 1 || min > max) continue;
+        item.length = { min, max };
+      }
       if (kind !== 'action' && item.def == null) continue;
       byId.get(group).items.push(item);
     }
   }
-  return { groups };
+  const again = Number(said.get('again'));   // something is under way there: worth reading again in so many seconds
+  return { groups, again: again >= 1 && again <= 60 ? again : 0 };
 }
 
 export const arItems = (page) => page.groups.flatMap((g) => g.items).filter((i) => i.kind !== 'action');
@@ -74,10 +83,33 @@ const isWord = (item, value) => [...item.special, ...item.choices].some((c) => c
 const inRange = ({ range }, value) => !!range && /^-?\d{1,4}$/.test(value) && Number(value) >= range.min && Number(value) <= range.max
   && (Number(value) - range.min) % range.step === 0;
 // Whether the goggle takes it, by what it said of it.
-export const arTakes = (item, value) => (item.kind === 'switch' ? value === 'on' || value === 'off' : isWord(item, value) || inRange(item, value));
+// A text's value, as it goes over the wire: "=" and the text, all but letters, digits and -._ as %XX.
+// A secret's is only "set" or "none" when the goggle says it: what it is stays there.
+export const encodeText = (text) => `=${[...new TextEncoder().encode(text)].map((b) => {
+  const c = String.fromCharCode(b);
+  return /[A-Za-z0-9._-]/.test(c) ? c : `%${b.toString(16).toUpperCase().padStart(2, '0')}`;
+}).join('')}`;
+export function decodeText(value) {
+  try { return value.startsWith('=') ? decodeURIComponent(value.slice(1)) : ''; } catch { return ''; }
+}
+const isText = (item) => item.kind === 'text' || item.kind === 'secret';
+// What is wrong with it, in words that do not say it ('': nothing).
+export function textProblem(item, value) {
+  if (!isText(item) || !value.startsWith('=') || value === '=') return '';
+  const text = decodeText(value), bytes = new TextEncoder().encode(text).length;
+  // (pasted where a public key goes: it must not leave this page)
+  if (/PRIVATE KEY/.test(text)) return 'That is a private key. Paste the line from the .pub file';
+  if (item.kind === 'secret' && !/^[ -~]*$/.test(text)) return 'Plain letters, digits and signs only';
+  if (/[\u0000-\u001f\u007f]/.test(text)) return 'It holds a character that cannot be in it';
+  if (bytes < item.length.min) return `${item.length.min} characters or more`;
+  return bytes > item.length.max ? `Too long: ${item.length.max} characters at most, fewer with accents` : '';
+}
+export const arTakes = (item, value) => (isText(item) ? (value.startsWith('=') || value === item.value || value === item.def) && !textProblem(item, value) : item.kind === 'switch' ? value === 'on' || value === 'off' : isWord(item, value) || inRange(item, value));
 
 // A value in words: "M10 (60 ms)", "120 m", "On".
 export function arLabel(item, value) {
+  if (item.kind === 'text') return decodeText(value);
+  if (item.kind === 'secret') return value === 'none' || value === '=' ? 'none' : 'set';
   if (item.kind === 'switch') return value === 'on' ? 'On' : 'Off';
   const word = [...item.special, ...item.choices].find((c) => c.value === value);
   if (word) return word.label;
@@ -92,6 +124,7 @@ export function formatArChanges(page, draft) {
   for (const item of arItems(page)) {
     const value = draft[item.key];
     if (value == null || value === item.value) continue;
+    if (isText(item) && !arTakes(item, value)) throw new Error(`${item.label}: ${textProblem(item, value) || 'not understood'}`);
     if (!arTakes(item, value)) throw new Error(`${item.label} does not take ${value}`);
     lines.push(`${item.key}: ${value === item.def ? 'default' : value}`);
   }
@@ -101,15 +134,15 @@ export function formatArChanges(page, draft) {
 // An air unit's address is not for the log (a report has it).
 export const withoutAddress = (text) => text.replace(/quad\.[0-9A-F]+/g, 'quad');
 
-export async function readArPage(session) {
+export async function readArPage(session, id = AR_PAGE, name = 'AR') {
   let text = '';
   try {
     for (let part = 1, of = 1; part <= of; part++) {
-      await exchangeConfig(session, CMD.SET_CONFIG, `show: ${AR_PAGE} ${part}\n`);
+      await exchangeConfig(session, CMD.SET_CONFIG, `show: ${id} ${part}\n`);
       const got = await exchangeConfig(session, CMD.GET_CONFIG);
-      const head = new RegExp(`^format: (\\d+)\\npage: ${AR_PAGE} (\\d+) (\\d+)\\n`).exec(got);
+      const head = new RegExp(`^format: (\\d+)\\npage: ${id} (\\d+) (\\d+)\\n`).exec(got);
       if (head && Number(head[1]) !== FORMAT) throw new Error(`This goggle's settings are in a newer format (${head[1]}): update this page.`);
-      if (!head || Number(head[2]) !== part || Number(head[3]) > 99) throw new Error('The goggle did not send its AR settings whole: read them again.');
+      if (!head || Number(head[2]) !== part || Number(head[3]) > 99) throw new Error(`The goggle did not send its ${name} settings whole: read them again.`);
       of = Number(head[3]);
       text += got.slice(head[0].length);
     }
@@ -118,18 +151,20 @@ export async function readArPage(session) {
     await endShow(session).catch(() => {});
   }
   const page = parseArPage(text);
-  if (!page.groups.length) throw new Error('The goggle sent no AR settings.');
+  if (!page.groups.length) throw new Error(`The goggle sent no ${name} settings.`);
   return page;
 }
 
 // Sends the changes; resolves with the page as the goggle has it now.
-export async function writeArPage(session, page, draft, { log = () => {} } = {}) {
+export async function writeArPage(session, page, draft, { log = () => {}, id = AR_PAGE, name = 'AR' } = {}) {
   const text = formatArChanges(page, draft);
   if (text) {
     await exchangeConfig(session, CMD.SET_CONFIG, text);
-    log(`AR settings sent: ${withoutAddress(text.trim().split('\n').slice(1).join(', '))}`);
+    // (a network's name and password are not for the log: which ones went, not what they are)
+    const lines = text.trim().split('\n').slice(1), texts = new Set(arItems(page).filter(isText).map((i) => i.key));
+    log(`${name} settings sent: ${withoutAddress(lines.map((l) => (texts.has(l.split(': ')[0]) ? l.split(': ')[0] : l)).join(', '))}`);
   }
-  return readArPage(session);
+  return readArPage(session, id, name);
 }
 // Does an action ("Learn again"); the same.
 export async function doArAction(session, item, { log = () => {} } = {}) {
