@@ -38,6 +38,8 @@ releases() {   # every release's images, newest first, after what OUT lists
   # release's own files would take its place without them.
   local listed=" " tag name
   [ ! -f "$out/catalog.json" ] || listed=" $(jq -r '[.releases[].release] | join(" ")' "$out/catalog.json") "
+  # "hold" in the page's list: releases it does not offer yet, though they are public
+  [ ! -f "tools/$page-firmware.json" ] || listed="$listed$(jq -r '.hold // [] | map(. + " ") | join("")' "tools/$page-firmware.json")"
   while read -r tag; do
     [ -n "$tag" ] && [ -d "$fw/$tag" ] || continue
     name=$(printf '%s' "$tag" | sed -E 's/^(.*\.beta[0-9]+)\.[0-9]+$/\1/')

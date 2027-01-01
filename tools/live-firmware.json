@@ -1,11 +1,13 @@
 {
   "_comment": [
+    "\"hold\": 2027.1.beta1 is on /next/ only, until the Companion there comes to this page.",
     "What the live page (main) lists ahead of the fpvOS releases: 2026.12.beta2, before it is one.",
     "\"link\": the deploy downloads each file, checks its sha256 and lists it at its URL,",
     "in a gist; the site keeps no copy (tools/build-page.sh). Both gists must stay.",
     "Every board, as /next/'s own list (tools/next-firmware.json). beta2 is a release too",
     "now, and stays here: this list has the Ascent GT Pro and the VRX Pro's card, a release's has not."
   ],
+  "hold": ["2027.1.beta1"],
   "release": "2026.12.beta2",
   "link": true,
   "files": [

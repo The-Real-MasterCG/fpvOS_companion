@@ -82,3 +82,8 @@ test('a release the page lists itself stays as listed there once it is an fpvOS 
     assert.deepEqual(catalog.releases.map((r) => [r.release, r.images.length, r.cards?.length ?? 0]), [['2026.12.beta2', 0, 1], ['2026.12.beta1', 1, 0]]);
   }
 });
+
+test('a release on hold is not listed, and the others are', { skip }, () => {
+  const { catalog } = build({ hold: ['2027.1.beta1'], release: '2026.12.beta2', link: true, files: [file()] }, 'live', ['2027.1.beta1', '2026.12.beta2', '2026.12.beta1']);
+  assert.deepEqual(catalog.releases.map((r) => r.release), ['2026.12.beta2', '2026.12.beta1']);
+});

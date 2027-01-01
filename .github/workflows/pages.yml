@@ -8,7 +8,7 @@ name: pages
 # every push to it. Every deploy rebuilds them all, so a push of one keeps the
 # others; deleting `preview`, `alpha` or the `next` branch takes its page down. Each page and its
 # firmware catalog are built from its own commit (tools/build-page.sh; /next/'s
-# catalog: tools/next-catalog.json or tools/next-firmware.json on next),
+# catalog: every release, or tools/next-catalog.json or tools/next-firmware.json on next),
 # so a tag push never changes another page; this file only runs them.
 #   git tag -f preview <commit> && git push -f origin preview
 #   git tag -f preview1 <commit> && git push -f origin preview1
@@ -140,6 +140,9 @@ jobs:
           while read -r tag; do
             mkdir -p "$fw/$tag"
             gh release download "$tag" -R gehee/fpvOS -D "$fw/$tag" -p '*.img' -p '*.fwu' || rm -rf "$fw/$tag"
+            # its SD card apart: an older page's tools take every file of FW/<tag> for an image
+            mkdir -p "$fw/cards/$tag"
+            gh release download "$tag" -R gehee/fpvOS -D "$fw/cards/$tag" -p 'fpvos-ascent-vrxpro-*.img.xz' || rm -rf "$fw/cards/$tag"
           done < "$fw/tags"
           for page in live preview preview1 alpha next; do
             out=_site/$page/firmware; [ "$page" = live ] && out=_site/firmware
@@ -159,6 +162,9 @@ jobs:
             echo "== $page, built by $(git rev-parse --short "$ref^{commit}")"
             bash "$src/tools/build-page.sh" "$page" "$PWD/$out" "$fw"
           done
+          # one copy of an image the live page has too: a Pages site holds 1 GB
+          node tools/share-images.mjs _site preview preview1 alpha next
+          du -sm _site
       - name: Flasher Companion
         # companion/<release>.json for each page's Flasher Companion release:
         # the page's firmware/catalog.json with the page added. The app reads
