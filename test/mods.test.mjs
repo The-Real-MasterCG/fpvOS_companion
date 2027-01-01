@@ -498,6 +498,7 @@ test('every request is given up after a while: a server that stops answering doe
   assert.ok(seen.length >= 8 && seen.every(Boolean), JSON.stringify(seen));
   // (the limit made short here) one that never answers, and one that stops half way through what it sends: said in plain words
   patience.ms = 30;
+  const awake = setInterval(() => {}, 1000);   // (Node does not wait for an AbortSignal's time limit: with nothing else to do it ends, and every test after this one is cancelled)
   try {
     const never = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
     const stalls = async (url, init) => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(100)); init.signal.addEventListener('abort', () => c.error(init.signal.reason)); } }));
@@ -518,7 +519,7 @@ test('every request is given up after a while: a server that stops answering doe
     const start = Date.now();
     assert.equal((await fetchMod('https://git.example.org/x/a.zip', { fetch: slow })).manifest.id, 'hover-test');
     assert.ok(Date.now() - start > 300);
-  } finally { patience.ms = 120000; }
+  } finally { clearInterval(awake); patience.ms = 120000; }
 });
 
 // A zip with more entries in its list than it has files: each one named, said to be this large, nothing behind it.
