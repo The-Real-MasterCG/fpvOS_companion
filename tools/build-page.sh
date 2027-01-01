@@ -33,8 +33,11 @@ trap 'rm -rf "$tmp"' EXIT
 releases() {   # every release's images, newest first, after what OUT lists
   # A point re-release (2026.10.beta4.1) is listed under its release's name
   # (2026.10.beta4): the page does not tell the two files apart, and the newest
-  # one of a name is the one listed.
+  # one of a name is the one listed. A release the page's own list has named
+  # stays as it is there: that list has every board and the SD cards, and a
+  # release's own files would take its place without them.
   local listed=" " tag name
+  [ ! -f "$out/catalog.json" ] || listed=" $(jq -r '[.releases[].release] | join(" ")' "$out/catalog.json") "
   while read -r tag; do
     [ -n "$tag" ] && [ -d "$fw/$tag" ] || continue
     name=$(printf '%s' "$tag" | sed -E 's/^(.*\.beta[0-9]+)\.[0-9]+$/\1/')

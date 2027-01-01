@@ -4,8 +4,9 @@
     "\"link\": the deploy downloads each file, checks its sha256 and lists it at its URL,",
     "in a gist; the site keeps no copy (tools/build-page.sh). Both gists must stay.",
     "The Ascent Lite's image is the Nexus X5's too, and the Ascent GT Pro 4W has its",
-    "own. The live page never reads this file. Built at the 2026.12.beta2 tag. Take",
-    "beta2 out of here once it is a release, or it is listed twice."
+    "own. The live page never reads this file. Built at the 2026.12.beta2 tag.",
+    "beta2 is a release too now, and stays here: this list has the Ascent GT Pro and the",
+    "VRX Pro's card, a release's has not."
   ],
   "release": "2026.12.beta2",
   "link": true,
