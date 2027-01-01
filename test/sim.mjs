@@ -158,7 +158,9 @@ export class SimUnit {
       // kestrel-gnd keeps them: only when opts.config (its "current") is set.
       case CMD.GET_CONFIG:
         if (this.opts.config == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
-        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.ar?.shown ?? this.opts.courses?.shown ?? this.opts.mods?.shown ?? this.opts.maps?.shown ?? this.opts.config)]));
+        const shown = te.encode(this.opts.ar?.shown ?? this.opts.courses?.shown ?? this.opts.mods?.shown ?? this.opts.maps?.shown ?? this.opts.config);
+        if (shown.length > 4000) return this.reply(f, struct(68, ({ i32, str }) => { i32(0, -1); str(4, 'settings not readable'); }));   // (CONFIG_MAX of its updater)
+        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...shown]));
       case CMD.SET_CONFIG: {
         if (this.opts.config == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
         this.configSet = td.decode(f.payload);

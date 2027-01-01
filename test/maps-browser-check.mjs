@@ -205,6 +205,53 @@ try {
   const log = await js("document.querySelector('#log')?.textContent ?? ''");
   assert.ok(/a map for arena-test was saved/.test(log) && !/10\.000|20\.000|"lat"/.test(log), 'a place in the log');
   ok('saved on the goggles, the first in use at once; saved again over itself; a new name asks; used, opened, deleted; refused while armed');
+  // which saved one a map is, is the map's own: not of another begun during the save, nor of one Undo brings back
+  const begun = async () => { await look(); await tap(0.5, 0.85); await pick('safe'); await tap(0.5, 0.55); assert.equal((await c()).things.length, 1); };
+  const asks = async (what) => {
+    await press('Save');
+    await until("document.querySelector('#cb-gog-dialog').open || /saved\\.$/.test(document.querySelector('#cb-say').textContent)", 5000, 'the save');
+    assert.deepEqual([await js("document.querySelector('#cb-gog-dialog').open"), await text('#cb-gog-title')], [true, 'Replace MAP?'], what);
+  };
+  await js("document.querySelector('#cb-new').click()");
+  await begun();
+  await js("document.querySelector('#cb-save').click(); document.querySelector('#cb-new').click()");
+  await saved('MAP');
+  const first = (await ours())[2];
+  assert.ok(first);
+  await begun();
+  await asks('another map, begun during the save, over the one saved');
+  await press('Keep both');
+  await saved('MAP');
+  assert.deepEqual([Object.keys(await ours()), (await ours())[2]], [['1', '2', '3'], first]);
+  await js("document.querySelector('#cb-new').click()");
+  await begun();
+  await js("document.querySelector('#cb-gog-list [data-id=\"2\"] [aria-label=\"Open MAP\"]').click()");
+  await until("/^Opened MAP/.test(document.querySelector('#cb-say').textContent) && !fpvosCourses.gog.work", 5000, 'opened');
+  await js("document.querySelector('#cb-undo').click()");
+  await asks('the map from before Open, over the one opened');
+  await press('Cancel');
+  await js("document.querySelector('#cb-redo').click()");
+  await press('Save');
+  await saved('MAP');
+  assert.deepEqual([Object.keys(await ours()), (await ours())[2]], [['1', '2', '3'], first]);
+  // a number is given again: one Undo brings back is not the map that has its number now
+  for (const id of ['2', '3']) {
+    await js(`document.querySelector('#cb-gog-list [data-id="${id}"] [aria-label="Delete MAP"]').click()`);
+    await until("document.querySelector('#cb-gog-dialog').open", 5000, 'asked to delete');
+    await press('Delete');
+    await until(`!fpvosCourses.gog.work && !document.querySelector('#cb-gog-list [data-id="${id}"]')`, 5000, 'deleted');
+  }
+  await js("document.querySelector('#cb-new').click()");
+  await begun();
+  await press('Save');
+  await saved('MAP');
+  await js("document.querySelector('#cb-new').click(); for (let i = 0; i < 4; i++) document.querySelector('#cb-undo').click()");
+  assert.equal((await c()).things.length, 1);
+  await asks('a map whose saved one was deleted, over the one with its number');
+  await press('Cancel');
+  await press('Open My arena');
+  await until("/^Opened My arena/.test(document.querySelector('#cb-say').textContent) && !fpvosCourses.gog.work", 5000, 'opened');
+  ok('Save replaces, without asking, only the one this map was opened from or saved as: also after New during a save, Undo and Delete');
   assert.equal(await js("[...document.querySelectorAll('#cb-items button')].filter((x) => x.checkVisibility()).length"), 4);
   for (const [name, width, height] of [['computer', 1360, 1000], ['phone', 390, 844]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: name === 'phone' });

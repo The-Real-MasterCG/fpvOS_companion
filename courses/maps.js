@@ -46,10 +46,11 @@ export function parseList(text) {
 }
 export const readList = async (session) => parseList(await readPage(session, PAGE));
 
-// What the mod lets the pilot place (items.js's readMaps); null: nothing this page can make.
+// What the mod lets the pilot place (items.js's readMaps); null: nothing this page can make. (A line of it longer than
+// the goggles' answer can be is "settings not readable": that mod's fault, and no reason to leave out the others.)
 export async function readDecl(session, { mod, which }) {
   let j = null;
-  try { j = JSON.parse(await readPage(session, `${PAGE}/${mod}/${which}`)); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+  try { j = JSON.parse(await readPage(session, `${PAGE}/${mod}/${which}`)); } catch (e) { if (!(e instanceof SyntaxError) && e.message !== 'settings not readable') throw e; }
   return readMaps([j]).find((d) => d.id === which) ?? null;
 }
 // A map's file; items.js's parseMap checks it: it came from the goggles, but may have come to them from anyone.

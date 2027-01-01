@@ -203,6 +203,7 @@ const raised = (g, height, size = g.size) => {
 
 function refresh() {
   const c = course();
+  origin();
   if (state.chosen >= c.gates.length) state.chosen = c.gates.length - 1;
   if (state.thing >= (c.things?.length ?? 0)) state.thing = -1;
   state.point = clamp(state.point, 0, (thing()?.points?.length ?? 1) - 1);
@@ -459,7 +460,7 @@ async function open(file) {
     if (!can('course')) throw new Error('This is a race course, and these goggles take none.');
     setKind('course');
     show(read);
-    gog.from = '';
+    begin();
   } catch (e) { say(e.message, 'error'); }
 }
 // A mod's map: what is made here becomes that one's.
@@ -474,7 +475,7 @@ function openMap(text, { mod, content }) {
   setMode('move');
   fit();
   if (shape && spots().length) startWhole(doc.takeoff, true);
-  gog.from = '';
+  begin();
   say([shape ? 'This map has no place: drag it to your field, then turn it to fit.' : `Opened ${doc.name}.`, ...notes].join(' '));
 }
 // What can be made for the goggles connected: a race course when they take those, and kinds.
@@ -485,7 +486,6 @@ function setKind(key, again = false) {
   endWhole();
   state.kind = key;
   state.chosen = state.thing = -1; state.point = 0; state.ground = null; state.groundSay = '';
-  gog.from = '';
   const draft = takeDraft();
   state.history = new History(draft ?? empty());
   state.item = kind()?.decl.items[0].id ?? '';
@@ -574,11 +574,23 @@ async function exportFile(how) {
 
 // The courses and maps on the goggles connected over USB (goggles.js, maps.js), through app.js's window.fpvosGoggles.
 // kinds: what their mods take, null before they were read; has: whether they take courses; lists: what is on them, by
-// kind: { list, now: the one played }; from: the one this was opened from or saved as.
-const NOTHING = { kinds: null, has: null, lists: {}, from: '', said: '', error: '' };
+// kind: { list, now: the one played }.
+const NOTHING = { kinds: null, has: null, lists: {}, said: '', error: '' };
 const gog = { session: null, work: '', ...NOTHING };
 const unit = () => globalThis.fpvosGoggles;
 const here = () => gog.lists[state.kind] ?? { list: [], now: '' };
+
+// The saved one that what is made here was opened from or saved as: { id, session }. It goes with every step of the
+// history (refresh), so that Undo over New, Open or Import brings it back too: Save replaces that one without asking.
+const origins = new WeakMap();
+const begin = (id = '') => origins.set(course(), { id, session: gog.session });
+function origin() {
+  const { list, at } = state.history;
+  let o = null;
+  for (let i = at; i >= 0 && !o; i--) o = origins.get(list[i]);
+  origins.set(list[at], o ??= { id: '', session: null });
+  return o;
+}
 
 // One thing asked of the goggles; what: said while it goes on. saving: said beside Save, not over the list.
 async function withGoggles(what, fn, saving = false) {
@@ -633,17 +645,17 @@ async function save() {
   const c = course(), k = kind(), key = state.kind, stop = problems.find((p) => p.kind === 'stop');
   if (!spots().length || gog.work) return;
   if (stop) { say(`Not saved. ${stop.text}`, 'error'); return; }
-  const name = cleanName(c.name) || (k ? 'MAP' : 'COURSE');
+  const name = cleanName(c.name) || (k ? 'MAP' : 'COURSE'), its = origin(), from = its.session === gog.session ? its.id : '';
   let there = null, same = true;
   if (!await withGoggles('Saving…', async (s) => {
     if (k) tookMaps(await readMapList(s)); else tookCourses(await readList(s));
     const { list } = gog.lists[key] ?? { list: [] };
-    there = list.find((x) => x.id === gog.from) ?? list.find((x) => x.name === name) ?? null;
+    there = list.find((x) => x.id === from) ?? list.find((x) => x.name === name) ?? null;
     if (there && !k) same = identityText((await readCourse(s, there.id)).course.gates) === identityText(c.gates);
   }, true)) return;
   let over = there;
   const loses = !!there?.best && !same;
-  if (there && (there.id !== gog.from || there.name !== name || loses)) {
+  if (there && (there.id !== from || there.name !== name || loses)) {
     say('');
     const best = !there.best ? '' : same ? ` Its best lap, ${bestText(there.best)}, stays.` : ` Its best lap, ${bestText(there.best)}, is cleared: the gates are not the same.`;
     // the first is the one offered: not the one that clears a best lap
@@ -654,7 +666,7 @@ async function save() {
   await withGoggles('Saving…', async (s) => {
     const after = k ? await sendMap(s, k, formatMap(c, { mod: k.mod, content: k.decl.id, decl: k.decl }), over, (f) => say(`Saving… ${Math.round(f * 100)}%`)) : await sendCourse(s, c, over);
     if (k) tookMaps(after); else tookCourses(after);
-    if (state.kind === key) gog.from = after.id;
+    Object.assign(its, { id: after.id, session: s });   // (this one's, whatever is being made by now)
     say(`${name} saved.`);
     unit().log(k ? `a map for ${k.mod} was saved on the goggles` : 'a course was saved on the goggles');
   }, true);
@@ -663,7 +675,7 @@ const openSaved = (x) => withGoggles(`Opening ${x.name}…`, async (s) => {
   const k = kind();
   if (k) openMap(await readMap(s, k, x.id), { mod: k.mod, content: k.decl.id });
   else { const read = await readCourse(s, x.id); setKind('course'); show(read); }
-  gog.from = x.id;
+  begin(x.id);
 });
 const useMap = (x, k = kind()) => withGoggles('Saving…', async (s) => tookMaps(await chooseMap(s, k, x.id)));
 async function deleteSaved(x) {
@@ -671,7 +683,7 @@ async function deleteSaved(x) {
   if (gog.work || await askGoggles(`Delete ${x.name}?`, `${x.best ? `Its best lap, ${bestText(x.best)}, goes too. ` : ''}To keep a copy, open it and export it first.`, ['Delete']) < 0) return;
   await withGoggles('Deleting…', async (s) => {
     if (k) tookMaps(await deleteMap(s, k, x)); else tookCourses(await deleteCourse(s, x));
-    if (gog.from === x.id) gog.from = '';
+    for (const step of state.history.list) if (origins.get(step)?.id === x.id) origins.set(step, { id: '', session: null });   // (its number is given again)
     gog.said = `${x.name} deleted.`;
     unit().log(k ? `a map for ${k.mod} was deleted from the goggles` : 'a course was deleted from the goggles');
   });
@@ -1056,7 +1068,7 @@ $('cb-name').oninput = () => change({ ...course(), name: $('cb-name').value }, '
 $('cb-name').onblur = () => { const n = cleanName(course().name); if (n !== course().name) change({ ...course(), name: n }, 'name'); $('cb-name').value = n; };
 $('cb-preset').onchange = () => change({ ...course(), preset: $('cb-preset').value });
 $('cb-preset-all').onclick = () => { const p = PRESETS[course().preset]; change({ ...course(), gates: course().gates.map((g) => ({ ...g, ...raised(g, Math.max(g.height, p.height), p.size) })) }); };
-$('cb-new').onclick = () => { if (spots().length || course().takeoff) { endWhole(); state.chosen = state.thing = -1; state.history.set(empty()); refresh(); gog.from = ''; setMode('takeoff'); say(`A new ${kind() ? 'map' : 'course'}. Undo brings the last one back.`); } };
+$('cb-new').onclick = () => { if (spots().length || course().takeoff) { endWhole(); state.chosen = state.thing = -1; state.history.set(empty()); refresh(); begin(); setMode('takeoff'); say(`A new ${kind() ? 'map' : 'course'}. Undo brings the last one back.`); } };
 $('cb-open').onclick = () => $('cb-file').click();
 $('cb-file').onchange = () => { const f = $('cb-file').files[0]; $('cb-file').value = ''; open(f); };
 $('cb-save').onclick = save;

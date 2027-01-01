@@ -34,6 +34,13 @@ test('what the mods take, what is there, and one map of it', async () => {
   await assert.rejects(readMap(session, WHO, '9'), /not on the goggles/);
 });
 
+test('a mod whose own text is too long for an answer: that one is left out, the others can be made', async () => {
+  const { session } = await openSimulatedDevice(getProfile('fpvos-vrx-pro'), { name: 'fpvOS updater', hardware: 'ASCENT_VRX_PRO', config: 'format: 1\npages: maps\n',
+    maps: new MapsGoggle({ 'long-test': { title: 'LONG', content: [{ ...CONTENT[0], about: 'x'.repeat(4100) }] }, 'arena-test': { title: 'ARENA', content: CONTENT } }, {}) });
+  assert.equal(await readDecl(session, { mod: 'long-test', which: 'arenas' }), null);
+  assert.equal((await readDecl(session, WHO)).id, 'arenas');
+});
+
 test('what is not right in a list is left out', () => {
   assert.deepEqual(parseList('most: x\ntakes.a-b.cc: \nmap.a-b.cc.1: 3 0123abcd\nmap.a-b.cc.1: 9 0123abcd\nname.a-b.cc.1: \nwhy.a-b.cc.1: that is not a map\nmap.a-b.cc.../x: 3 0123abcd\nmap.a-b.cc.2: 3 <b>\nmap.no.cc.1: 3 0123abcd\nnow.a-b.cc: 7\nzz\n'),
     { most: 0, kinds: [{ key: 'a-b/cc', mod: 'a-b', which: 'cc', title: 'A-B', name: 'CC', now: '', list: [{ id: '1', name: '1', things: 3, mark: '0123abcd', why: 'that is not a map' }] }] });
