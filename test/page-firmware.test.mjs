@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { airImage } from './fixtures.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const has = (cmd) => spawnSync(cmd, ['--version']).status === 0;
@@ -18,8 +19,8 @@ const sha256 = createHash('sha256').update(card).digest('hex');
 const base = 'https://gist.githubusercontent.com/someone/abc/raw/0123/';
 
 // build-page.sh PAGE with LISTED as its tools/<page>-firmware.json; every
-// download answers with the same bytes (curl faked), and no fpvOS release.
-function build(listed, page = 'next') {
+// download answers with the same bytes (curl faked). RELEASES: the fpvOS releases, each with an Ascent Lite image.
+function build(listed, page = 'next', releases = []) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'next-firmware-'));
   try {
     const tree = path.join(tmp, 'tree'), bin = path.join(tmp, 'bin'), fw = path.join(tmp, 'fw'), out = path.join(tmp, 'out');
@@ -28,7 +29,8 @@ function build(listed, page = 'next') {
     fs.mkdirSync(path.join(tree, 'tools'));
     for (const f of ['build-page.sh', 'make-catalog.mjs']) fs.copyFileSync(path.join(root, 'tools', f), path.join(tree, 'tools', f));
     fs.writeFileSync(path.join(tree, `tools/${page}-firmware.json`), JSON.stringify(listed));
-    fs.writeFileSync(path.join(fw, 'tags'), '');
+    fs.writeFileSync(path.join(fw, 'tags'), releases.map((r) => `${r}\n`).join(''));
+    for (const r of releases) { fs.mkdirSync(path.join(fw, r)); fs.writeFileSync(path.join(fw, r, 'Ascent_H_Sky_18_21_10.img'), airImage()); }
     fs.writeFileSync(path.join(tmp, 'card'), card);
     fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\ncp '${path.join(tmp, 'card')}' "$2"\n`, { mode: 0o755 });
     const run = spawnSync('bash', [path.join(tree, 'tools/build-page.sh'), page, out, fw], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
@@ -72,4 +74,11 @@ test('without it they are copied into the site', { skip }, () => {
 test('a wrong checksum, or one release in two folders, fails the page', { skip }, () => {
   assert.deepEqual(build({ release: 'x', link: true, files: [file({ sha256: '0'.repeat(64) })] }), { failed: true });
   assert.deepEqual(build({ release: 'x', link: true, files: [file(), file({ name: 'b.img.xz', url: 'https://example.com/b.img.xz', card: 'other' })] }), { failed: true });
+});
+
+test('a release the page lists itself stays as listed there once it is an fpvOS release too', { skip }, () => {
+  for (const page of ['live', 'next']) {
+    const { catalog } = build({ release: '2026.12.beta2', link: true, files: [file()] }, page, ['2026.12.beta2.1', '2026.12.beta2', '2026.12.beta1']);
+    assert.deepEqual(catalog.releases.map((r) => [r.release, r.images.length, r.cards?.length ?? 0]), [['2026.12.beta2', 0, 1], ['2026.12.beta1', 1, 0]]);
+  }
 });
