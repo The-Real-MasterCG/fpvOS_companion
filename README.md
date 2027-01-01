@@ -53,7 +53,7 @@ a level until its fix is checked on hardware.
 | Device | Rating |
 | --- | --- |
 | Ascent Lite, Ascent Lite+ | 4 Proven |
-| Ascent VRX Pro | 4 Proven (from an SD card, not this page) |
+| Ascent VRX Pro | 4 Proven (from an SD card, not this page; its update over USB from this page is not run on hardware yet) |
 | BETAFPV P1 Air, P1 AIO, P1 HD VRX (Standard, Nano) | 3 Tested |
 | Skyzone SteadyDigital | 3 Tested |
 | Ascent GT Pro 4W | 2 Boots |
@@ -123,8 +123,10 @@ itself. The app only uses the unit's memory; the page then installs as usual.
 Stock → stock (Ascent signed upgrades, the unlocked VRX downgrade to 17.5.8)
 works on any OS and was hardware-tested; host OS not recorded.
 
-**Not supported:** VRX Pro (it boots fpvOS from an SD card, see the
-[install guide](https://github.com/gehee/fpvOS/blob/main/docs/INSTALL.md)),
+**Not supported:** a first install on the VRX Pro (it boots fpvOS from an SD
+card, see the [install guide](https://github.com/gehee/fpvOS/blob/main/docs/INSTALL.md);
+once on an fpvOS newer than 2026.12.beta2 it updates from this page, on the
+card's second copy, settings and recordings kept: `devices/fpvos-vrx-pro.js`),
 Avatar, L_Gnd and the P1 goggles.
 
 ### AR9311 custom firmware

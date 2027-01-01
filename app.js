@@ -2752,17 +2752,27 @@ const STOCK_RETURN_MORE = Object.freeze({
 });
 const STOCK_SWITCH = new Set(['bank', 'bank-if-kept']);
 // A profile's stockReturn: a kind, or a function of what the unit reports.
+// A unit this page installs nothing on: a VRX Pro whose fpvOS is from before
+// updates over USB (its SD card is written again). The profile's `installs`:
+// false, or what it says of the connected unit.
+const installsNothing = (profile, info) => {
+  const i = profile?.meta.installs;
+  return (typeof i === 'function' ? i(info ?? {}) : i) === false;
+};
 const stockReturnOf = (profile, info) => {
   const r = profile?.meta.stockReturn;
   return (typeof r === 'function' ? r(info ?? {}) : r) ?? null;
 };
 
 // Whether an install keeps the stock on the other bank (banks.js), for the
-// profile's installIssues and stockReturn.
+// profile's installIssues and stockReturn; on a VRX Pro, whether its fpvOS
+// updates the SD card it runs from (the profile's installs).
 async function askBanks() {
   if (!state.session || !state.profile?.meta.readsBanks?.(state.info) || deviceModeOf(state.info) === 'update') return;
   const banks = await readBanks(state.session);
-  log(`banks: ${banks.keepsStock ? `an install keeps the other one (${banks.other})` : 'this fpvOS installs over the other one'}`);
+  log(state.profile.meta.stockReturn === 'card'
+    ? (banks.cardUpdate ? `card: this fpvOS updates over USB (it runs root ${banks.root}, boot ${banks.boot})` : 'card: this fpvOS does not update its card over USB')
+    : `banks: ${banks.keepsStock ? `an install keeps the other one (${banks.other})` : 'this fpvOS installs over the other one'}`);
   state.info = { ...state.info, banks };
 }
 
@@ -2999,8 +3009,8 @@ function render() {
   $('sync-time').disabled = state.busy || state.connecting || !!state.syncing;
   $('clock-note').textContent = state.clockNote ?? clockNote();
   $('mode-restart').disabled = state.busy || state.connecting;
-  $('firmware').hidden = deviceMode === 'bridge' || !!state.stranded || !!state.wrongUnit || state.profile?.meta.installs === false;
-  $('installs-elsewhere').hidden = !(state.profile?.meta.installs === false && deviceMode !== 'bridge');
+  $('firmware').hidden = deviceMode === 'bridge' || !!state.stranded || !!state.wrongUnit || installsNothing(state.profile, state.info);
+  $('installs-elsewhere').hidden = !(installsNothing(state.profile, state.info) && deviceMode !== 'bridge');
   const about = info && state.profile ? state.profile.meta.describe(info) : null;
   const deviceName = about?.model ?? (state.stranded ? `${state.stranded.meta.updateModeModel}, in update mode`
     : state.wrongUnit ? `${state.wrongUnit.is}, on the ${state.wrongUnit.chosen} recovery`
@@ -3207,7 +3217,7 @@ function renderCard({ about, updaterOnly, releases, deviceMode, ready }) {
     : state.stranded ? 'Left in update mode'
     : state.wrongUnit ? 'Not this unit\'s recovery'
     : deviceMode === 'bridge' ? 'In bridge mode'
-    : meta?.installs === false ? 'fpvOS from an SD card'
+    : installsNothing(cardProfile(), state.info) ? 'fpvOS from an SD card'
     : !about ? (state.connecting ? 'Connecting…' : 'Unsupported device')
     : !about.fpvos || updaterOnly ? 'Install fpvOS'
     : latest && fpvosNewer(latest, state.info.sdk) ? 'Update fpvOS' : 'Reinstall fpvOS';

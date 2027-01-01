@@ -4,12 +4,20 @@
 // command, and the profile then asks for a switch to stock first.
 import { CMD, LinkLostError } from './transports/ascent.js';
 
+//
+// The VRX Pro runs fpvOS from its SD card, stock staying on its own flash. An
+// fpvOS that updates that card over USB says "card-update 1" to the same
+// command, and which of the card's two copies it runs from ("root A|B",
+// "boot X|Y": fpvOS's backends/ascent-vrx-pro/card.c); one from before that,
+// or on a card it cannot update, does not.
 export function parseBanks(text) {
   const get = (key) => new RegExp(`^${key} (\\w+)$`, 'm').exec(text)?.[1] ?? null;
-  return { keepsStock: get('keeps-stock') === '1', other: get('other') };
+  const banks = { keepsStock: get('keeps-stock') === '1', other: get('other') };
+  return get('card-update') === '1' ? { ...banks, cardUpdate: true, root: get('root'), boot: get('boot') } : banks;
 }
 
-// { keepsStock, other: 'stock' | 'fpvos' | 'none' | null }. Whatever is not a
+// { keepsStock, other: 'stock' | 'fpvos' | 'none' | null }, and on a card that
+// updates over USB { cardUpdate: true, root, boot }. Whatever is not a
 // clear yes counts as an updater that does not keep it.
 export async function readBanks(session) {
   try {

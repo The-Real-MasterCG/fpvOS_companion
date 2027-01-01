@@ -43,7 +43,7 @@ const HARDWARE = {
     usb: { usbVendorId: 0x1d6b, usbProductId: 0x0104 } },
   'fpvos-draco-air': { info: { ...FPVOS_INFO, hardware: 'DRACO_AIR_SKY', serial: 'fpvos-draco-air' },
     usb: { usbVendorId: 0x1d6b, usbProductId: 0x0104 } },
-  // installed from an SD card: Tools only (its device mode and clock)
+  // installed from an SD card; updated from here by an fpvOS that keeps two copies on it (vrx-pro-update.test.mjs)
   'fpvos-vrx-pro': { info: { ...FPVOS_INFO, hardware: 'ASCENT_VRX_PRO', serial: 'fpvos-ascent-vrx-pro' },
     usb: { usbVendorId: 0x1d77, usbProductId: 0xa4a2 } },
 };
@@ -82,7 +82,7 @@ test('the registry holds exactly the supported boards, each with a complete defi
     assert.equal(typeof p.meta.identity.matches, 'function', `${id} identity`);
     assert.equal(typeof p.meta.image.parse, 'function', `${id} image.parse`);
     assert.equal(typeof p.meta.image.detect, 'function', `${id} image.detect`);
-    // a board this page installs nothing on (the VRX Pro) has neither
+    // a board this page installs nothing on has neither (none now: the VRX Pro's fpvOS says whether it updates)
     if (p.meta.installs !== false) {
       assert.ok(p.meta.notices?.flash, `${id} flash notice`);
       assert.ok(p.stages && Array.isArray(p.stages.flash) && p.stages.flash.length, `${id} flash stages`);

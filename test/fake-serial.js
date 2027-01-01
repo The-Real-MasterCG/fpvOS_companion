@@ -23,6 +23,7 @@
   const installFailure = params.has('installFailure');
   const VID = type === 'air' ? 0x1d76 : 0x1d75;
   // p1gnd: a P1 ground unit on fpvOS's updater; vrxpro: a VRX Pro running fpvOS from its card
+  // (?card: an fpvOS that updates that card over USB; without it, one from before that)
   let custom = type === 'fpvos' || type === 'p1' || type === 'p1gnd' || type === 'vrxpro';
   const stockP1 = type === 'p1stock' || type === 'sdstock';   // a stock P1 / SteadyDigital on its Sirius serial port, not yet fpvOS
   const stockPid = type === 'sdstock' ? 0x0210 : 0x0101;
@@ -192,6 +193,11 @@
           if (!refused) reboot(request === 'bridge' ? 'bridge' : this.mode === 'bridge' && params.get('modeLag') ? 'unbridging' : 'normal');
           return;
         }
+        // a VRX Pro on an fpvOS from before updates over USB: its helper refuses update mode
+        if (type === 'vrxpro' && !params.has('card') && request === 'clean') {
+          fake.rebootPayloads.push(request);
+          return this.send(f, this.struct(68, (i32, str) => { i32(0, -1); str(4, 'fpvos-update: no update over USB on this board'); }));
+        }
         if (this.custom && wrongReason && request === 'clean') {
           fake.rebootPayloads.push(request);
           return this.send(f, this.struct(68, (i32, str) => { i32(0, -1); str(4, wrongReason); }));
@@ -268,6 +274,8 @@
         }));
         if (!failed && this.status >= 100) {
           firmware = this.nextFirmware;
+          // a VRX Pro's card: the update went on the other copies, which the next start takes
+          if (type === 'vrxpro') fake.cardCopy = (fake.cardCopy ?? 0) ^ 1;
           if (gtpro && fake.kept) fake.kept = ['gtpro-settings 1', 'unit 0123456789abcdef', 'fresh yes', 'autostart on', 'end', ''].join('\n');
           if (type === 'air' && !gtpro) {
             if (params.get('installsFpvos')) fake.fpvosInstalled = params.get('installsFpvos');
@@ -288,6 +296,12 @@
         return this.send(f, this.struct(68, (i32, str) => {
           i32(0, 0); str(4, f.cmd === C.SET_TIME ? params.get('noBatteryClock') ? 'set until power-off: no battery clock' : 'set, and kept by the battery clock' : 'OK');
         }));
+      }
+      // a VRX Pro's card (banks.js): ?card says it updates over USB, and the copies fpvOS runs from
+      if (f.cmd === C.BANKS && type === 'vrxpro') {
+        if (!params.has('card')) return this.send(f, this.struct(68, (i32, str) => { i32(0, -1); str(4, 'enter clean mode first'); }));
+        const copy = fake.cardCopy ?? 0;
+        return this.send(f, Uint8Array.from([0, 0, 0, 0, ...new TextEncoder().encode(`keeps-stock 1\ncard-update 1\nroot ${'AB'[copy]}\nboot ${'XY'[copy]}\n`)]));
       }
       // ?banks=stock|fpvos: an fpvOS that keeps stock's bank (banks.js), and what that holds
       if (f.cmd === C.BANKS && params.has('banks') && !fake.stockBooted) {

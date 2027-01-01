@@ -250,8 +250,171 @@ export class SimLink {
   }
 }
 
-export async function openSimulatedDevice(profile, opts = {}, log) {
-  const unit = new SimUnit(opts), link = new SimLink(unit);
+// A Caddx Ascent VRX Pro running fpvOS from its SD card, as fpvOS's own updater
+// answers (fpvos-update's receiver.c with the ascent-vrx-pro backend, card.c):
+// not stock's dialect. It takes an update of the card while fpvOS runs, on the
+// copy it is not running from, and starts that copy at its next restart.
+//   cardUpdate: false   an fpvOS from before updates over USB (2026.12.beta2)
+//   cardRefuses: TEXT   a card it cannot update, and why
+//   installFails: TEXT  the write fails with that reason (nothing is switched)
+//   staysOld: true      it restarts into the copy it ran before
+//   goneAt: N           its cable pulled at that percent of the write
+const CARD_BOARD = 1448237136, CARD_NAMES = ['manifest', 'boot.fit', 'rootfs.xz'], CARD_LIMITS = [4096, 33554432, 201326592];
+const CARD_PHASES = [[3, 'checking the update'], [8, 'writing the boot image'], [40, 'writing the system'],
+  [75, 'checking what the card holds'], [88, 'copying the settings'], [95, 'switching to the new system']];
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+
+// What card.c makes of an update: null, or why it does not take it.
+export function cardUpdateProblem(data) {
+  const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (data.length < 512 || td.decode(data.subarray(0, 8)) !== 'FPVOSUP1' || v.getUint32(8, true) !== 1
+    || v.getUint32(12, true) !== CARD_BOARD || v.getUint32(16, true) !== data.length || v.getUint32(20, true) !== 3
+    || v.getUint32(88, true) !== 0) return 'not an update for this unit';
+  const parts = [];
+  for (let i = 0, at = 512; i < 3; i++) {
+    const o = 96 + 104 * i, size = v.getUint32(o + 32, true);
+    const name = td.decode(data.subarray(o, o + 32)).replace(/\0.*$/s, '');
+    if (name !== CARD_NAMES[i] || !size || size > CARD_LIMITS[i] || at + size > data.length) return 'not an update for this unit';
+    const part = data.subarray(at, at + size);
+    if (sha256(part) !== td.decode(data.subarray(o + 36, o + 100))) return `the update is damaged (${name})`;
+    parts.push(part); at += size;
+  }
+  const text = td.decode(parts[0]);
+  const get = (key) => new RegExp(`^${key} (\\S+)$`, 'm').exec(text)?.[1];
+  if (!text.startsWith('fpvos-card-update 1\n') || get('boot-size') !== String(parts[1].length)
+    || get('boot-sha256') !== sha256(parts[1]) || !/^\d+$/.test(get('root-size') ?? '')
+    || !/^[a-f0-9]{64}$/.test(get('root-sha256') ?? '')) return 'the update\'s manifest does not match its parts';
+  // an xz stream: the root is unpacked onto the card, and its hash checked there
+  if (parts[2].length < 12 || !parts[2].subarray(0, 6).every((n, i) => n === [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0][i])) return 'the system in the update did not unpack';
+  return null;
+}
+
+export class SimCardUnit {
+  constructor(opts = {}) {
+    this.opts = { version: '2026.12.beta2', installed: 'a'.repeat(64), cardUpdate: true, root: 'A', boot: 'X', bootMs: 50, ...opts };
+    this.mode = 'normal';        // or 'clean': kestrel stopped, an update may come
+    this.present = true;
+    this.link = null;
+    this.parser = new FrameParser({ maxPayload: 4 << 20 });
+    this.received = [];
+    this.file = null;
+    this.install = null;         // { step } while it writes, { done } or { failed } after
+    this.pending = null;         // the copy the next restart starts: { installed, root, boot }
+    this.restarts = 0;
+  }
+
+  receive(bytes) {
+    for (const f of this.parser.push(bytes)) {
+      if (!f.crcOk) throw new Error(`sim: bad CRC from host on ${f.cmd}`);
+      this.received.push(f.cmd);
+      this.handle(f);
+    }
+  }
+
+  reply(f, payload = new Uint8Array(0)) {
+    const out = encodeFrame({ cmd: f.cmd, seq: f.seq, payload, type: 2 });
+    const link = this.link;
+    this.sending = (this.sending ?? Promise.resolve()).then(() => sleep(1)).then(() => link?.deliver(out));
+  }
+
+  ack(f, status, text) { this.reply(f, struct(68, ({ i32, str }) => { i32(0, status); str(4, text); })); }
+
+  handle(f) {
+    const o = this.opts;
+    switch (f.cmd) {
+      case CMD.FIND_DEVICE:
+        return this.reply(f, struct(300, ({ i32, str }) => {
+          i32(0, 1 << 20); str(4, o.version); str(36, 'fpvOS updater'); str(68, 'caddx,ascent-vrx-pro');
+          str(104, o.installed ?? 'fpvOS unsigned development updates'); str(168, 'fpvos-ascent-vrx-pro'); str(200, 'ASCENT_VRX_PRO');
+          str(236, this.mode === 'clean' ? 'clean RAM mode' : 'normal mode');
+        }));
+      case CMD.REBOOT: {
+        const request = td.decode(f.payload).replace(/\0.*$/s, '');
+        if (this.install?.step != null) return this.ack(f, -1, 'Update operation active; query status');
+        if (request === 'clean' || request === 'update') {
+          // the helper's clean: the card is looked at before anything is stopped
+          if (!o.cardUpdate) return this.ack(f, -1, 'fpvos-update: no update over USB on this board');
+          if (o.cardRefuses) return this.ack(f, -1, o.cardRefuses);
+          if (this.pending) return this.ack(f, -1, 'an update is already installed: restart the goggles first');
+          this.mode = 'clean';
+          return this.ack(f, 0, 'OK');
+        }
+        if (request === 'reboot' || request === '' || request === 'normal' && this.mode === 'clean') {
+          this.ack(f, 0, request === 'normal' ? 'rebooting into normal mode' : 'rebooting');
+          return this.reboot();
+        }
+        return this.ack(f, 0, 'OK');   // bridge, normal: fpvOS_usb's modes, no restart here
+      }
+      case CMD.BANKS:
+        // an fpvOS without the card backend has no such command
+        if (!o.cardUpdate) return this.ack(f, -1, 'enter clean mode first');
+        if (o.cardRefuses) return this.ack(f, -1, 'the booted bank is unknown');
+        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(`keeps-stock 1\ncard-update 1\nroot ${o.root}\nboot ${o.boot}\n`)]));
+      case CMD.REMOTE_UPGRADE:
+        if (this.mode !== 'clean') return this.ack(f, -1, 'enter clean mode first');
+        this.file = null; this.install = null;
+        return this.ack(f, 0, 'OK');
+      case CMD.FILE_START: {
+        if (this.mode !== 'clean') return this.ack(f, -1, 'enter clean mode first');
+        const p = f.payload, v = new DataView(p.buffer, p.byteOffset);
+        const s = (off, len) => td.decode(p.subarray(off, off + len)).replace(/\0.*$/s, '');
+        this.file = { md5: s(0, 64), length: v.getInt32(64, true), path: s(72, 128), chunks: [], got: 0 };
+        if (!['/tmp/pc/fpvos.fwu', '/tmp/pc/fpvos.verify'].includes(this.file.path) || this.file.length < 512
+          || this.file.length > 234885632 + 512) { this.file = null; return this.ack(f, -1, 'invalid size or destination'); }
+        return this.ack(f, 0, 'OK');
+      }
+      case CMD.FILE_DATA: {
+        if (!this.file) return this.ack(f, -1, 'enter clean mode first');
+        this.file.chunks.push(f.payload); this.file.got += f.payload.length;
+        return this.reply(f, struct(80, ({ i32, str }) => { i32(0, f.payload.length); i32(4, this.file.got); i32(8, this.file.length); str(16, 'OK'); }));
+      }
+      case CMD.FILE_END: {
+        const data = new Uint8Array(Buffer.concat(this.file.chunks));
+        const ok = data.length === this.file.length && createHash('md5').update(data).digest('hex') === this.file.md5;
+        this.install = ok ? { step: 0, data } : { failed: 'MD5 mismatch' };
+        return this.reply(f, struct(80, ({ i32, str }) => {
+          i32(4, data.length); i32(8, this.file.length); i32(12, ok ? 0 : -1); str(16, ok ? 'transfer verified; query status' : 'MD5 mismatch');
+        }));
+      }
+      case CMD.UPGRADE_STATUS: {
+        const i = this.install;
+        const say = (percent, status, text) => this.reply(f, struct(72, ({ i32, str }) => { i32(0, percent); i32(4, status); str(8, text); }));
+        if (!i) return say(0, 0, this.mode === 'clean' ? 'clean RAM mode' : 'normal mode');
+        if (i.failed) return say(0, -1, i.failed);
+        if (i.done) return say(100, 4, 'installed: restart to run it');
+        const [percent, text] = CARD_PHASES[i.step];
+        // the update is checked first, and a bad one writes nothing
+        const why = i.step === 0 ? cardUpdateProblem(i.data) : i.step === 2 ? o.installFails : null;
+        if (why) { this.install = { failed: why }; return say(0, -1, why); }
+        if (o.goneAt && percent >= o.goneAt) { this.present = false; setTimeout(() => this.link?.lost(), 5); return undefined; }
+        if (++i.step === CARD_PHASES.length) {
+          // the table is switched: the next restart starts the other copy
+          this.pending = { installed: sha256(i.data), root: o.root === 'A' ? 'B' : 'A', boot: o.boot === 'X' ? 'Y' : 'X',
+            version: /^version (\S+)$/m.exec(td.decode(i.data.subarray(512, 512 + 4096)))?.[1] ?? o.version };
+          this.install = { done: true };
+        }
+        return say(percent, 3, text);
+      }
+      default:
+        return this.reply({ ...f, cmd: CMD.UNKNOWN });
+    }
+  }
+
+  reboot() {
+    setTimeout(() => {
+      this.present = false;
+      this.link?.lost();
+      setTimeout(() => {
+        if (this.pending && !this.opts.staysOld) Object.assign(this.opts, this.pending);
+        this.pending = null; this.install = null; this.file = null;
+        this.mode = 'normal'; this.restarts++; this.present = true;
+      }, this.opts.bootMs);
+    }, 10);
+  }
+}
+
+export async function openSimulatedDevice(profile, opts = {}, log, Unit = SimUnit) {
+  const unit = new Unit(opts), link = new SimLink(unit);
   await link.open();
   const session = profile.transport.protocol.createSession(link, log, profile.transport);
   return { unit, link, session, info: await session.deviceInfo() };

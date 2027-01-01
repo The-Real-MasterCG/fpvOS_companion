@@ -50,7 +50,7 @@ async function reconnect(ctx, usb = ctx.profile.meta.usb, matches = ctx.profile.
 
 export async function FPVOS_PREPARE(ctx) {
   if (ctx.plan.bootstrapSelected) await AR9311_BOOTSTRAP(ctx);
-  ctx.step('clean', 0.02, 'Preparing fpvOS RAM recovery');
+  ctx.step('clean', 0.02, ctx.profile.meta.prepareText ?? 'Preparing fpvOS RAM recovery');
   const detail = await restart(ctx, 'clean');
   const info = detail.startsWith('rebooting into ') ? await reconnect(ctx) : await ctx.session.deviceInfo();
   if (!ctx.profile.meta.identity.matches(info) || info.detail !== 'clean RAM mode') throw new Error('fpvOS clean recovery identity was not verified.');

@@ -323,7 +323,7 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   const shown = await js("[...document.querySelectorAll('#file-meta dt')].find(e => e.textContent === 'MD5').nextElementSibling.textContent");
   const expectedMd5 = createHash('md5').update(fs.readFileSync(source)).digest('hex');
   if (shown !== expectedMd5) throw new Error(`${name}: page shows md5 ${shown}, image is ${expectedMd5}`);
-  if (!await js(`document.querySelector('#profile-hint').textContent.includes(${JSON.stringify(profile === 'ascent-vrx' ? 'Ascent VRX · Stock' : profile === 'fpvos-ar9311' ? 'Ascent VRX · fpvOS' : profile === 'fpvos-p1-air' ? 'BETAFPV P1 Air · fpvOS' : 'Ascent Lite')})`)) {
+  if (!await js(`document.querySelector('#profile-hint').textContent.includes(${JSON.stringify(profile === 'ascent-vrx' ? 'Ascent VRX · Stock' : profile === 'fpvos-ar9311' ? 'Ascent VRX · fpvOS' : profile === 'fpvos-p1-air' ? 'BETAFPV P1 Air · fpvOS' : profile === 'fpvos-vrx-pro' ? 'Ascent VRX Pro · fpvOS' : 'Ascent Lite')})`)) {
     throw new Error(`${name}: wrong detected hardware profile`);
   }
   await until("!document.querySelector('#flash').disabled", 5000, 'flash enabled');
@@ -341,6 +341,7 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   if (profile === 'ascent-vrx' && !/external DC power/.test(notice)) throw new Error('VRX confirmation lacks its power/update policy');
   if (unlock && !/0\.0\.0/.test(notice)) throw new Error('unlock confirmation lacks the version overlay policy');
   if (bootstrap && !/RAM updater/.test(notice)) throw new Error('bootstrap confirmation lacks its experimental preparation policy');
+  if (profile === 'fpvos-vrx-pro' && !/SD card in/.test(notice)) throw new Error('VRX Pro confirmation does not say to keep the SD card in');
   await shot(`${name}-confirm`);
   await js("document.querySelector('#ask-ok').click()");
   let reselects = 0;
@@ -374,7 +375,7 @@ async function scenario(name, query, { reselect, file = img, source = img, profi
   if (r.mode !== 'normal') fail.push(`unit ends in ${r.mode} mode`);
   if (reselect && r.requested < (bootstrap ? 1 : 2)) fail.push(`missing port reselection (${r.requested})`);
   if (!reselect && r.requested) fail.push('asked for the port without need');
-  const expectedName = sentAs ?? (profile === 'fpvos-p1-air' ? 'fpvos.fwu' : path.basename(source));
+  const expectedName = sentAs ?? (['fpvos-p1-air', 'fpvos-vrx-pro'].includes(profile) ? 'fpvos.fwu' : path.basename(source));
   if (r.remotePath !== `/tmp/pc/${expectedName}`) fail.push(`wrong remote filename: ${r.remotePath}`);
   if (unlock && (r.starts.length !== 3 || r.reboots[0] !== 'normal' || r.cmds.filter(c => /FILE_END/.test(c)).length !== 1)) fail.push('unlock staging/reboot/update trigger order was wrong');
   if (bootstrap && (r.starts.length !== 4 || r.starts[0] !== '/usrdata/fpvos-update' || r.starts[1] !== '/usrdata/fpvos-bootstrap.sh'
@@ -1086,7 +1087,33 @@ async function deviceModes() {
   return fail;
 }
 
-// The VRX Pro on fpvOS: no install here (an SD card), its Tools open with
+// The VRX Pro on an fpvOS that updates its SD card over USB: the install card
+// in place of the note, and an update of its own carried through, onto the
+// card's other copies.
+async function vrxProUpdate() {
+  console.log('--- VRX Pro on fpvOS: updated over USB, on the card it runs from');
+  const fail = [];
+  await connectedPage('?device=vrxpro&card');
+  const s = await js(`({ firmware: !document.querySelector('#firmware').hidden, note: !document.querySelector('#installs-elsewhere').hidden,
+    title: document.querySelector('#device-title').textContent, stock: document.querySelector('#stock-return-note').textContent,
+    clock: !document.querySelector('#clock').hidden })`);
+  if (!s.firmware || s.note || !/^(Update|Reinstall) fpvOS$/.test(s.title) || !/SD card/.test(s.stock) || !s.clock) fail.push(`VRX Pro that updates: ${JSON.stringify(s)}`);
+  // another board's bundle is not taken
+  await chooseFile(fwu);
+  await until("document.querySelectorAll('#checks li[data-level=error]').length > 0", 10000, 'another board refused');
+  if (!await js("document.querySelector('#flash').disabled")) fail.push('VRX Pro: another board\'s bundle may be flashed');
+  fail.push(...await scenario('vrx-pro-update', '?device=vrxpro&card', { reselect: false, file: vrxProFwu, source: vrxProFwu, profile: 'fpvos-vrx-pro' }));
+  const after = await js(`({ copy: window.__fake.cardCopy, reboots: window.__fake.rebootPayloads, starts: window.__fake.starts,
+    firmware: !document.querySelector('#firmware').hidden, note: !document.querySelector('#installs-elsewhere').hidden })`);
+  // checked first without a restart (clean), sent once, then one restart; it runs from the other copies
+  if (after.copy !== 1 || String(after.reboots) !== 'clean,reboot' || String(after.starts) !== '/tmp/pc/fpvos.fwu' || !after.firmware || after.note) {
+    fail.push(`VRX Pro after its update: ${JSON.stringify(after)}`);
+  }
+  return fail;
+}
+
+// The VRX Pro on an fpvOS from before updates over USB: no install here (its
+// SD card is written once more), its Tools open with
 // Clock, Device mode and how stock comes back; bridge mode not kept.
 async function vrxProTools() {
   console.log('--- VRX Pro on fpvOS: Tools only (clock, device mode), no install');
@@ -1098,6 +1125,7 @@ async function vrxProTools() {
     stock: document.querySelector('#stock-return-note').textContent, switch: !document.querySelector('#stock-switch').hidden })`);
   if (s.name !== 'Caddx Ascent VRX Pro' || s.firmware || !s.note || !s.stockRow || !s.clock || !s.modes || s.switch
     || !/SD card/.test(s.stock)) fail.push(`VRX Pro: ${JSON.stringify(s)}`);
+  if (!/once more/.test(await js("document.querySelector('#installs-elsewhere').textContent"))) fail.push('VRX Pro: the note does not say to write the card once more');
   await shot('vrx-pro-tools');
   await js("document.querySelector('#sync-time').click()");
   await until("/^Set [0-9].* · kept by the battery clock$/.test(document.querySelector('#clock-note').textContent)", 8000, 'VRX Pro clock set');
@@ -2327,6 +2355,9 @@ fwuParts.forEach((p,i) => { const at=96+104*i; fwuHeader.write(['kernel.img','as
   fwuHeader.writeUInt32LE(p.length,at+32); fwuHeader.write(createHash('sha256').update(p).digest('hex'),at+36); });
 fwuHeader.writeUInt32LE(crc32(fwuHeader),508); fs.writeFileSync(fwu,Buffer.concat([fwuHeader,...fwuParts]));
 
+// an update of the VRX Pro's SD card, made by fpvOS's packer from made-up data
+const vrxProFwu = path.join(root, 'test/fixtures/vrx-pro/fpvos-ascent-vrxpro-2026.12.test1.fwu');
+
 const p1Fwu = path.join(out, 'fpvos-p1-air.fwu');
 const p1Header = Buffer.from(fwuHeader);
 p1Header.writeUInt32LE(1345409867, 12);
@@ -2409,7 +2440,7 @@ try {
   const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36';
   await cdp('Emulation.setUserAgentOverride', { userAgent: LINUX_UA });
   // ONLY=exportView,unifiedRecording runs those scenarios alone
-  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand };
+  const ONLY = { nexusX5, preparationBlockedOffLinux: () => preparationBlockedOffLinux(LINUX_UA), catalogInstall, catalogInstallStillStock, gtPro, gtProBack, gtProStock, gtProKept, overFpvos, exportView, unifiedRecording, configuration, arSettings, wifiSettings, unitChoice, flowFileNotCarriedOver, oneQuestion, stockCardKept, galleryUnits, saveLogs, staleBootstrap, portHeld, connectByHand, vrxProUpdate, vrxProTools };
   if (process.env.ONLY) {
     for (const n of process.env.ONLY.split(',')) {
       if (!ONLY[n]) throw new Error(`ONLY: no scenario ${n} (${Object.keys(ONLY).join(', ')})`);
@@ -2479,6 +2510,7 @@ try {
   failures.push(...await stockReturn());
   failures.push(...await syncTime());
   failures.push(...await vrxProTools());
+  failures.push(...await vrxProUpdate());
   failures.push(...await configuration());
   failures.push(...await arSettings());
   failures.push(...await wifiSettings());

@@ -34,7 +34,8 @@ import { prepareFirmware } from '../flasher.js';
 // /preview1/ page (2026.12.beta1-fe529882, November 2026): the Ascent Lite
 // (since beta3), the Ascent VRX on stock and on fpvOS, the BETAFPV P1 Air and
 // ground units, the Skyzone SteadyDigital; and the P1 AIO and the HGLRC Draco VRX
-// (December 2026). The VRX Pro installs from a card.
+// (December 2026). The VRX Pro installs from a card; its update over USB
+// (fpvos-ascent-vrxpro-VERSION.fwu) is not proven on hardware yet.
 const PROVEN = new Set(['ascent-air', 'ascent-vrx', 'fpvos-ar9311', 'fpvos-p1-air', 'fpvos-p1-gnd', 'fpvos-steadydigital',
   'fpvos-p1-aio', 'fpvos-draco']);
 // --every-board: every device this page has an image for, proven or not - the
