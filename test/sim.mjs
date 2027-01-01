@@ -158,12 +158,13 @@ export class SimUnit {
       // kestrel-gnd keeps them: only when opts.config (its "current") is set.
       case CMD.GET_CONFIG:
         if (this.opts.config == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
-        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.ar?.shown ?? this.opts.config)]));
+        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.ar?.shown ?? this.opts.courses?.shown ?? this.opts.config)]));
       case CMD.SET_CONFIG: {
         if (this.opts.config == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
         this.configSet = td.decode(f.payload);
-        // opts.ar: its AR page (ar-goggle.mjs)
-        const said = this.opts.ar?.set(this.configSet) ?? null;
+        // opts.ar: its AR page (ar-goggle.mjs); opts.courses: its AR courses (courses-goggle.mjs)
+        const did = [this.opts.ar, this.opts.courses].map((p) => p?.set(this.configSet) ?? null).filter((x) => x !== null);
+        const said = did.length ? did.find(Boolean) ?? '' : null;
         if (said !== null) return this.reply(f, struct(68, ({ i32, str }) => { i32(0, said ? -1 : 0); str(4, said || 'OK'); }));
         const refuse = this.opts.configRefuse?.(this.configSet);
         if (!refuse) {

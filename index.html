@@ -568,8 +568,8 @@
   .config-tabs button:hover { color: var(--text); }
   .config-tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
   /* Wide views: Configuration and Gallery use the screen; the others stay a column */
-  body[data-view="configure"] main, body[data-view="gallery"] main { max-width: 1280px; }
-  body[data-view="configure"] header.top .in, body[data-view="gallery"] header.top .in { max-width: 1248px; }
+  body[data-view="configure"] main, body[data-view="gallery"] main, body[data-view="courses"] main { max-width: 1280px; }
+  body[data-view="configure"] header.top .in, body[data-view="gallery"] header.top .in, body[data-view="courses"] header.top .in { max-width: 1248px; }
   #configure .lead { max-width: 640px; }
   /* the HUD editor, wide: each blade's pickers beside the preview */
   @media (min-width: 1100px) {
@@ -750,6 +750,7 @@
 </style>
 <link rel="stylesheet" href="export/export.css">
 <link rel="stylesheet" href="report/report.css">
+<link rel="stylesheet" href="courses/courses.css">
 </head>
 <body>
 <header class="top"><div class="in">
@@ -812,6 +813,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
         <span class="function-name">Configuration</span>
         <p>Change the settings of goggles running fpvOS: what each spot of the Canopy HUD shows, or hide it.</p>
+        <span class="function-go">Open →</span>
+      </a>
+      <a class="function" href="#courses" id="go-courses">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="15" r="4.5"/><circle cx="17.5" cy="7.5" r="3.5"/><path d="M7 15c5 0 7-3 10.5-7.5"/></svg>
+        <span class="function-name">Course Builder</span>
+        <p>Put AR gates on a map, with their heights and headings, for the Ascent VRX Pro's AR Gates.</p>
         <span class="function-go">Open →</span>
       </a>
       <a class="function" href="#diagnostics" id="go-diagnostics">
@@ -950,6 +957,9 @@
 
   <!-- Gallery: the receiver's recordings, exported with the HUD drawn in (export/export-view.js builds it). -->
   <div id="gallery" data-view="gallery" hidden></div>
+
+  <!-- Course Builder: AR gates put on a map (courses/courses-view.js builds it). -->
+  <div id="courses" data-view="courses" hidden></div>
 
   <!-- Diagnostics: the logs a bug report needs, saved as one .zip (report/report-view.js builds it). -->
   <div id="diagnostics" data-view="diagnostics" hidden></div>
@@ -1267,5 +1277,6 @@
 <script type="module" src="app.js"></script>
 <script type="module" src="export/export-view.js"></script>
 <script type="module" src="report/report-view.js"></script>
+<script type="module" src="courses/courses-view.js"></script>
 </body>
 </html>

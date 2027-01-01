@@ -49,6 +49,11 @@ def version_site(site, revision):
                         '<link rel="stylesheet" href="report/report.css">'):
         if html.count(unversioned) == 1:
             html = html.replace(unversioned, unversioned.replace('"report/', f'"{prefix}/report/'))
+    # Course Builder (courses/): the same.
+    for unversioned in ('<script type="module" src="courses/courses-view.js"></script>',
+                        '<link rel="stylesheet" href="courses/courses.css">'):
+        if html.count(unversioned) == 1:
+            html = html.replace(unversioned, unversioned.replace('"courses/', f'"{prefix}/courses/'))
     # The footer names the commit this page was deployed from.
     commit = '<span id="site-commit"></span>'
     if html.count(commit) == 1:

@@ -12,7 +12,12 @@ of the same page (the address's `#`), over one connection to the unit:
 - **Configuration** (`#configure`): the settings of goggles and receivers
   running fpvOS, read from the unit and sent back. First, the Canopy HUD
   layout: what each spot of the HUD shows, or nothing (`hud-config.js`). On
-  goggles with AR, also its settings (`ar-config.js`).
+  goggles with AR, also its AR and Wi-Fi settings (`ar-config.js`).
+- **Course Builder** (`#courses`): puts AR gates on a map and saves the course
+  file the Ascent VRX Pro's AR Gates reads (`courses/`), or, with goggles whose
+  fpvOS takes them, sends, opens and deletes courses over USB
+  (`courses/goggles.js`). The map is in 3D, with the gates at
+  their heights (`courses/ground3d.js`). It needs no unit, and loads no map before one is chosen.
 - **Flasher** (`#flasher`): installs, updates and returns to stock. The page
   checks the image, then talks to the updater already on the device, which
   does the flashing itself. The rest of this file is mostly about it.

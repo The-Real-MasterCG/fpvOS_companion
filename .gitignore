@@ -15,3 +15,6 @@ test-firmware
 
 # The desktop app for a page served from localhost (prepare-support.js), not committed
 recovery-app/
+
+# The Course Builder's Esri key (courses/sources.js): the Pages workflow writes it from the ESRI_KEY secret
+esri-key.json

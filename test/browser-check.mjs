@@ -1145,11 +1145,11 @@ async function configuration() {
   const top = await js("({ name: document.querySelector('#header-unit-name').firstChild.textContent, firmware: document.querySelector('#header-unit-firmware').textContent, button: document.querySelector('#header-connect .label').textContent, strip: !!document.querySelector('#home-connect, #home-disconnect') })");
   if (top.name !== 'Caddx Ascent VRX' || !/^Runs fpvOS/.test(top.firmware) || top.button !== 'Disconnect' || top.strip) fail.push(`home: top bar ${JSON.stringify(top)}`);
   await shot('companion-home');
-  // the cards shown, in the order the page has them: Gallery, Configuration, Diagnostics, Flasher
+  // the cards shown, in the order the page has them: Gallery, Configuration, Course Builder (needs no unit), Diagnostics, Flasher
   const cards = () => js("[...document.querySelectorAll('nav.functions a.function')].filter((a) => a.checkVisibility()).map((a) => a.id).join()");
-  if (await cards() !== 'go-gallery,go-configure,go-diagnostics,go-flasher') fail.push(`home, fpvOS receiver: cards ${await cards()}`);
+  if (await cards() !== 'go-gallery,go-configure,go-courses,go-diagnostics,go-flasher') fail.push(`home, fpvOS receiver: cards ${await cards()}`);
   // an air unit on fpvOS: Configuration (its Unit tab) and the Flasher; a unit on stock: only the Flasher
-  for (const [query, want] of [['?airFpvos=2026.11.beta1', 'go-configure,go-flasher'], ['?device=air', 'go-flasher'], ['?device=vrx', 'go-flasher']]) {
+  for (const [query, want] of [['?airFpvos=2026.11.beta1', 'go-configure,go-courses,go-flasher'], ['?device=air', 'go-courses,go-flasher'], ['?device=vrx', 'go-courses,go-flasher']]) {
     await visitConnected(`${base}${query}#home`);
     await until("document.readyState === 'complete' && document.body.dataset.view === 'home' && document.querySelector('#header-unit-firmware').textContent.startsWith('Runs ')", 10000, `home, ${query}`);
     if (await cards() !== want) fail.push(`home, ${query}: cards ${await cards()}`);

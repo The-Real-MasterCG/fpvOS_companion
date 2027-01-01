@@ -317,7 +317,9 @@
         const arPage = params.has('ar') ? fake.ar ??= new window.__ArGoggle(window.__arText, { refuse: params.get('arRefuse') }) : null;
         // ?wifi: one whose Wi-Fi is set from here too; ?wifiRefuse=TEXT
         const wifiPage = params.has('wifi') ? fake.wifi ??= new window.__ArGoggle(window.__wifiText, { id: 'wifi', refuse: params.get('wifiRefuse') }) : null;
-        const shownPage = arPage?.shown ?? wifiPage?.shown;
+        // ?courses: a goggle with AR courses (test/courses-goggle.mjs, handed over by courses-browser-check.mjs)
+        const courses = params.has('courses') ? fake.courses ??= new window.__CoursesGoggle(window.__courseFiles) : null;
+        const pages = [arPage, wifiPage, courses].filter(Boolean), shownPage = pages.find((p) => p.shown)?.shown;
         if (f.cmd === C.GET_CONFIG && shownPage) {
           const page = new TextEncoder().encode(shownPage), reply = new Uint8Array(4 + page.length);
           reply.set(page, 4);
@@ -329,9 +331,9 @@
           canopy_right_row1: 'air_unit', canopy_right_row2: 'video_link' };
         if (f.cmd === C.SET_CONFIG) {
           const text = new TextDecoder().decode(f.payload);
-          const said = [arPage, wifiPage].filter(Boolean).map((p) => p.set(text)).filter((x) => x !== null);
-          const arSaid = said.length ? said[0] : (arPage || wifiPage) && text.startsWith('show: ') ? '' : null;
-          if (arSaid !== null) return this.send(f, this.struct(68, (i32, str) => { i32(0, arSaid ? -1 : 0); str(4, arSaid || 'OK'); }));
+          const said = pages.map((p) => p.set(text)).filter((x) => x !== null);
+          const did = said.length ? said.find(Boolean) ?? '' : pages.length && text.startsWith('show: ') ? '' : null;
+          if (did !== null) return this.send(f, this.struct(68, (i32, str) => { i32(0, did ? -1 : 0); str(4, did || 'OK'); }));
           (fake.configSets ??= []).push(text);
           const refuse = params.get('configRefuse');
           if (!refuse) for (const line of text.split('\n')) {
@@ -349,7 +351,7 @@
             .filter(([k]) => k !== 'ui_scale' || !params.has('noScale')).map(([k, v]) => `${k}: ${v}`)),
           ...(params.has('noPlace') ? [] : ['range.hud_height: -20,20,2', 'range.hud_inset: 0,20,2']),
           ...(params.has('noPlace') || params.has('noScale') ? [] : ['range.ui_scale: 50,200,10']),
-          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(arPage || wifiPage ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi'].filter(Boolean).join()}`] : []), ''].join('\n');
+          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(pages.length ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi', courses && 'courses'].filter(Boolean).join()}`] : []), ''].join('\n');
         const body = new TextEncoder().encode(text), out = new Uint8Array(4 + body.length);
         out.set(body, 4);
         return this.send(f, out);

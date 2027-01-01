@@ -1885,8 +1885,9 @@ async function syncTime() {
 // HUD layout: what each spot of an fpvOS goggle's Canopy HUD shows, or
 // nothing (hud-config.js). Read from the goggle when the Configuration page
 // shows it, sent back with Save; kestrel-gnd applies it at once and keeps it.
-// The goggle's settings are being read or written, the HUD's, AR's or Wi-Fi's: one at a time.
-const settingsAtWork = () => [state.hud, state.ar, state.wifi].some((s) => s?.loading || s?.saving || s?.polling);
+// The goggle's settings are being read or written, the HUD's, AR's or Wi-Fi's, or its courses (courses/goggles.js): one at a time.
+const pagesAtWork = () => [state.hud, state.ar, state.wifi].some((s) => s?.loading || s?.saving || s?.polling);
+const settingsAtWork = () => pagesAtWork() || !!state.coursesWork;
 const HUD_ABOUT = 'Choose what each spot of the Canopy HUD shows, or hide it, and where the HUD sits on the screen';
 function hud() {
   if (state.hud?.session !== state.session) state.hud = { session: state.session };
@@ -2411,6 +2412,7 @@ function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name })
     : !onFpvos ? 'It does not run fpvOS: install it with the Flasher first.'
     : !goggle && !settings ? 'This unit has nothing to set from here yet: the HUD layout is on fpvOS goggles and receivers. Its way back to stock is in the Flasher.'
     : '';
+  coursesUnit = !linked ? null : why || (state.connecting || !state.profile ? 'Connecting…' : !goggle ? 'This unit keeps no courses: they are on the Ascent VRX Pro.' : '');
   $('config-why').hidden = !why;
   $('config-why').replaceChildren(why);
   // the top panel only when it says something: connecting, a state beyond Connected, or why no settings
@@ -2438,6 +2440,32 @@ function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name })
   renderHud(view() === 'configure' && tab === 'hud', view() === 'configure' && hudTab);
   for (const p of Object.values(PAGES)) renderPage(p, view() === 'configure' && tab === p.id);
 }
+
+// The Course Builder's way to the goggles (courses/courses-view.js). why: what keeps it from them, in
+// words ('' when nothing does; null: no unit, Connect); use(fn): fn(session), with nothing else asked
+// of the unit meanwhile.
+let coursesUnit = null;
+window.fpvosGoggles = {
+  get session() { return state.session; },
+  get why() { return coursesUnit; },
+  get canConnect() { return 'serial' in navigator && !state.connecting && !state.busy; },
+  get connecting() { return !!state.connecting; },
+  connect: () => connectHere(),
+  log,
+  async use(fn) {
+    const session = state.session;
+    if (!session || coursesUnit || state.coursesWork) throw new Error('The goggles are not ready: try again in a moment.');
+    state.coursesWork = true;
+    render();
+    try {
+      while (tempReading || pagesAtWork() || state.reporting) await new Promise((r) => setTimeout(r, 50));
+      return await fn(session);
+    } finally {
+      state.coursesWork = false;
+      render();
+    }
+  },
+};
 
 // Connect from Configuration or the home page: a stock unit's install is the Flasher's
 // The Flasher's view, from wherever Connect was pressed (home): a stock unit
@@ -2584,7 +2612,7 @@ function chooseDevice() {
 // ------------------------------------------------------------------ views --
 // Home and each function are views of this page, named by the address's #:
 // an anchor inside a view (#ratings, in the Flasher) shows that view.
-const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', flasher: 'FLASHER', gallery: 'GALLERY', diagnostics: 'DIAGNOSTICS' });
+const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', flasher: 'FLASHER', gallery: 'GALLERY', courses: 'COURSE BUILDER', diagnostics: 'DIAGNOSTICS' });
 // Former names of views: an old link opens the view by its name now.
 const VIEW_RENAMED = Object.freeze({ dvr: 'gallery' });
 function view() {
@@ -2607,7 +2635,7 @@ function renderView() {
   $('app-name').textContent = VIEW_TITLES[v];
   $('app-name').hidden = !VIEW_TITLES[v];
   document.title = v === 'home' ? 'fpvOS Companion'
-    : `${{ flasher: 'Flasher', configure: 'Configuration', gallery: 'Gallery', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
+    : `${{ flasher: 'Flasher', configure: 'Configuration', gallery: 'Gallery', courses: 'Course Builder', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
   // Connect / Disconnect, on every view (the unit's name and temperature are in its card)
   const connected = !!state.link;
   // none during a stock unit's install: its flow opens and closes the ports itself
@@ -3134,6 +3162,7 @@ function render() {
   $('result-report-row').hidden = $('result-log').hidden;
   renderReport();
   window.fpvosDiagnostics?.render();
+  window.fpvosCourses?.unit();
   if (state.flashed) {
     $('result').dataset.ok = state.flashed.ok;
     $('result').textContent = state.flashed.text;
@@ -3454,7 +3483,7 @@ function init() {
   // later: the release came out with the page long open, which may hold a
   // chosen file too.
   window.fpvosAtWork = (later = false) => !!(state.busy || state.preparing || state.connecting || state.downloading || state.syncing
-    || state.hud?.saving || state.ar?.saving || state.wifi?.saving || inFlow() || document.querySelector('dialog[open]') || window.fpvosGalleryAtWork?.()
+    || state.hud?.saving || state.ar?.saving || state.wifi?.saving || state.coursesWork || inFlow() || document.querySelector('dialog[open]') || window.fpvosGalleryAtWork?.()
     || window.fpvosDiagnostics?.atWork() || state.link || (later && pickedIsFile()));
   // a file dropped anywhere on the page is a local file; the browser would
   // otherwise open it and leave the page
