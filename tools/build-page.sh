@@ -8,7 +8,9 @@
 # PAGE  'live' (the root page) or the page's tag or branch (preview, preview1, alpha, next)
 # OUT   the page's firmware folder in the site (created)
 # FW    fpvOS's release images, downloaded once by the workflow: FW/tags lists
-#       the release tags newest first, FW/<tag>/ holds each one's images
+#       the release tags, FW/<tag>/ holds each one's images and FW/cards/<tag>/
+#       its VRX Pro SD card image, listed at its address on the release's page (a
+#       plain link: it needs no copy in the site, as an image a page downloads does)
 #
 # The live page lists every release, newest first, unless its commit has
 # tools/live-catalog.json: {"releases": []} lists none, {"catalog": URL} links
@@ -36,15 +38,21 @@ releases() {   # every release's images, newest first, after what OUT lists
   # one of a name is the one listed. A release the page's own list has named
   # stays as it is there: that list has every board and the SD cards, and a
   # release's own files would take its place without them.
-  local listed=" " tag name
+  # Newest first by version: GitHub lists by date, and a release made again
+  # later (2026.12.beta2) came before a newer one.
+  local listed=" " tag name card cards
   [ ! -f "$out/catalog.json" ] || listed=" $(jq -r '[.releases[].release] | join(" ")' "$out/catalog.json") "
   while read -r tag; do
     [ -n "$tag" ] && [ -d "$fw/$tag" ] || continue
     name=$(printf '%s' "$tag" | sed -E 's/^(.*\.beta[0-9]+)\.[0-9]+$/\1/')
     case "$listed" in *" $name "*) continue ;; esac
     listed="$listed$name "
-    node tools/make-catalog.mjs --release "$name" --out "$out" "$fw/$tag"/*
-  done < "$fw/tags"
+    cards=()
+    for card in "$fw/cards/$tag"/fpvos-ascent-vrxpro-*.img.xz; do
+      [ ! -f "$card" ] || cards=(--card-url "https://github.com/gehee/fpvOS/releases/download/$tag/" --card "fpvos-vrx-pro=$card")
+    done
+    node tools/make-catalog.mjs --release "$name" --out "$out" ${cards[@]+"${cards[@]}"} "$fw/$tag"/*
+  done < <(sed -E 's/^[0-9.]+$/&.z/' "$fw/tags" | sort -rV | sed 's/\.z$//')
 }
 
 if [ "$page" = live ]; then

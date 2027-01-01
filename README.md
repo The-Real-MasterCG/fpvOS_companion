@@ -428,7 +428,11 @@ until the workflow is run by hand from `main` (`gh workflow run pages.yml --ref 
 `tools/next-catalog.json`, `{"catalog": URL}`, for one kept elsewhere (a gist), or
 `tools/next-firmware.json` for images listed ahead of the releases (with
 `"link": true` they stay at their URLs, a gist's, and the site keeps no copy); with neither
-it lists every release. Merging next into main leaves the live page's catalog
+it lists every release, as the live page does: newest first by version, each image
+copied from its release page when the site is deployed (a browser cannot download it
+from there), the VRX Pro's SD card linked on the release page itself. An image both
+pages list is kept once, in the live page's folder (`tools/share-images.mjs`): a
+GitHub Pages site holds 1 GB. Merging next into main leaves the live page's catalog
 alone. The `github-pages` environment must allow the `next` branch.
 
 The live page lists every fpvOS release, unless its commit has
