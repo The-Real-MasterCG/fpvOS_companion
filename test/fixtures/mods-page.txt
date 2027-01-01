@@ -1,0 +1,61 @@
+takes.ar-game: AR games
+later.theme: Themes
+api: 1.0
+device: pc
+soc: pc
+most: 4194304
+engines: luau program
+keeps: card
+own.ar-gates: 1.0.0
+name.ar-gates: AR GATES
+own.sky-runner: 1.0.0
+name.sky-runner: SKY RUNNER
+own.popup-gates: 1.0.0
+name.popup-gates: POP-UP GATES
+own.coin-run: 1.0.0
+name.coin-run: COIN RUN
+own.freestyle-playground: 1.0.0
+name.freestyle-playground: FREESTYLE PLAYGROUND
+own.air-race: 1.0.0
+name.air-race: AIR RACE
+own.bando: 1.0.0
+name.bando: BANDO
+own.snake: 1.0.0
+name.snake: SNAKE
+own.worlds: 1.0.0
+name.worlds: WORLDS
+own.lockdown: 1.0.0
+name.lockdown: LOCKDOWN
+mod.hover-test: 1.0.0 2fc6fe0f ok
+by.hover-test: Nobody
+at.hover-test: card
+of.hover-test: ar-game
+sum.hover-test: f42424be4d4f5ee68df39531736f2c4e78ec6d8f8d6c06f9b3b126b095d2d258
+from.hover-test: github:example-pilot/hover-test@0123456789abcdef0123456789abcdef01234567 v1.0.0
+name.hover-test: HOVER TEST
+mod.night-glass: 1.0.0 58b1b48a bad
+why.night-glass: THEMES COME WITH A LATER fpvOS
+by.night-glass: Nobody
+at.night-glass: card
+of.night-glass: theme
+name.night-glass: NIGHT GLASS
+mod.ring-release: 1.2.0 8c799ddb ok
+by.ring-release: Nobody
+at.ring-release: card
+of.ring-release: ar-game
+sum.ring-release: 711be5d51b3d67700af6451c041f7c2b2a7dcfbd0efbfdbc5b8453230e2316a1
+from.ring-release: github:example-pilot/ring-release@v1.2.0 sha256:711be5d51b3d67700af6451c041f7c2b2a7dcfbd0efbfdbc5b8453230e2316a1
+name.ring-release: HOVER TEST
+mod.slow-loop: 0.3.0 4ce0860e ok
+by.slow-loop: Nobody
+at.slow-loop: card
+of.slow-loop: ar-game
+sum.slow-loop: 044bde62e674f3d3d5b7d5072ba1589d8b1154a08d7163f6e2ac94b20cc2c16b
+name.slow-loop: HOVER TEST
+mod.soft-beeps: 2.1.0 8ab3b1fe bad
+why.soft-beeps: NEEDS A NEWER fpvOS
+by.soft-beeps: Nobody
+at.soft-beeps: card
+of.soft-beeps: sound-pack
+name.soft-beeps: HOVER TEST
+now: hover-test

@@ -13,6 +13,13 @@ of the same page (the address's `#`), over one connection to the unit:
   running fpvOS, read from the unit and sent back. First, the Canopy HUD
   layout: what each spot of the HUD shows, or nothing (`hud-config.js`). On
   goggles with AR, also its AR and Wi-Fi settings (`ar-config.js`).
+- **Mods** (`#mods`): on goggles whose fpvOS takes mods, puts them on and takes
+  them off (`mods/`); they are played and set on the goggles. Three tabs: Catalog,
+  Installed, and Manual install (a GitHub repository or a zip file), with the kinds of
+  mod to choose from over the first two. With the goggles connected, the page reads its
+  catalog and says which mods have a newer release: each has its Update button, and one
+  updates them all.
+  The catalog is `mods/catalog.json`: see [The mod catalog](#the-mod-catalog).
 - **Course Builder** (`#courses`): puts AR gates on a map and saves the course
   file the Ascent VRX Pro's AR Gates reads (`courses/`), or, with goggles whose
   fpvOS takes them, sends, opens and deletes courses over USB
@@ -324,6 +331,36 @@ node test/browser-check.mjs
 (`test/flash-node.mjs`, `test/hardware-browser.mjs`) are explicit and not in
 CI; keep their output under `.local/`. See [Architecture](docs/architecture.md)
 for the device-module contract.
+
+### The mod catalog
+
+`tools/mods-list.json` is kept by hand: a line for each listed repository, like
+`{ "repo": "you/your-mod", "level": "listed" }` (`"official"` for our own; `"withdrawn": ["1.1.0"]`
+takes a release out, `"withdrawn": "all"` the whole mod; the line stays, so that the page can tell who has it). `mods/catalog.json`, which the page reads, is made from it with the ModKit
+tools in kestrel-gnd (here beside this folder), which check every new release first:
+
+```bash
+cmake -S ../kestrel-gnd/modkit -B ../kestrel-gnd/build/modkit && cmake --build ../kestrel-gnd/build/modkit
+node ../kestrel-gnd/modkit/tools/catalog.mjs --list tools/mods-list.json --out mods/catalog.json --check-cmd ../kestrel-gnd/build/modkit/modkit-check
+```
+
+A newer version of a game that comes with fpvOS is listed the same way, as `"official"`, from that game's own
+repository (`homeRepo` in `mods/goggles.js`). The page offers it as an update to goggles whose fpvOS takes
+one, and "Back to" its first version takes it off again.
+
+It also puts each mod's picture, its `cover.jpg`, in `mods/pictures/`.
+
+Commit the list, the catalog and the pictures; they go out with the page. What there is to do, in pictures: the ModKit's
+`GUIDE.md`, part 2. Mods with a program of their own cannot be
+listed yet: that needs the release workflow to be published, so that GitHub's record of their
+build can be checked.
+
+To try the page's own code against the goggles' own (built here, no goggles needed), and
+any zips of mods or a folder of them put on as well:
+
+```bash
+KESTREL_GND=../kestrel-gnd node test/mods-goggle-check.mjs my-mod.zip
+```
 
 ### Deploy
 

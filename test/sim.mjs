@@ -158,12 +158,12 @@ export class SimUnit {
       // kestrel-gnd keeps them: only when opts.config (its "current") is set.
       case CMD.GET_CONFIG:
         if (this.opts.config == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
-        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.ar?.shown ?? this.opts.courses?.shown ?? this.opts.config)]));
+        return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(this.opts.ar?.shown ?? this.opts.courses?.shown ?? this.opts.mods?.shown ?? this.opts.config)]));
       case CMD.SET_CONFIG: {
         if (this.opts.config == null) return this.reply({ ...f, cmd: CMD.UNKNOWN });
         this.configSet = td.decode(f.payload);
-        // opts.ar: its AR page (ar-goggle.mjs); opts.courses: its AR courses (courses-goggle.mjs)
-        const did = [this.opts.ar, this.opts.courses].map((p) => p?.set(this.configSet) ?? null).filter((x) => x !== null);
+        // opts.ar: its AR page (ar-goggle.mjs); opts.courses: its AR courses (courses-goggle.mjs); opts.mods: its AR mods (mods-goggle.mjs)
+        const did = [this.opts.ar, this.opts.courses, this.opts.mods].map((p) => p?.set(this.configSet) ?? null).filter((x) => x !== null);
         const said = did.length ? did.find(Boolean) ?? '' : null;
         if (said !== null) return this.reply(f, struct(68, ({ i32, str }) => { i32(0, said ? -1 : 0); str(4, said || 'OK'); }));
         const refuse = this.opts.configRefuse?.(this.configSet);
@@ -326,7 +326,9 @@ export class SimCardUnit {
         return this.reply(f, struct(300, ({ i32, str }) => {
           i32(0, 1 << 20); str(4, o.version); str(36, 'fpvOS updater'); str(68, 'caddx,ascent-vrx-pro');
           str(104, o.installed ?? 'fpvOS unsigned development updates'); str(168, 'fpvos-ascent-vrx-pro'); str(200, 'ASCENT_VRX_PRO');
-          str(236, this.mode === 'clean' ? 'clean RAM mode' : 'normal mode');
+          // (while its installer writes, and once it is done, the receiver says the installer's last word in place of its mode: receiver.c)
+          str(236, this.install?.step != null ? CARD_PHASES[Math.max(0, this.install.step - 1)][1] : this.install?.done ? 'installed: restart to run it'
+            : this.mode === 'clean' ? 'clean RAM mode' : 'normal mode');
         }));
       case CMD.REBOOT: {
         const request = td.decode(f.payload).replace(/\0.*$/s, '');
@@ -348,7 +350,9 @@ export class SimCardUnit {
       case CMD.BANKS:
         // an fpvOS without the card backend has no such command
         if (!o.cardUpdate) return this.ack(f, -1, 'enter clean mode first');
-        if (o.cardRefuses) return this.ack(f, -1, 'the booted bank is unknown');
+        // not answered while the installer writes, nor once the table is switched and the kernel still runs the copy from before (card.c layout_read)
+        if (this.install?.step != null) return this.ack(f, -1, 'Update operation active; query status');
+        if (o.cardRefuses || this.pending) return this.ack(f, -1, 'the booted bank is unknown');
         return this.reply(f, Uint8Array.from([0, 0, 0, 0, ...te.encode(`keeps-stock 1\ncard-update 1\nroot ${o.root}\nboot ${o.boot}\n`)]));
       case CMD.REMOTE_UPGRADE:
         if (this.mode !== 'clean') return this.ack(f, -1, 'enter clean mode first');

@@ -1,5 +1,5 @@
 // fpvOS Companion: a home page of functions, each a view of this one page
-// (the address's #: #configure, #flasher), over one connection to a unit.
+// (the address's #: #configure, #mods, #flasher), over one connection to a unit.
 //
 // Flasher: Web Serial transport and UI over hardware profiles. Connected, the
 // page shows the unit and one button that installs the fpvOS image published
@@ -15,6 +15,7 @@ import { WebSerialLink } from './transports/web-serial.js';
 import {
   PROFILES, USB_FILTERS, CONNECT_FILTERS, getProfile, profileForUsb, profileForDevice, preparationsForUsb, preparationsForLoader, leftInUpdateMode, preparationNamed,
 } from './devices/index.js';
+import { cardImageUpdates } from './devices/fpvos-vrx-pro.js';
 import { prepareFirmware, evaluateSelection, flashFirmware, installResult } from './flasher.js';
 import { releaseForUnit, ownFileFor, notTheRecovery, wrongUnitNext } from './install-flow.js';
 import { formatBytes, fpvosNewer } from './devices/common.js';
@@ -24,7 +25,7 @@ import {
   SIDES, SPOTS, FIELDS, DEFAULTS, PLACE, spotKey, choicesFor, readHudConfig, writeHudConfig, placeSupported, scaleSupported, placeRange, placeLabel,
 } from './hud-config.js';
 import {
-  pageSupported, arItems, arValues, arLabel, arTakes, encodeText, decodeText, textProblem, readArPage, writeArPage, doArAction, withoutAddress,
+  pageSupported, arItems, arParts, arShown, isGameGroup, arValues, arLabel, arTakes, encodeText, decodeText, textProblem, readArPage, writeArPage, doArAction, withoutAddress,
 } from './ar-config.js';
 import { vrxStockRestore, unitStockRoot, VRX_STOCK_ROOTS } from './stages/vrx-stock-restore.js';
 import { browserPrepareSupport, recoveryAppDownload, recoveryAppUrl } from './prepare-support.js';
@@ -1279,9 +1280,13 @@ const unpublished = () => !state.gist && Array.isArray(state.catalog) && state.c
 // link is its card). A test catalog with no card image of its own, or Live
 // while it publishes nothing, offers none: the link is plain words, never an
 // image of another release.
+// What the page says of the image goes by its release too: only one after
+// 2026.12.beta2 updates from this page (cardImageUpdates).
 function showCards(catalogUrl) {
   const card = (state.catalog ?? []).flatMap((r) => (Array.isArray(r.cards) ? r.cards : [])
     .map((c) => ({ ...c, release: r.release }))).find((c) => c.device === 'fpvos-vrx-pro' && c.file);
+  const updates = !!card && cardImageUpdates(card.release);
+  for (const s of document.querySelectorAll('[data-card]')) s.hidden = (s.dataset.card === 'updates') !== updates;
   for (const a of document.querySelectorAll('a.vrxpro-card')) {
     // index.html's link, kept the first time it is replaced
     if (!('defaultHref' in a.dataset)) Object.assign(a.dataset, { defaultHref: a.getAttribute('href'), defaultText: a.textContent });
@@ -1906,7 +1911,7 @@ async function hudLoad() {
     log(`HUD layout read: ${Object.entries(h.device.values).map(([k, v]) => `${k.replace(/^canopy_/, '')}=${v}`).join(' ')}`, 'debug');
   } catch (e) {
     h.error = /not know|UNKNOWN/i.test(e.message) ? 'This fpvOS is too old to set the HUD from here: update it first.' : e.message;
-    log(`the goggle's HUD layout was not read: ${e.message}`, 'warn');
+    log(`the goggle's HUD layout was not read: ${e.message}`, view() === 'configure' ? 'warn' : 'debug');
   } finally {
     h.loading = false;
     if (state.session === session) render();
@@ -1995,7 +2000,7 @@ function hudBlade(side, draft) {
 function renderHud(show, read = show) {
   const h = hud();
   $('hud-layout').hidden = !show;
-  // read once per connection, when Configuration is open (it says which other tabs the goggle has)
+  // read once per connection, at home, in Configuration or in Mods (it says which other tabs the goggle has, and whether it takes mods)
   if (read && !h.device && !h.loading && !h.error && !state.busy && !state.connecting) { hudLoad(); return; }
   $('hud-editor').hidden = !show || !h.device;
   $('hud-reload').hidden = !show || h.loading || h.saving || !h.error && !h.device;
@@ -2174,11 +2179,14 @@ function pageOf(p) {
 // keep: the changes not saved yet stay (an action, a refusal).
 async function arDo(p, fn, { flag, keep = false, said = null, failed }) {
   const a = pageOf(p), session = state.session;
-  if (!session || settingsAtWork() || state.busy || state.reporting) return;
+  // (pressed while this page is being read again by itself: it waits for that reading, and is not lost)
+  while (a.polling && flag !== 'polling') await new Promise((r) => setTimeout(r, 50));
+  if (!session || state.session !== session || settingsAtWork() || state.busy || state.reporting) return;
   a[flag] = true;
   if (!a.polling) { a.error = null; a.said = null; render(); }
   try {
-    const page = await fn(session, a);
+    // (a game's own options are set on the goggles, on the game's page there: not shown here)
+    const got = await fn(session, a), page = { ...got, groups: got.groups.filter((g) => !isGameGroup(g)) };
     const was = a.page && keep ? a : null;
     const draft = arValues(page);
     if (was) for (const i of arItems(was.page)) if (i.key in draft && was.draft[i.key] !== i.value) draft[i.key] = was.draft[i.key];
@@ -2330,6 +2338,7 @@ function arRow(p, item, n) {
     const value = a.draft[item.key], off = !!(a.loading || a.saving || state.busy);
     steps.forEach((s) => s(value, off));
     row.classList.toggle('changed', value !== item.value);
+    row.hidden = !arShown(item, a.draft);
     reset.hidden = value === item.def; reset.disabled = off;
   } };
 }
@@ -2340,7 +2349,8 @@ function arBuild(p, a) {
   const open = new Map([...groups.querySelectorAll('details')].map((d) => [d.dataset.group, d.open]));
   const quads = a.page.groups.filter((g) => g.id.startsWith('quad.'));
   a.rows = [];
-  groups.replaceChildren(...a.page.groups.map((g) => {
+  // A part's heading before the first of its groups (AR's: the engine's own, then the quads').
+  const build = (g) => {
     const quad = g.id.startsWith('quad.');
     const box = hudEl(quad ? 'details' : 'section', `ar-group${quad ? ' quad' : ''}`);
     box.dataset.group = g.id;
@@ -2370,6 +2380,13 @@ function arBuild(p, a) {
       (item.fold ? folds.get(item.fold) : rows).append(r.row);
     }
     return box;
+  };
+  groups.replaceChildren(...arParts(a.page).flatMap(({ part, groups: of }) => {
+    const boxes = of.map(build);
+    if (!part) return boxes;
+    const head = hudEl('h2', 'ar-part', part);
+    head.dataset.part = part;
+    return [head, ...boxes];
   }));
   a.rows.forEach((row) => row.sync(a));
   // read again while someone is typing: they go on where they were
@@ -2439,8 +2456,17 @@ function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name })
     b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   }
   $('unit-settings').hidden = tab !== 'unit';
-  renderHud(view() === 'configure' && tab === 'hud', view() === 'configure' && hudTab);
+  renderHud(view() === 'configure' && tab === 'hud', ['configure', 'home', 'mods'].includes(view()) && hudTab);
   for (const p of Object.values(PAGES)) renderPage(p, view() === 'configure' && tab === p.id);
+  // Mods, a page of its own (mods/mods-view.js draws it, when it is shown), and its card at home: on goggles that take
+  // them. Its address on a unit that does not: home.
+  const h = hud(), mods = hudTab && pageSupported(h.device, 'mods');
+  $('go-mods').hidden = !mods;
+  if (view() === 'mods' && linked && !state.connecting && state.profile && !state.busy && !mods && (why || !goggle || h.device || h.error)) {
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#home`);
+    renderView();
+  }
+  $('mods-settings').hidden = view() !== 'mods';
 }
 
 // The Course Builder's way to the goggles (courses/courses-view.js). why: what keeps it from them, in
@@ -2454,6 +2480,7 @@ window.fpvosGoggles = {
   get connecting() { return !!state.connecting; },
   connect: () => connectHere(),
   log,
+  has: (id) => pageSupported(hud().device, id),   // whether the goggle has this page
   async use(fn) {
     const session = state.session;
     if (!session || coursesUnit || state.coursesWork) throw new Error('The goggles are not ready: try again in a moment.');
@@ -2614,7 +2641,7 @@ function chooseDevice() {
 // ------------------------------------------------------------------ views --
 // Home and each function are views of this page, named by the address's #:
 // an anchor inside a view (#ratings, in the Flasher) shows that view.
-const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', flasher: 'FLASHER', gallery: 'GALLERY', courses: 'COURSE BUILDER', diagnostics: 'DIAGNOSTICS' });
+const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', mods: 'MODS', flasher: 'FLASHER', gallery: 'GALLERY', courses: 'COURSE BUILDER', diagnostics: 'DIAGNOSTICS' });
 // Former names of views: an old link opens the view by its name now.
 const VIEW_RENAMED = Object.freeze({ dvr: 'gallery' });
 function view() {
@@ -2637,7 +2664,7 @@ function renderView() {
   $('app-name').textContent = VIEW_TITLES[v];
   $('app-name').hidden = !VIEW_TITLES[v];
   document.title = v === 'home' ? 'fpvOS Companion'
-    : `${{ flasher: 'Flasher', configure: 'Configuration', gallery: 'Gallery', courses: 'Course Builder', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
+    : `${{ flasher: 'Flasher', configure: 'Configuration', mods: 'Mods', gallery: 'Gallery', courses: 'Course Builder', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
   // Connect / Disconnect, on every view (the unit's name and temperature are in its card)
   const connected = !!state.link;
   // none during a stock unit's install: its flow opens and closes the ports itself
@@ -2938,9 +2965,9 @@ function chooseOne(title, text, options) {
 function render() {
   if (noticeGone()) return;   // it rendered
   renderDevices();
-  // Configuration and the Gallery are the connected unit's: never open without
+  // Configuration, Mods and the Gallery are the connected unit's: never open without
   // one, and closed by Disconnect (home instead)
-  if (['configure', 'gallery'].includes(view()) && !state.link && !state.connecting) {
+  if (['configure', 'mods', 'gallery'].includes(view()) && !state.link && !state.connecting) {
     history.replaceState(history.state, '', `${location.pathname}${location.search}#home`);
   }
   // Diagnostics is a receiver's or goggles' on fpvOS: not open with no unit,
@@ -3175,6 +3202,7 @@ function render() {
   renderReport();
   window.fpvosDiagnostics?.render();
   window.fpvosCourses?.unit();
+  window.fpvosMods?.unit();
   if (state.flashed) {
     $('result').dataset.ok = state.flashed.ok;
     $('result').textContent = state.flashed.text;

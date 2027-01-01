@@ -54,6 +54,10 @@ def version_site(site, revision):
                         '<link rel="stylesheet" href="courses/courses.css">'):
         if html.count(unversioned) == 1:
             html = html.replace(unversioned, unversioned.replace('"courses/', f'"{prefix}/courses/'))
+    # Mods (mods/): the same.
+    mods = '<script type="module" src="mods/mods-view.js"></script>'
+    if html.count(mods) == 1:
+        html = html.replace(mods, mods.replace('"mods/', f'"{prefix}/mods/'))
     # The footer names the commit this page was deployed from.
     commit = '<span id="site-commit"></span>'
     if html.count(commit) == 1:

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  arSupported, parseArPage, arItems, arValues, arTakes, arLabel, formatArChanges, readArPage, writeArPage, doArAction, withoutAddress,
+  arSupported, parseArPage, arParts, arShown, isGameGroup, arItems, arValues, arTakes, arLabel, formatArChanges, readArPage, writeArPage, doArAction, withoutAddress,
 } from '../ar-config.js';
 import { parseConfig, readHudConfig, writeHudConfig } from '../hud-config.js';
 import { ArGoggle } from './ar-goggle.mjs';
@@ -17,6 +17,7 @@ const HUD = 'format: 1\ncanopy_left_big: voltage\nhud_height: 0\npages: ar\n';
 const goggle = (ar, extra = {}) => openSimulatedDevice(getProfile('fpvos-vrx-pro'),
   { name: 'fpvOS updater', hardware: 'ASCENT_VRX_PRO', config: HUD, configDefaults: { hud_height: '0' }, ar, ...extra });
 const find = (page, key) => page.groups.flatMap((g) => g.items).find((i) => i.key === key);
+const group = (page, id) => page.groups.find((g) => g.id === id);
 
 test('the page is there only where the goggle names it', () => {
   assert.equal(arSupported(parseConfig(HUD)), true);
@@ -26,9 +27,11 @@ test('the page is there only where the goggle names it', () => {
 
 test('groups, quads and settings as the goggle describes them', () => {
   const page = parseArPage(TEXT);
-  assert.deepEqual(page.groups.map((g) => g.title), ['Games', 'Look', 'Quads', 'Ascent Lite+ DD02', 'Air unit DD01', 'Advanced']);
-  assert.equal(page.groups[3].badge, 'Linked now');
-  assert.deepEqual(page.groups[4].facts[1], { value: 'Lens width', label: '141 degrees' });
+  assert.deepEqual(page.groups.map((g) => g.title), ['Where the games play', 'Look', 'Sound',
+    'AR GATES', 'AIR RACE', 'WORLDS', 'LOCKDOWN',   // (a game with no options is not on it)
+    'Quads', 'Ascent Lite+ DD02', 'Air unit DD01', 'Advanced']);
+  assert.equal(group(page, 'quad.00AABBCCDD02').badge, 'Linked now');
+  assert.deepEqual(group(page, 'quad.00AABBCCDD01').facts[1], { value: 'Lens width', label: '141 degrees' });
   for (const i of arItems(page)) {
     assert.ok(i.label !== i.key && i.help.length > 20, i.key);
     assert.ok(arTakes(i, i.def) && arTakes(i, i.value), i.key);
@@ -47,7 +50,7 @@ test('groups, quads and settings as the goggle describes them', () => {
 test("a quad's own values: as learned or set, the fine ones folded away, and what is said once for all quads", () => {
   const page = parseArPage(TEXT);
   const keys = ['lens', 'gps', 'tilt', 'rate', 'learn', 'yaw', 'roll', 'acc', 'fc'];
-  for (const [g, id] of [[page.groups[3], '00AABBCCDD02'], [page.groups[4], '00AABBCCDD01']]) {
+  for (const [g, id] of [[group(page, 'quad.00AABBCCDD02'), '00AABBCCDD02'], [group(page, 'quad.00AABBCCDD01'), '00AABBCCDD01']]) {
     assert.deepEqual(g.items.map((i) => i.key), keys.map((k) => `quad.${id}.${k}`));
     assert.deepEqual(g.items.map((i) => i.fold), [...Array(5).fill(''), ...Array(4).fill('Fine tuning')]);
     const of = (k) => find(page, `quad.${id}.${k}`);
@@ -62,6 +65,53 @@ test("a quad's own values: as learned or set, the fine ones folded away, and wha
   }
   const draft = { ...arValues(page), 'quad.00AABBCCDD01.yaw': '-4', 'quad.00AABBCCDD01.acc': '1024' };
   assert.equal(formatArChanges(page, draft), 'format: 1\nquad.00AABBCCDD01.yaw: -4\nquad.00AABBCCDD01.acc: 1024\n');
+});
+
+test("AR's own settings and each game's, as two parts: a game's options are the ones its mod has on the goggles", () => {
+  const page = parseArPage(TEXT);
+  const parts = arParts(page);
+  assert.deepEqual(parts.map((p) => [p.part, p.groups.map((g) => g.id)]), [
+    ['AR engine', ['games', 'look', 'sound']],
+    ['Each game', ['ar-gates', 'air-race', 'worlds', 'lockdown'].map((g) => `game.${g}`)],
+    ['Quads and tuning', ['quads', 'quad.00AABBCCDD02', 'quad.00AABBCCDD01', 'advanced']]]);
+  assert.deepEqual(page.groups.filter(isGameGroup).map((g) => g.title), ['AR GATES', 'AIR RACE', 'WORLDS', 'LOCKDOWN']);
+  assert.equal(group(page, 'game.air-race').badge, 'On now');
+  // What moved to the games is not AR's own any more.
+  for (const key of ['ar_air_race_level', 'ar_race_gap_pct', 'ar_canyon_no', 'ar_lines', 'ar_style']) assert.equal(find(page, key), undefined, key);
+  assert.deepEqual(group(page, 'game.air-race').items.map((i) => [i.key, i.kind]), [['game.air-race.race_level', 'choice'], ['game.air-race.race_gap', 'number']]);
+  const level = find(page, 'game.air-race.race_level'), gap = find(page, 'game.air-race.race_gap'), canyon = find(page, 'game.worlds.canyon');
+  assert.deepEqual(level.choices.map((c) => c.label), ['EASY', 'MEDIUM', 'HARD']);
+  assert.equal(arLabel(level, '2'), 'HARD');
+  assert.deepEqual(gap.range, { min: 70, max: 160, step: 10 });
+  assert.equal(arLabel(gap, '130'), '130%');
+  assert.ok(arTakes(gap, '160') && !arTakes(gap, '75') && !arTakes(level, '3'));
+  assert.equal(arLabel(canyon, '0'), 'NEW EACH FLIGHT');
+  assert.ok(arTakes(canyon, '417') && arTakes(canyon, '0') && !arTakes(canyon, '1000'));
+  assert.equal(find(page, 'game.ar-gates.ghost').kind, 'switch');
+  assert.deepEqual(find(page, 'game.ar-gates.rabbit').choices.map((c) => c.label), ['OFF', '1 %', '2 %', '3 %', '5 %', '10 %']);
+  assert.deepEqual(find(page, 'game.ar-gates.lines').choices.map((c) => c.label), ['OFF', 'LAST ONE', 'LAST 3']);
+  assert.deepEqual(find(page, 'game.worlds.art_style').choices.map((c) => c.label), ['NEON', 'LOW POLY']);
+  assert.equal(arLabel(find(page, 'game.worlds.art_style'), arValues(page)['game.worlds.art_style']), 'LOW POLY');   // (as it comes, and Worlds alone has it)
+  assert.deepEqual(arItems(page).filter((i) => i.key.endsWith('.art_style')).length, 1);
+  const draft = { ...arValues(page), 'game.air-race.race_level': '2', 'game.ar-gates.ghost': 'on', 'game.worlds.canyon': '417' };
+  assert.equal(formatArChanges(page, draft), 'format: 1\ngame.ar-gates.ghost: on\ngame.air-race.race_level: 2\ngame.worlds.canyon: 417\n');
+
+  // Worlds: which options are shown goes by the world chosen, and what is chosen for the others is kept and still sent.
+  const seen = (values) => group(page, 'game.worlds').items.filter((i) => arShown(i, values)).map((i) => i.key.slice(12));
+  const world = (v) => ({ ...arValues(page), 'game.worlds.world': v });
+  assert.deepEqual(['0', '1', '2'].map((v) => seen(world(v))), [['world', 'art_style'], ['world', 'canyon'], ['world', 'art_style']]);
+  assert.equal(formatArChanges(page, { ...world('2'), 'game.worlds.canyon': '417' }), 'format: 1\ngame.worlds.world: 2\ngame.worlds.canyon: 417\n');
+  assert.ok(arShown(level, {}) && arShown(canyon, {}));   // (one that goes by an item not on the page is shown)
+
+  // A pilot's mod, as the goggle would describe it: nothing here knows it, and it is drawn.
+  const more = parseArPage(`${TEXT}group.game.ten-rings: TEN RINGS\npart.game.ten-rings: Each game\nabout.game.ten-rings: A mod put on these goggles, by Someone.\n`
+    + 'item.game.ten-rings.rings: game.ten-rings number\ngame.ten-rings.rings: 10\ndefault.game.ten-rings.rings: 10\nlabel.game.ten-rings.rings: RINGS\n'
+    + 'help.game.ten-rings.rings: How many rings a run is.\nrange.game.ten-rings.rings: 5,20,5\nshown.game.ten-rings.rings: game.worlds.world=1,2\n');
+  assert.deepEqual(arParts(more)[1].groups.map((g) => g.id), [...parts[1].groups.map((g) => g.id), 'game.ten-rings']);   // (with its part, though said last)
+  assert.ok(arTakes(find(more, 'game.ten-rings.rings'), '15') && !arTakes(find(more, 'game.ten-rings.rings'), '12'));
+  assert.deepEqual(['0', '1', '2'].map((v) => arShown(find(more, 'game.ten-rings.rings'), world(v))), [false, true, true]);   // (by more than one value)
+  // A goggle that names no parts (an older fpvOS): one part with no heading.
+  assert.deepEqual(arParts(parseArPage('group.a: A\ngroup.b: B\n')).map((p) => [p.part, p.groups.length]), [['', 2]]);
 });
 
 test('what this page does not know, or cannot draw, is left out', () => {

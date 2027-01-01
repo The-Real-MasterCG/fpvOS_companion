@@ -1,4 +1,6 @@
-group.games: Games
+group.games: Where the games play
+part.games: AR engine
+about.games: For every game. A game reads these and cannot change them: the room, the Play Area and the ceiling are yours.
 item.ar_area_m: games number
 ar_area_m: 120
 default.ar_area_m: 120
@@ -6,36 +8,15 @@ label.ar_area_m: Distance from the take-off
 help.ar_area_m: How far from the take-off the games put anything. In a field with a Play Area, that area is used instead.
 unit.ar_area_m: m
 range.ar_area_m: 60,300,10
-item.ar_air_race_level: games choice
-ar_air_race_level: 0
-default.ar_air_race_level: 0
-label.ar_air_race_level: Air Race level
-help.ar_air_race_level: Easy: level and 45 degree banks. Medium: 90 degrees too. Hard: upside down and backward as well. Each level keeps its own best score.
-choices.ar_air_race_level: 0=Easy|1=Medium|2=Hard
-item.ar_race_gap_pct: games number
-ar_race_gap_pct: 100
-default.ar_race_gap_pct: 100
-label.ar_race_gap_pct: Distance between Air Race gates
-help.ar_race_gap_pct: 100 is the level's own: about 8 seconds of flying on Easy, 5.5 to 7.5 on Medium and Hard. Higher gives more time to get ready for the next gate. A small field or Play Area can keep them closer.
-unit.ar_race_gap_pct: %
-range.ar_race_gap_pct: 70,160,10
 item.ar_room_m: games number
 ar_room_m: 0
 default.ar_room_m: 0
 label.ar_room_m: Room size
-help.ar_room_m: For a quad without a GPS: the side of the clear floor, a square. What the games put up stays inside it. Not set: a room, but what they put up is ahead of you, walls or not. Outdoors: all of it larger and farther away.
+help.ar_room_m: For a quad without a GPS; one with a GPS is outdoors by itself. The side of the clear floor, a square. What the games put up stays inside it. Not set: a room, but what they put up is ahead of you, walls or not. Outdoors: all of it larger and farther away.
 unit.ar_room_m: m
 range.ar_room_m: 4,30,1
 special.ar_room_m: 0=Not set|-1=Outdoors
 custom.ar_room_m: 6=Set the size
-item.ar_canyon_no: games number
-ar_canyon_no: 0
-default.ar_canyon_no: 0
-label.ar_canyon_no: Sky Canyon number
-help.ar_canyon_no: Each canyon has a number, shown when it comes up. Set one to fly it at every take-off. The same number in the same field is the same canyon.
-range.ar_canyon_no: 1,999,1
-special.ar_canyon_no: 0=Another each flight
-custom.ar_canyon_no: 1=Set the number
 item.ar_ceiling_m: games number
 ar_ceiling_m: 0
 default.ar_ceiling_m: 0
@@ -46,12 +27,7 @@ range.ar_ceiling_m: 30,150,5
 special.ar_ceiling_m: 0=By country
 custom.ar_ceiling_m: 120=Set the height
 group.look: Look
-item.ar_style: look choice
-ar_style: 0
-default.ar_style: 0
-label.ar_style: Art style
-help.ar_style: What the AR is made of. Neon: dark walls and lines of light. Low poly: solid and lit by a sun, with an island of grass, rock, pines and houses. What is solid, what is open and the scores are the same in both.
-choices.ar_style: 0=Neon|1=Low poly
+part.look: AR engine
 item.ar_glow_alpha: look number
 ar_glow_alpha: 50
 default.ar_glow_alpha: 50
@@ -66,7 +42,89 @@ label.ar_walls_pct: Solid walls
 help.ar_walls_pct: How much the walls of Bando, Floating Island and Sky Canyon hide of the picture behind them. 100 is as they come. Lower lets you see more of what is really there.
 unit.ar_walls_pct: %
 range.ar_walls_pct: 50,140,10
+group.sound: Sound
+part.sound: AR engine
+item.ar_sounds: sound choice
+ar_sounds: 2
+default.ar_sounds: 2
+label.ar_sounds: Sounds
+help.ar_sounds: How loud the games are. They play over HDMI: to the screen's speakers, or headphones on the screen or an audio adapter. Every game brings its own sounds. Battery and other warnings are beeps of the goggles, and the games go quiet for them.
+choices.ar_sounds: 0=Off|1=Low|2=Medium|3=High
+group.game.ar-gates: AR GATES
+part.game.ar-gates: Each game
+item.game.ar-gates.ghost: game.ar-gates switch
+game.ar-gates.ghost: off
+default.game.ar-gates.ghost: off
+label.game.ar-gates.ghost: GHOST QUAD
+help.game.ar-gates.ghost: Your best lap flown beside you as a small quad, with the gap to it. Needs a lap flown since the goggles were turned on.
+item.game.ar-gates.lines: game.ar-gates choice
+game.ar-gates.lines: 0
+default.game.ar-gates.lines: 0
+label.game.ar-gates.lines: GHOST LINES
+help.game.ar-gates.lines: Your last flight's way, or your last three, as lines in the air to follow. Kept until the goggles are turned off.
+choices.game.ar-gates.lines: 0=OFF|1=LAST ONE|2=LAST 3
+item.game.ar-gates.rabbit: game.ar-gates choice
+game.ar-gates.rabbit: 0
+default.game.ar-gates.rabbit: 0
+label.game.ar-gates.rabbit: PACE RABBIT
+help.game.ar-gates.rabbit: Your best lap flown a little faster, to chase. Needs a lap flown since the goggles were turned on.
+choices.game.ar-gates.rabbit: 0=OFF|1=1 %|2=2 %|3=3 %|4=5 %|5=10 %
+group.game.air-race: AIR RACE
+part.game.air-race: Each game
+badge.game.air-race: On now
+item.game.air-race.race_level: game.air-race choice
+game.air-race.race_level: 0
+default.game.air-race.race_level: 0
+label.game.air-race.race_level: RACE LEVEL
+help.game.air-race.race_level: EASY: level and 45 degree banks. MEDIUM: 90 degrees too. HARD: upside down and backward as well. A best for each.
+choices.game.air-race.race_level: 0=EASY|1=MEDIUM|2=HARD
+item.game.air-race.race_gap: game.air-race number
+game.air-race.race_gap: 100
+default.game.air-race.race_gap: 100
+label.game.air-race.race_gap: GATE DISTANCE
+help.game.air-race.race_gap: How far apart the gates are. 100 is the level's own. More gives more time to get ready for the next gate.
+range.game.air-race.race_gap: 70,160,10
+unit.game.air-race.race_gap: %
+group.game.worlds: WORLDS
+part.game.worlds: Each game
+item.game.worlds.world: game.worlds choice
+game.worlds.world: 0
+default.game.worlds.world: 0
+label.game.worlds.world: WORLD
+help.game.worlds.world: ISLAND: tunnels, for points. CANYON: a river, on the clock. SURPRISE ME: one of the two, each flight.
+choices.game.worlds.world: 0=ISLAND|1=CANYON|2=SURPRISE ME
+item.game.worlds.canyon: game.worlds number
+game.worlds.canyon: 0
+default.game.worlds.canyon: 0
+label.game.worlds.canyon: CANYON
+help.game.worlds.canyon: Each canyon has a number. Keep one to fly it again for a better time in it; with none kept, each flight has a new one.
+shown.game.worlds.canyon: game.worlds.world=1
+range.game.worlds.canyon: 1,999,1
+special.game.worlds.canyon: 0=NEW EACH FLIGHT
+custom.game.worlds.canyon: 1=Set the number
+item.game.worlds.art_style: game.worlds choice
+game.worlds.art_style: 1
+default.game.worlds.art_style: 1
+label.game.worlds.art_style: ART STYLE
+help.game.worlds.art_style: NEON: lines of light on dark walls. LOW POLY: solid shapes lit by a sun. What counts is the same in both.
+shown.game.worlds.art_style: game.worlds.world=0,2
+choices.game.worlds.art_style: 0=NEON|1=LOW POLY
+group.game.lockdown: LOCKDOWN
+part.game.lockdown: Each game
+item.game.lockdown.fire: game.lockdown choice
+game.lockdown.fire: 0
+default.game.lockdown.fire: 0
+label.game.lockdown.fire: FIRE
+help.game.lockdown.fire: AUTO: by itself, at what you face. USER1: with that Betaflight button. A press is a shot, held it keeps firing.
+choices.game.lockdown.fire: 0=AUTO|1=USER1
+item.game.lockdown.aim: game.lockdown choice
+game.lockdown.aim: 0
+default.game.lockdown.aim: 0
+label.game.lockdown.aim: AUTO AIM
+help.game.lockdown.aim: ON: the gun turns by itself to what is in the picture, first to one that takes aim. No hit counts double.
+choices.game.lockdown.aim: 0=OFF|1=ON
 group.quads: Quads
+part.quads: Quads and tuning
 about.quads: What the goggles learned of each air unit from flying it, and settings kept for that one alone. A change made while it is armed waits until it is disarmed.
 item.ar_gyro: quads choice
 ar_gyro: 0
@@ -76,11 +134,11 @@ help.ar_gyro: Which gyro turns the AR view, on every quad. Auto: the camera's, o
 choices.ar_gyro: 0=Auto|1=Camera|2=Betaflight
 group.quad.00AABBCCDD02: Ascent Lite+ DD02
 badge.quad.00AABBCCDD02: Linked now
-facts.quad.00AABBCCDD02: Camera tilt=25 degrees|Lens width=127 degrees, known for this air unit|GPS rate=10 fixes a second|Accelerometer=2048 counts at 1 g
+facts.quad.00AABBCCDD02: Camera tilt=25 degrees|Lens width=134 degrees, known for this camera|GPS rate=10 fixes a second|Accelerometer=2048 counts at 1 g
 item.quad.00AABBCCDD02.lens: quad.00AABBCCDD02 number
 quad.00AABBCCDD02.lens: auto
-special.quad.00AABBCCDD02.lens: auto=As learned (127 degrees)
-custom.quad.00AABBCCDD02.lens: 127=Set your own
+special.quad.00AABBCCDD02.lens: auto=As learned (134 degrees)
+custom.quad.00AABBCCDD02.lens: 134=Set your own
 label.quad.00AABBCCDD02.lens: Lens width
 unit.quad.00AABBCCDD02.lens: degrees
 default.quad.00AABBCCDD02.lens: auto
@@ -150,6 +208,7 @@ default.quad.00AABBCCDD02.fc: 10
 unit.quad.00AABBCCDD02.fc: ms
 range.quad.00AABBCCDD02.fc: 0,60,5
 fold.quad.00AABBCCDD02.fc: Fine tuning
+part.quad.00AABBCCDD02: Quads and tuning
 group.quad.00AABBCCDD01: Air unit DD01
 facts.quad.00AABBCCDD01: Camera tilt=25 degrees|Lens width=141 degrees|GPS rate=10 fixes a second|Accelerometer=2048 counts at 1 g
 item.quad.00AABBCCDD01.lens: quad.00AABBCCDD01 number
@@ -191,7 +250,9 @@ as.quad.00AABBCCDD01.acc: quad.00AABBCCDD02.acc
 item.quad.00AABBCCDD01.fc: quad.00AABBCCDD01 number
 quad.00AABBCCDD01.fc: 10
 as.quad.00AABBCCDD01.fc: quad.00AABBCCDD02.fc
+part.quad.00AABBCCDD01: Quads and tuning
 group.advanced: Advanced
+part.advanced: Quads and tuning
 about.advanced: How the goggles keep track of the quad. The defaults are what AR was flown with; change one at a time.
 item.ar_together: advanced switch
 ar_together: on

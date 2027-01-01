@@ -22,7 +22,8 @@ export const PUBLIC_ASSETS = new Set(['index.html', 'app.js', 'gist-catalog.js',
   'assets/fpvos-draco-air-updater/bootstrap-v1/manifest.json', 'assets/fpvos-draco-air-updater/bootstrap-v1/fpvos-update-draco-air.xz', 'assets/fpvos-draco-air-updater/bootstrap-v1/bootstrap.sh', 'assets/fpvos-draco-air-updater/bootstrap-v1/README.txt',
   'assets/fpvos-draco-air-updater/browser-v1/manifest.json', 'assets/fpvos-draco-air-updater/browser-v1/kernel.img', 'assets/fpvos-draco-air-updater/browser-v1/hglrc-draco-pro-air.dtb', 'assets/fpvos-draco-air-updater/browser-v1/recovery-initrd.img',
   'archive.js', 'xz.js', 'checksum.js', 'report/zip.js', 'report/bundle.js', 'report/sources.js', 'report/report-view.js', 'report/report.css',
-  'courses/courses-view.js', 'courses/courses.css', 'courses/course.js', 'courses/map.js', 'courses/ground3d.js', 'courses/draw.js', 'courses/sources.js', 'courses/imports.js', 'courses/goggles.js', 'fonts/ChakraPetch-Medium.ttf', 'fonts/ChakraPetch-SemiBold.ttf',
+  'courses/courses-view.js', 'courses/courses.css', 'courses/course.js', 'courses/map.js', 'courses/ground3d.js', 'courses/draw.js', 'courses/sources.js', 'courses/imports.js', 'courses/goggles.js', 'mods/mods-view.js', 'mods/goggles.js', 'mods/pack.js', 'mods/sources.js', 'mods/preview.js', 'mods/catalog.js', 'mods/catalog.json', 'mods/covers.js', ...fs.readdirSync(new URL('../mods/covers', import.meta.url)).map((f) => `mods/covers/${f}`),
+  ...(fs.existsSync(new URL('../mods/pictures', import.meta.url)) ? fs.readdirSync(new URL('../mods/pictures', import.meta.url)) : []).map((f) => `mods/pictures/${f}`), 'fonts/ChakraPetch-Medium.ttf', 'fonts/ChakraPetch-SemiBold.ttf',
   // DVR (export/): its modules, and the receiver's HUD as its MANIFEST lists it
   ...['export-view.js', 'export-worker.js', 'export.css', 'hud.js', 'mp4-demux.js', 'mp4-mux.js', 'pipeline.js', 'copies.js', 'receiver-http.js', 'telemetry.js', 'hevc.js', 'soft-player.js', 'soft-preview-worker.js', 'port-file.js', 'filmstrip.js', 'overlay.js', 'gpmf.js', 'meta.js', 'tracks.js',
     'hevc/hevc-dec.js', 'hevc/hevc-dec.wasm', 'hevc/SOURCE',
@@ -46,7 +47,7 @@ export async function openBrowser({ root, out, permission, headless = true, onPr
     if (!PUBLIC_ASSETS.has(name) && !extra[name]) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'content-type': name.endsWith('.js') ? 'text/javascript' : name.endsWith('.html') || name.endsWith('/') ? 'text/html'
       : name.endsWith('.json') ? 'application/json' : name.endsWith('.ttf') ? 'font/ttf' : name.endsWith('.css') ? 'text/css'
-      : name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' });
+      : name.endsWith('.jpg') ? 'image/jpeg' : name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' });
     fs.createReadStream(extra[name] ?? path.join(root, name)).on('error', (e) => res.destroy(e)).pipe(res);
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });

@@ -133,6 +133,8 @@
   #unit-more:not([hidden]) + #stock-return { margin-top: 12px; }
   #unit-info dd { font: 12px/1.5 var(--mono); color: color-mix(in srgb, var(--quiet) 40%, var(--text)); margin-right: 16px; }
   section.quiet { background: none; }
+  /* the log: the Flasher's only (a report from Diagnostics has it in it all the same) */
+  body:not([data-view="flasher"]) #quiet { display: none; }
   #developer h3 { margin: 18px 0 4px; font-size: 13px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
   #developer { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
   #developer h3 { margin-top: 0; }
@@ -568,8 +570,8 @@
   .config-tabs button:hover { color: var(--text); }
   .config-tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
   /* Wide views: Configuration and Gallery use the screen; the others stay a column */
-  body[data-view="configure"] main, body[data-view="gallery"] main, body[data-view="courses"] main { max-width: 1280px; }
-  body[data-view="configure"] header.top .in, body[data-view="gallery"] header.top .in, body[data-view="courses"] header.top .in { max-width: 1248px; }
+  body[data-view="configure"] main, body[data-view="mods"] main, body[data-view="gallery"] main, body[data-view="courses"] main { max-width: 1280px; }
+  body[data-view="configure"] header.top .in, body[data-view="mods"] header.top .in, body[data-view="gallery"] header.top .in, body[data-view="courses"] header.top .in { max-width: 1248px; }
   #configure .lead { max-width: 640px; }
   /* the HUD editor, wide: each blade's pickers beside the preview */
   @media (min-width: 1100px) {
@@ -592,16 +594,94 @@
   #ar-settings .panel-head p, #wifi-settings .panel-head p { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
   #ar-settings .panel-head h2, #wifi-settings .panel-head h2 { flex: none; }
   .ar-group { margin-top: 22px; }
+  .ar-part { margin: 34px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--text); font-size: 17px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .ar-part:first-child { margin-top: 8px; padding-top: 0; border-top: 0; }
+  .ar-part + .ar-group { margin-top: 14px; }
   .ar-group > h3, .ar-group > summary { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; }
   .ar-group.quad { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
   .ar-group.quad > summary { font-size: 14.5px; }
   .ar-group.quad[open] > summary { margin-bottom: 10px; }
   .ar-group .badge { margin-left: 10px; color: var(--data); font-size: 12.5px; font-weight: 500; }
   .ar-group > .about { margin: 3px 0 0; color: var(--quiet); font-size: 13.5px; max-width: 70ch; }
+  /* Mods: three tabs, a kind of mod chosen over the first two, and a tile each */
+  #mods-about { margin: 2px 0 0; color: var(--quiet); font-size: 13.5px; }
+  #mods-about:empty { display: none; }
+  .mods-tabs { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .mods-tabs .config-tabs { flex: 1; margin: 0; border: 0; min-width: 0; }
+  .mods-tabs .count { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--data); color: var(--ground); font-size: 11px; font-weight: 700; letter-spacing: 0; }
+  .mods-tabs .count:empty { display: none; }
+  .mods-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  #mods-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+  #mods-kinds button { position: relative; padding: 7px 16px; border-radius: 999px; font-size: 13px; letter-spacing: 0; text-transform: capitalize; color: var(--quiet); }
+  #mods-kinds button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  #mods-kinds button[data-newer="true"]::after { content: ""; position: absolute; right: 3px; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--data); }
+  #mods-find, .mods-add input[type="text"] { box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); color: var(--text); font: inherit; font-size: 14px; }
+  #mods-find { width: 260px; max-width: 100%; }
+  #mods-note { margin: 0 0 14px; padding: 9px 14px; border-radius: 8px; background: var(--sunk); color: var(--text); font-size: 13.5px; overflow-wrap: anywhere; }
+  #mods-note[data-kind="work"] { color: var(--quiet); }
+  #mods-note[data-kind="error"] { color: var(--error); }
+  #mods-note:empty, .mods-none:empty { display: none; }
+  .mods-none { margin: 24px 0; color: var(--quiet); text-align: center; }
+  #mods-updates { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 8px 8px 8px 14px; border: 1px solid color-mix(in srgb, var(--data) 40%, transparent); border-radius: 8px; }
+  .mods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 14px; }
+  .mod { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--sunk); }
+  .mod[data-ok="false"] .pic { opacity: 0.4; }
+  .mod-pic { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+  .pic { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .pic.none { background: linear-gradient(135deg, #0a2839, #071c29); }
+  .pic.none svg { display: block; width: 100%; height: 100%; }
+  .pic.none path { stroke: #435868; } .pic.none circle { stroke: color-mix(in srgb, var(--accent) 75%, #000); }
+  .mods-level { position: absolute; left: 8px; top: 8px; padding: 1px 8px; border-radius: 4px; background: #051c2ae0; color: var(--warn); font-size: 11px; font-weight: 600; }
+  .mods-level[data-level="official"] { color: var(--accent); }
+  .mod-in { flex: 1; display: flex; flex-direction: column; padding: 12px 14px 14px; }
+  .mod-in h4 { margin: 0; font-size: 16px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+  .mod-in p { margin: 3px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+  .mod { position: relative; }
+  .mod:hover, .mod:focus-within { border-color: var(--quiet); }
+  .mod .more { all: unset; cursor: pointer; }
+  .mod .more::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+  .mod .more:focus-visible::after { outline: 2px solid var(--data); outline-offset: -2px; }
+  .mod .acts > * { position: relative; }
+  .mod .facts, #mods-card .facts { color: var(--quiet); }
+  .mod .help { margin-top: 8px; color: #b4c1ce; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .mod .state { margin-top: 8px; color: var(--quiet); }
+  .mod .state.bad { color: var(--warn); }
+  .mod .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 12px; }
+  .mod .acts:empty { display: none; }
+  .mod .acts button { padding: 7px 14px; font-size: 12.5px; letter-spacing: 0.02em; }
+  .mod .have { padding: 8px 0; color: var(--quiet); font-size: 12.5px; }
+  #mods-manual { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+  .mods-way { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunk); }
+  #mods-drop { border-style: dashed; }
+  #mods-drop[data-over="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--sunk)); }
+  .mods-way h3 { margin: 0 0 12px; color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .mods-add { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--quiet); font-size: 14px; }
+  .mods-add input[type="text"] { flex: 1; min-width: min(100%, 200px); }
+  /* a mod looked up, before it is put on */
+  #mods-card { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; outline: 0; }
+  #mods-card .mod-pic { margin-bottom: 14px; border-radius: 8px; }
+  #mods-card h3 { margin: 0; }
+  #mods-card p { margin-top: 4px; font-size: 13.5px; overflow-wrap: anywhere; }
+  #mods-card .help { margin-top: 10px; color: #b4c1ce; }
+  #mods-card .state { margin-top: 10px; color: var(--quiet); }
+  #mods-card .against { margin-top: 10px; color: var(--data); }
+  #mods-card .checked, #mods-card .left { margin-top: 10px; color: var(--warn); }
+  #mods-card .blocked { margin-top: 10px; color: var(--error); }
+  #mods-card details { margin-top: 12px; }
+  #mods-card summary { color: var(--quiet); font-size: 13px; cursor: pointer; }
+  #mods-card dl { margin: 10px 0; gap: 4px 16px; font-size: 13px; }
+  #mods-card .acts { display: flex; gap: 8px; margin-top: 16px; }
+  #mods-card #mods-note { margin: 14px 0 0; }
+  @media (max-width: 520px) {
+    .mods-tabs .config-tabs button { padding: 10px 8px; font-size: 12px; letter-spacing: 0.04em; }
+    #mods-find { width: 100%; }
+    #mods-card dl { grid-template-columns: 1fr; gap: 0; } #mods-card dd { margin-bottom: 6px; }
+  }
   .ar-rows { margin-top: 10px; }
   .ar-fold { border-top: 1px solid var(--line); }
   .ar-fold > summary { padding: 12px 0; color: var(--quiet); font-size: 14px; }
   .ar-row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 6px 28px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line); }
+  .ar-row[hidden] { display: none; }
   .ar-row .name { font-size: 14.5px; color: var(--text); }
   .ar-row .help { margin: 3px 0 0; color: var(--quiet); font-size: 13.5px; line-height: 1.45; max-width: 68ch; }
   .ar-row .control { display: grid; gap: 8px; justify-items: stretch; }
@@ -815,6 +895,12 @@
         <p>Change the settings of goggles running fpvOS: what each spot of the Canopy HUD shows, or hide it.</p>
         <span class="function-go">Open →</span>
       </a>
+      <a class="function" href="#mods" id="go-mods" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+        <span class="function-name">Mods</span>
+        <p>Add or remove AR games and more.</p>
+        <span class="function-go">Open →</span>
+      </a>
       <a class="function" href="#courses" id="go-courses">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="15" r="4.5"/><circle cx="17.5" cy="7.5" r="3.5"/><path d="M7 15c5 0 7-3 10.5-7.5"/></svg>
         <span class="function-name">Course Builder</span>
@@ -840,6 +926,17 @@
       <a href="https://github.com/gehee/fpvOS/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">Install guide ↗</a>
     </nav>
   </section>
+
+  <!-- Mods (fpvOS ModKit), on goggles that take them: put on and taken off
+       (mods/mods-view.js builds the block). -->
+  <div id="mods" data-view="mods" hidden>
+    <a class="view-back" href="#">← fpvOS Companion</a>
+    <section class="panel" id="mods-settings" aria-label="Mods" hidden>
+      <p id="mods-about"></p>
+      <button id="mods-reload" class="link" hidden>Refresh</button>
+      <div id="ar-mods" hidden></div>
+    </section>
+  </div>
 
   <!-- Configuration: the connected unit's settings, read from it and sent back:
        goggles and receivers have the HUD layout, every fpvOS unit its Unit tab. -->
@@ -1036,7 +1133,7 @@
       </tbody>
     </table>
     <p class="supported-note landing"><span class="mark" aria-hidden="true">*</span> The Ascent VRX Pro is not installed from this page: write
-      <a class="vrxpro-card" href="https://github.com/gehee/fpvOS/releases/download/2026.12.beta1/fpvos-ascent-vrxpro-2026.12.beta1.img.xz">its microSD image ↗</a> to a card instead. Once on fpvOS it updates from this page.</p>
+      <a class="vrxpro-card" href="https://github.com/gehee/fpvOS/releases/download/2026.12.beta1/fpvos-ascent-vrxpro-2026.12.beta1.img.xz">its microSD image ↗</a> to a card instead. <span data-card="updates" hidden>From then on it updates from this page.</span><span data-card="rewrite">That release is updated the same way; those after 2026.12.beta2 will update from this page.</span></p>
     <p class="supported-note landing"><span class="mark" aria-hidden="true">†</span> The Draco Pro Air's A1 camera is not supported yet: install fpvOS only on a unit with the A2 camera. No release has its image yet: choose a file.</p>
     <p class="supported-note landing"><span class="mark" aria-hidden="true">‡</span> The Ascent Nexus runs fpvOS releases newer than 2026.12.beta1 only.</p>
     <div id="start-note" class="notice landing" hidden></div>
@@ -1130,9 +1227,10 @@
     </div>
     <!-- A unit this page does not install: a VRX Pro on an fpvOS from before
          updates over USB, or on a card that fpvOS cannot update. -->
-    <p id="installs-elsewhere" class="note" hidden>This fpvOS is from before updates over USB, or its SD card is not laid out for them. Copy your recordings off the card, then write
+    <p id="installs-elsewhere" class="note" hidden>This fpvOS is from before updates over USB, or its SD card is not laid out for them.
+      <span data-card="rewrite">A release after 2026.12.beta2 will update from this page, once its image is on the card; none is offered here yet, so there is no need to write the card again for that. For the release offered now, copy</span><span data-card="updates" hidden>Copy</span> your recordings off the card, then write
       <a class="vrxpro-card" href="https://github.com/gehee/fpvOS/releases/download/2026.12.beta1/fpvos-ascent-vrxpro-2026.12.beta1.img.xz">the VRX Pro's microSD image ↗</a>
-      to it once more, as the <a href="https://github.com/gehee/fpvOS/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">install guide</a> says: from then on fpvOS updates from this page, settings and recordings kept.
+      to it once more, as the <a href="https://github.com/gehee/fpvOS/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">install guide</a> says<span data-card="updates" hidden>: from then on fpvOS updates from this page, settings and recordings kept</span>.
       Its clock and device mode are in <a href="#configure">Configuration</a>; its way back to stock is below.</p>
     <!-- In bridge mode the radio is another device's: nothing to install, and
          the way back is Configuration's device mode. -->
@@ -1279,5 +1377,6 @@
 <script type="module" src="export/export-view.js"></script>
 <script type="module" src="report/report-view.js"></script>
 <script type="module" src="courses/courses-view.js"></script>
+<script type="module" src="mods/mods-view.js"></script>
 </body>
 </html>

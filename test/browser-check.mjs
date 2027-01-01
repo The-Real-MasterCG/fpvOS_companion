@@ -763,6 +763,21 @@ async function vrxProCard() {
   const hrefs = await js("[...document.querySelectorAll('a.vrxpro-card')].map(a => a.href)");
   const want = `${base}firmware/test-new/fpvos-vrx-pro/fpvos-vrxpro-test-new.img.xz`;
   if (hrefs.length !== 2 || hrefs.some((h) => h !== want)) fail.push(`VRX Pro card links: ${hrefs.join(', ')}`);
+  // what the page promises of that image goes by its release: updates from this page only after 2026.12.beta2
+  const said = () => js("['.supported-note', '#installs-elsewhere'].map((q) => { const p = [...document.querySelectorAll(q)].find((e) => e.querySelector('a.vrxpro-card')); return [...p.querySelectorAll('[data-card]')].filter((s) => !s.hidden).map((s) => s.dataset.card).join(); }).join(' ')");
+  if (!/^rewrite rewrite$/.test(await said())) fail.push(`VRX Pro card of an unnamed release: ${await said()}`);
+  const was = fs.readFileSync(catalog);
+  try {
+    for (const [release, want] of [['2026.12.beta2', 'rewrite rewrite'], ['2026.12.beta3', 'updates updates,updates']]) {
+      fs.writeFileSync(catalog, JSON.stringify({ releases: [{ ...withCard, release }] }));
+      await cdp('Page.navigate', { url: base });
+      await until(`document.readyState === 'complete' && document.querySelector('a.vrxpro-card').textContent.includes('${release}')`, 5000, `card link of ${release}`);
+      if (await said() !== want) fail.push(`VRX Pro card of ${release}: ${await said()}`);
+      await shot(`vrx-pro-card-${release}`);
+    }
+  } finally {
+    fs.writeFileSync(catalog, was);
+  }
   return fail;
 }
 
@@ -1339,7 +1354,7 @@ async function configuration() {
 }
 
 // AR's settings, on a goggle that names the page: drawn from what it says, changed, saved, read
-// back; a quad's own; learned again; a refusal; a goggle without AR has no such tab.
+// back; no game's own options (they are set on the goggles); a quad's own; learned again; a refusal; a goggle without AR has no such tab.
 async function arSettings() {
   console.log('--- Configuration: AR settings');
   const fail = [];
@@ -1353,11 +1368,11 @@ async function arSettings() {
   const slide = (key, v) => js(`{ const e = ${row(key)}.querySelector('input'); e.value = '${v}'; e.dispatchEvent(new Event('input')); }`);
   const pick = (key, v) => js(`{ const e = ${row(key)}.querySelector('select'); e.selectedIndex = [...e.options].findIndex((o) => o.textContent === ${JSON.stringify(v)}); e.dispatchEvent(new Event('change')); }`);
   await open('ar');
-  const first = await js(`({ groups: [...document.querySelectorAll('.ar-group')].map((g) => g.dataset.group + (g.tagName === 'DETAILS' ? (g.open ? '+' : '-') : '')).join(),
+  const first = await js(`({ parts: [...document.querySelectorAll('#ar-groups > .ar-part')].map((h) => h.textContent).join(), groups: [...document.querySelectorAll('.ar-group')].map((g) => g.dataset.group + (g.tagName === 'DETAILS' ? (g.open ? '+' : '-') : '')).join(),
     rows: document.querySelectorAll('.ar-row').length, helped: [...document.querySelectorAll('.ar-row .help')].every((h) => h.textContent.length > 20),
     save: document.querySelector('#ar-save').disabled, defaults: document.querySelector('#ar-defaults').disabled, area: ${row('ar_area_m')}.querySelector('output').textContent,
     room: ${row('ar_room_m')}.querySelector('.slide').hidden, shows: window.__fake.ar.shows.join() })`);
-  if (first.groups !== 'games,look,quads,quad.00AABBCCDD02+,quad.00AABBCCDD01-,advanced' || first.rows !== 33 || !first.helped || !first.save || !first.defaults
+  if (first.parts !== 'AR engine,Quads and tuning' || first.groups !== 'games,look,sound,quads,quad.00AABBCCDD02+,quad.00AABBCCDD01-,advanced' || first.rows !== 30 || !first.helped || !first.save || !first.defaults
       || first.area !== '120 m' || !first.room || !/^(show: ar \d,){2,}show: hud$/.test(first.shows)) fail.push(`AR: as read ${JSON.stringify(first)}`);
   await shot('configuration-ar');
   await slide('ar_area_m', 200);
@@ -1503,6 +1518,20 @@ async function wifiSettings() {
   if (narrow.page > 375 || narrow.out) fail.push(`Wi-Fi on a phone: ${JSON.stringify(narrow)}`);
   await shot('configuration-wifi-phone');
   await cdp('Emulation.clearDeviceMetricsOverride');
+  // Save pressed while the page is being read again (the goggles are joining): it waits for that reading, and is not lost
+  await open('wifi');
+  await js(`{ const e = ${row('wifi_mode')}.querySelector('select'); e.value = '2'; e.dispatchEvent(new Event('change')); }`);
+  await js("document.querySelector('#wifi-save').click()");
+  await until(`${facts} === 'StateJoining' && ${note} === 'Saved on the goggles'`, 10000, 'joining, for a Save during a reading');
+  await type('wifi_ap_name', 'Later');
+  // (pressed from inside the goggles' answer to that reading: it is under way for certain)
+  await js(`{ const g = window.__fake.wifi, set = g.set.bind(g); g.joining = 9; g.set = (r) => { if (/^show: wifi/.test(r) && !g.pressed) { g.pressed = { off: document.querySelector('#wifi-save').disabled, sets: g.sets.length }; document.querySelector('#wifi-save').click(); } return set(r); }; }`);
+  await until('!!window.__fake.wifi.pressed', 8000, 'a reading of the Wi-Fi page, by itself');
+  const during = await js('window.__fake.wifi.pressed');
+  if (during.off || during.sets !== 1) fail.push(`Wi-Fi: Save during a reading, as pressed ${JSON.stringify(during)}`);
+  await sleep(1500);
+  const after = await js(`({ sets: window.__fake.wifi.sets.slice(1), note: ${note}, name: ${row('wifi_ap_name')}.querySelector('input').value })`);
+  if (JSON.stringify(after.sets) !== JSON.stringify(['format: 1\nwifi_ap_name: =Later\n']) || after.note !== 'Saved on the goggles' || after.name !== 'Later') fail.push(`Wi-Fi: Save pressed during a reading was lost ${JSON.stringify(after)}`);
   await visitConnected(`${base}?device=fpvos&ar#configure`);
   await until("!document.querySelector('#tab-ar').hidden", 10000, 'AR alone');
   if (!await js("document.querySelector('#tab-wifi').hidden")) fail.push('Wi-Fi on goggles that do not offer it');

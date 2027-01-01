@@ -10,10 +10,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
-import { openFirmware, ArchiveError } from '../archive.js';
+import { deflateRawSync, gzipSync } from 'node:zlib';
+import { openFirmware, zipEntries, zipExtract, ArchiveError } from '../archive.js';
 import { unxz } from '../xz.js';
-import { crc64 } from '../checksum.js';
+import { crc32, crc64 } from '../checksum.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'flasher-archive-'));
 const has = (cmd) => { try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } };
@@ -163,6 +163,43 @@ test('zip: nested .img.xz, several images, none, damage', { skip: !(HAS_PY && HA
   bad[zipBytes.indexOf('Ascent_H_Sky_18_21_10.img') + 2000] ^= 0xff;   // inside the entry's data
   writeFileSync(path.join(dir, 'bad.zip'), bad);
   await assert.rejects(open(path.join(dir, 'bad.zip')), /damaged|invalid|incorrect|error/i);
+});
+
+// A zip of one packed entry, written by hand: its sizes and CRC are whatever is said here.
+function oneEntryZip(name, data, { says = data.length, crc = crc32(data) } = {}) {
+  const n = Buffer.from(name), body = deflateRawSync(data);
+  const fields = (b, at) => { b.writeUInt16LE(20, at); b.writeUInt16LE(8, at + 4); b.writeUInt32LE(crc, at + 10); b.writeUInt32LE(body.length, at + 14); b.writeUInt32LE(says, at + 18); b.writeUInt16LE(n.length, at + 22); };
+  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50, 0); fields(local, 4);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); fields(central, 6);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + n.length, 12); end.writeUInt32LE(30 + n.length + body.length, 16);
+  return new Blob([local, n, body, central, n, end]);
+}
+test('zip: an entry never unpacks to more than it says', async () => {
+  // what comes out of the unpacker is counted
+  const Real = globalThis.DecompressionStream;
+  let came = 0;
+  globalThis.DecompressionStream = class {
+    constructor(format) { const d = new Real(format); this.writable = d.writable; this.readable = d.readable.pipeThrough(new TransformStream({ transform(chunk, c) { came += chunk.length; c.enqueue(chunk); } })); }
+  };
+  try {
+    // 64 MiB of nothing in a few KB, in an entry that says it is 10 bytes: refused at once, not unpacked and then weighed
+    const bomb = oneEntryZip('fw/Ascent_H_Sky_18_21_10.img', Buffer.alloc(64 << 20), { says: 10 });
+    assert.ok(bomb.size < 100000);
+    const [e] = await zipEntries(bomb);
+    assert.equal(e.size, 10);
+    await assert.rejects(zipExtract(bomb, e), (err) => err instanceof ArchiveError && err.message === 'fw/Ascent_H_Sky_18_21_10.img is damaged in the zip (size or CRC).');
+    assert.ok(came < 4 << 20, `${came} bytes were unpacked`);
+    await assert.rejects(openFirmware(new File([bomb], 'bomb.zip'), { wanted }), /is damaged in the zip \(size or CRC\)\.$/);
+    // an entry that says what it holds: whole, as before; one byte more said than there is, or another CRC: damaged
+    const data = imageBytes(300000), good = oneEntryZip('fw/Ascent_H_Sky_18_21_10.img', data);
+    assert.equal(md5(await zipExtract(good, (await zipEntries(good))[0])), md5(data));
+    assert.equal(md5((await openFirmware(new File([good], 'good.zip'), { wanted })).bytes), md5(data));
+    for (const off of [{ says: data.length + 1 }, { says: data.length - 1 }, { crc: 1 }]) {
+      const z = oneEntryZip('a.img', data, off);
+      await assert.rejects(zipExtract(z, (await zipEntries(z))[0]), /^ArchiveError: a\.img is damaged in the zip \(size or CRC\)\.$/, JSON.stringify(off));
+    }
+  } finally { globalThis.DecompressionStream = Real; }
 });
 
 const vendorZip = process.env.VENDOR_ZIP;

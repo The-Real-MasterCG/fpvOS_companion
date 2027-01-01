@@ -333,7 +333,12 @@
         const wifiPage = params.has('wifi') ? fake.wifi ??= new window.__ArGoggle(window.__wifiText, { id: 'wifi', refuse: params.get('wifiRefuse') }) : null;
         // ?courses: a goggle with AR courses (test/courses-goggle.mjs, handed over by courses-browser-check.mjs)
         const courses = params.has('courses') ? fake.courses ??= new window.__CoursesGoggle(window.__courseFiles) : null;
-        const pages = [arPage, wifiPage, courses].filter(Boolean), shownPage = pages.find((p) => p.shown)?.shown;
+        // ?mods: a goggle that takes mods (test/mods-goggle.mjs, handed over by mods-browser-check.mjs, which says in
+        // window.__modsOpts what it takes); ?mods=releases: one that takes releases too (it says its engines, each mod's
+        // SHA-256, and takes 4 MB); ?mods=old: one from before it said which kinds it takes
+        const modsAge = params.get('mods'), modsOpts = modsAge === 'old' ? {} : modsAge === 'releases' ? { ...window.__modsOpts, engines: window.__modsOpts?.engines ?? ['luau', 'program'] } : window.__modsOpts ?? {};
+        const mods = params.has('mods') ? fake.mods ??= new window.__ModsGoggle(window.__modsOn ?? {}, modsOpts) : null;
+        const pages = [arPage, wifiPage, courses, mods].filter(Boolean), shownPage = pages.find((p) => p.shown)?.shown;
         if (f.cmd === C.GET_CONFIG && shownPage) {
           const page = new TextEncoder().encode(shownPage), reply = new Uint8Array(4 + page.length);
           reply.set(page, 4);
@@ -365,7 +370,7 @@
             .filter(([k]) => k !== 'ui_scale' || !params.has('noScale')).map(([k, v]) => `${k}: ${v}`)),
           ...(params.has('noPlace') ? [] : ['range.hud_height: -20,20,2', 'range.hud_inset: 0,20,2']),
           ...(params.has('noPlace') || params.has('noScale') ? [] : ['range.ui_scale: 50,200,10']),
-          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(pages.length ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi', courses && 'courses'].filter(Boolean).join()}`] : []), ''].join('\n');
+          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(pages.length ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi', courses && 'courses', mods && 'mods'].filter(Boolean).join()}`] : []), ''].join('\n');
         const body = new TextEncoder().encode(text), out = new Uint8Array(4 + body.length);
         out.set(body, 4);
         return this.send(f, out);

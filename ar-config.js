@@ -27,9 +27,19 @@ const words = (text) => (text ?? '').split('|').map((s) => {
   return at < 0 ? null : { value: s.slice(0, at).trim(), label: s.slice(at + 1).trim() };
 }).filter(Boolean);
 
-// The page's text: { groups: [{ id, title, about, badge, facts: [{ value: name, label: what }], items }] },
+// "game.worlds.world=2,3": of use only while that item has one of these values. null: always.
+const shownWhen = (text) => {
+  const at = (text ?? '').indexOf('=');
+  return at < 1 ? null : { key: text.slice(0, at).trim(), values: text.slice(at + 1).split(',').map((v) => v.trim()) };
+};
+// Whether an item is to be shown, with the values as they are chosen now. One that goes by an item the page does not have is.
+export const arShown = (item, values) => !item.shown || values[item.shown.key] == null || item.shown.values.includes(values[item.shown.key]);
+
+// The page's text: { groups: [{ id, title, part, about, badge, facts: [{ value: name, label: what }], items }] },
+// (part: the heading the group is shown under with the others that say the same - AR's "AR engine", "Each game" - or ''),
 // each group's items in the goggle's order: { key, kind, label, help, unit, value, def, range, choices,
-// special, custom, confirm, restart, fold (the heading it is folded away under, or '') }. What this page does not know (a newer goggle's kind of
+// special, custom, confirm, restart, fold (the heading it is folded away under, or ''),
+// shown (the item and the values of it that this one is shown for, or null) }. What this page does not know (a newer goggle's kind of
 // setting), or cannot draw, is left out.
 export function parseArPage(text) {
   const said = new Map(), order = [];
@@ -45,7 +55,7 @@ export function parseArPage(text) {
   for (const line of order) {
     if (line.startsWith('group.')) {
       const id = line.slice(6);
-      const g = { id, title: said.get(line), about: said.get(`about.${id}`) ?? '', badge: said.get(`badge.${id}`) ?? '',
+      const g = { id, title: said.get(line), part: said.get(`part.${id}`) ?? '', about: said.get(`about.${id}`) ?? '', badge: said.get(`badge.${id}`) ?? '',
         facts: words(said.get(`facts.${id}`)), items: [] };
       groups.push(g); byId.set(id, g);
     } else if (line.startsWith('item.')) {
@@ -56,7 +66,7 @@ export function parseArPage(text) {
       const of = (what) => said.get(`${what}.${key}`) ?? (as ? said.get(`${what}.${as}`) : undefined);
       const item = { key, kind, label: of('label') || key, help: of('help') ?? '', unit: of('unit') ?? '', value: said.get(key), def: of('default'),
         range: null, choices: words(of('choices')), special: words(of('special')), custom: words(of('custom'))[0] ?? null,
-        confirm: of('confirm') ?? '', restart: of('when') === 'restart', fold: of('fold') ?? '' };
+        confirm: of('confirm') ?? '', restart: of('when') === 'restart', fold: of('fold') ?? '', shown: shownWhen(of('shown')) };
       if (kind === 'number') {
         const [min, max, step] = (of('range') ?? '').split(',').map(Number);
         if (![min, max, step].every(Number.isInteger) || step <= 0 || min >= max) continue;
@@ -75,6 +85,20 @@ export function parseArPage(text) {
   const again = Number(said.get('again'));   // something is under way there: worth reading again in so many seconds
   return { groups, again: again >= 1 && again <= 60 ? again : 0 };
 }
+
+// The groups in the goggle's order, those of one part together under its heading: [{ part, groups }]
+// ('' for the ones that name none). A part named again later is shown where it was first.
+export function arParts(page) {
+  const parts = [];
+  for (const g of page.groups) {
+    let p = parts.find((x) => x.part === g.part);
+    if (!p) parts.push(p = { part: g.part, groups: [] });
+    p.groups.push(g);
+  }
+  return parts;
+}
+// A game's own options ("game.<mod id>"): the goggle makes them from the game's mod, the pilot's mods too.
+export const isGameGroup = (g) => g.id.startsWith('game.');
 
 export const arItems = (page) => page.groups.flatMap((g) => g.items).filter((i) => i.kind !== 'action');
 export const arValues = (page) => Object.fromEntries(arItems(page).map((i) => [i.key, i.value]));

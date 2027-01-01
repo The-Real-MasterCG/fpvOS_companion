@@ -99,7 +99,8 @@ export async function openFirmware(file, { wanted = () => false, family = () => 
   }
 }
 
-async function collect(stream, limit = MAX_SIZE) {
+// All of a stream, which may be limit bytes at the most (over that it is cancelled, and that is said).
+async function collect(stream, limit = MAX_SIZE, over = `Unpacked data is larger than ${limit >> 20} MiB.`) {
   const parts = [];
   let total = 0;
   const reader = stream.getReader();
@@ -109,7 +110,7 @@ async function collect(stream, limit = MAX_SIZE) {
     total += value.length;
     if (total > limit) {
       reader.cancel().catch(() => {});
-      throw new ArchiveError(`Unpacked data is larger than ${limit >> 20} MiB.`);
+      throw new ArchiveError(over);
     }
     parts.push(value);
   }
@@ -190,7 +191,8 @@ export async function zipExtract(blob, e) {
   const raw = blob.slice(start, start + e.compSize);
   let out;
   if (e.method === 0) out = await bytesOf(raw);
-  else if (e.method === 8) out = await collect(raw.stream().pipeThrough(new DecompressionStream('deflate-raw')));
+  // (never more than the entry says: a few KB packed can hold hundreds of MB of nothing)
+  else if (e.method === 8) out = await collect(raw.stream().pipeThrough(new DecompressionStream('deflate-raw')), e.size, `${e.name} is damaged in the zip (size or CRC).`);
   else throw new ArchiveError(`${e.name} uses zip compression method ${e.method}; only stored and deflate are supported.`);
   if (out.length !== e.size || crc32(out) !== e.crc) throw new ArchiveError(`${e.name} is damaged in the zip (size or CRC).`);
   return out;
