@@ -6,9 +6,9 @@ export const P1_RECOVERY_MANIFEST_SHA256 = 'aaae115896bc9eda97967391824091facd60
 export const P1_GND_RECOVERY_BASE = new URL('../assets/p1-gnd-updater/browser-v1/', import.meta.url);
 export const P1_GND_RECOVERY_MANIFEST_SHA256 = 'fa119a61bb51c84f4df91fb848a0494ead7fce9d5f6460179a02bf8ca3682f46';
 export const STEADYDIGITAL_RECOVERY_BASE = new URL('../assets/steadydigital-updater/browser-v1/', import.meta.url);
-export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'c4fd120a5f9cd2f40c56f1ba945a4026e845892894792424fdeee57ac2dd38f6';
+export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'd5f8c4f6f07f3a135b6caab955ec4a5f179c302b83eec8a78300b73047b876d1';
 export const DRACO_RECOVERY_BASE = new URL('../assets/fpvos-draco-updater/browser-v1/', import.meta.url);
-export const DRACO_RECOVERY_MANIFEST_SHA256 = 'bb161c1b537c3b4970cf4d385fbff129d73a847a253c3bad894bcaf5659658a4';
+export const DRACO_RECOVERY_MANIFEST_SHA256 = 'cfefaf717d405dbd7969a14229a74faf194eb2eb9a92822960d58cf331fabaa2';
 export const DRACO_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-air-updater/browser-v1/', import.meta.url);
 export const DRACO_AIR_RECOVERY_MANIFEST_SHA256 = 'e3ac1c44b83c89b5868ab9363926bc2981376cdf586eba6f03c370733d295e88';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {

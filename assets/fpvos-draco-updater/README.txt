@@ -2,11 +2,12 @@ HGLRC Draco GND browser recovery
 ================================
 
 This recovery, built from the fpvOS commit in manifest.json, has NOT yet run
-on a Draco. Its first build (fpvOS e38ed09d) did, on one unit on stock
-HGLRC_VRXPro_V2.0.0B07 (Corey Harding, 2026-12-14): the browser preparation,
-the install, the reboot verification, HDMI (LT9611 at 1080p) and the Open8030
-radio firmware upload. What changed since: it is built from fpvOS's next, and
-its updater names the unit when the flash is a SteadyDigital's.
+on a Draco. Builds before it did: fpvOS e38ed09d on one unit on stock
+HGLRC_VRXPro_V2.0.0B07 (a contributor, 2026-12-14: the browser preparation,
+the install, the reboot verification, HDMI at 1080p and the Open8030 radio
+firmware upload), and 2b268a97 on a contributor's (2026-12-31: install from
+stock, back to stock, install again). recovery-init refuses a unit whose flash
+holds the SteadyDigital's stock.
 
 The files, pinned by manifest.json, which stages/p1-bootstrap.js pins:
 

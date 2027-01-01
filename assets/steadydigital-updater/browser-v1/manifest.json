@@ -4,25 +4,26 @@
   "board": "skyzone-steadydigital",
   "board_id": 21316,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "1f0d97e891e6c7b2b351f92369b1bd6fad1f6960",
+  "source_commit": "3d4b62ae827be94fda62a237d865251991381826",
+  "release": "2027.1.beta1",
   "build_config": "skyzonesteadydigital_flash_defconfig",
   "supported_stock_firmware": [
     "ZBBM5DZFMP-uboot-2020.10-20260402"
   ],
   "files": {
     "kernel.img": {
-      "size": 4361984,
-      "sha256": "7e8de0934ac9daa07525119522703fd35054c6d69bbfbdd169328f53ef6d31a6",
+      "size": 4364800,
+      "sha256": "f4a97a46cc01dfbeac3dc050cf6cd041856f269272dfb943c830c0b38fdb56b0",
       "address": 608174080
     },
     "skyzone-steadydigital.dtb": {
-      "size": 12879,
-      "sha256": "55b4dc636ad7f5ff936671989859943383f2672b5f7a4ba05f1e60c4f3d9d33c",
+      "size": 13083,
+      "sha256": "5fd9f6ae5ff290deead286e24cc3fae60b1b8bdc2c41111d294f7e1049aa81a4",
       "address": 570949632
     },
     "recovery-initrd.img": {
-      "size": 1332,
-      "sha256": "70d994a5c110d6be877007f4a371f8c01a6c5bd0a252767c3cfbc37c3d2f1858",
+      "size": 2407,
+      "sha256": "e66e2f05fc55b46b40fd2bf372dea3a2fa45360ddea7e650eb158066162a3e79",
       "address": 637534208
     }
   },

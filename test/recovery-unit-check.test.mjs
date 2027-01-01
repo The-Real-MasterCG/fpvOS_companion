@@ -14,6 +14,8 @@ import { preparationNamed, preparationsForUsb } from '../devices/index.js';
 import { P1_STOCK_USB } from '../transports/p1-hid.js';
 
 const UNITS = { p1: ['P1_SKY', 'P1 Air'], 'p1-gnd': ['P1_GND', 'P1 ground unit'], 'fpvos-draco-air': ['A1_SKY', 'Draco Air'] };
+// The SteadyDigital and the Draco VRX, the same way: told apart by stock's version (their product name is one).
+const NAND = { steadydigital: ['SD10P_', 'SteadyDigital'], 'fpvos-draco': ['HGLRC_', 'Draco'] };
 const asset = (id, name) => fs.readFileSync(new URL(`../assets/${id}-updater/browser-v1/${name}`, import.meta.url));
 const check = (id) => {
   const init = asset(id, 'recovery-init').toString(), from = init.indexOf('# Whose stock is in flash.'), to = init.indexOf(': > /run/fpvos-clean-boot');
@@ -26,6 +28,8 @@ const B = (s) => Buffer.from(s, 'latin1');
 const STOCK = {
   sky: B('\x00: P1_SKY\n\x00\xb7oductI\x00\xb2 "P1_SKY"\n}\xf4\x1f'), draco: B('\x00: P1_SKY\n\x00{product[\x00\xbf "A1_SKY"\n}\xc9'),
   gnd: B('\x00: P1_SKY\n\x00{productI\x00\xf4\n "P1_GND_VR04"\n}\n\x7f'), gnd1044: B('\x00: P1_SKY\n\x00uct_r\x011rx \x04\xf3\x0eP1_GND_MONITOR\x00\x00'),
+  sd: B('\x00{"product_version"\x04 "A1_GND"\x00\xf2: "SD10P_V2.0.0B03"\n}\x1f HGL'), hglrc: B('\x00 "A1_GND"\x00\xf2: "HGLRC_VRXPro_V2.0.0B07"\n}'),
+  hgl: B('\x00 "A1_GND"\x00\xf2: "HGL_GndPro_V2.0.0B02"\n}'),
   old: B('\x00nothing that names it\x00'), empty: Buffer.alloc(300000, 0xff),
 };
 const run = (id, banks) => {
@@ -80,4 +84,28 @@ test('the page names the unit to choose as Connect offers it', () => {
   for (const label of ['P1 Air', 'Draco Air']) assert.ok(offered.includes(preparationNamed(label)), `${label}: ${preparationNamed(label)}`);
   assert.match(preparationNamed('P1 ground unit'), /VR04 HD/);
   assert.match(preparationNamed('Draco'), /Draco/);
+});
+
+test('SteadyDigital and Draco VRX: one check in both recoveries, and the images carry it', () => {
+  const same = (id) => check(id).replace(`unit=${NAND[id][0]}\n`, 'unit=\n');
+  assert.equal(same('steadydigital'), same('fpvos-draco'));
+  for (const id of Object.keys(NAND)) {
+    assert.match(check(id), new RegExp(`^unit=${NAND[id][0]}$`, 'm'));
+    assert.ok(gunzipSync(asset(id, 'recovery-initrd.img').subarray(64)).includes(asset(id, 'recovery-init')), `${id}: the image has another init`);
+  }
+});
+
+test('the other one\'s stock on either bank: refused by name; its own, both or neither: as it was', () => {
+  for (const [id, stock, is] of [['steadydigital', 'hglrc', 'Draco'], ['steadydigital', 'hgl', 'Draco'], ['fpvos-draco', 'sd', 'SteadyDigital']])
+    for (const banks of [[stock, 'empty'], ['empty', stock], [stock, stock]]) {
+      const r = run(id, banks);
+      for (const op of ['clean', 'install', 'stock']) {
+        assert.equal(r[op].status, 1); assert.equal(r[op].out, '');
+        assert.deepEqual(wrongUnitOf(r[op].err), { is, chosen: NAND[id][1] }, `${id} on ${banks}: ${r[op].err}`);
+        assert.ok(r[op].err.length <= 59, r[op].err);
+      }
+    }
+  for (const [id, ...cases] of [['steadydigital', ['sd', 'empty'], ['empty', 'sd'], ['hglrc', 'sd']], ['fpvos-draco', ['hglrc', 'empty'], ['empty', 'hgl'], ['sd', 'hgl']],
+    ...Object.keys(NAND).map((u) => [u, ['old', 'empty'], ['empty', 'empty'], ['gnd', 'empty'], []])])
+    for (const banks of cases) assert.deepEqual(run(id, banks).clean, { status: 0, out: 'ran clean', err: '' }, `${id} on ${banks}`);
 });

@@ -73,5 +73,61 @@ case "${root_image:-}" in
     *.squashfs) /usr/sbin/ar9311-nandctl release || echo 'The root from flash is still held' ;;
 esac
 rm -rf /run/fpvos-root /run/fpvos-update/boot.fwu /run/rootfs.gz
+# Whose stock is in flash. The SteadyDigital and the Draco VRX share a stock USB
+# id, a bootloader, a flash layout and stock's product name (A1_GND): the user
+# says which is connected, and this recovery may be on the other one. Stock's
+# version tells them apart: SD10P_... on the SteadyDigital, HGL_... or HGLRC_...
+# on the Draco, there as plain text though its filesystem is LZ4, which this
+# kernel does not mount. (Both names were looked for in a SteadyDigital's flash;
+# the Draco's are from its six official builds, not yet looked for in one.)
+# Nothing is written, and only the other unit's name with none of this unit's
+# refuses: a stock that cannot be read, or names neither, goes on as before.
+unit=HGLRC_
+stock_version() {
+    for name in userapp0 userapp1; do
+        for part in /sys/class/mtd/mtd[0-9]*; do
+            [ "$(cat "$part/name" 2>/dev/null)" = "$name" ] || continue
+            tr -s '\000\377' '\n\n' < "/dev/${part##*/}" 2>/dev/null |
+                grep -a -o -F -e SD10P_ -e HGL_ -e HGLRC_ | sed 's/^HGL_$/HGLRC_/' >> /run/fpvos-stock-version
+        done
+        ! grep -q -x "$unit" /run/fpvos-stock-version 2>/dev/null || break
+    done
+    : > /run/fpvos-stock-read
+}
+called() {
+    case "$1" in
+        SD10P_) echo SteadyDigital ;;
+        HGLRC_) echo Draco ;;
+    esac
+}
+stock_version &
+reader=$!
+# At most 30 seconds: the page waits for this recovery on USB.
+for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+    [ ! -e /run/fpvos-stock-read ] || break
+    sleep 1
+done
+if [ ! -e /run/fpvos-stock-read ]; then
+    # (what was read by then may be the other bank's alone: it says nothing)
+    kill "$reader" 2>/dev/null
+    echo 'Stock not read in time'
+elif [ -s /run/fpvos-stock-version ] && ! grep -q -x "$unit" /run/fpvos-stock-version; then
+    # The line the page reads (transports/ascent.js wrongUnitOf), 59 characters
+    # at most, from the updater's helper: it refuses whatever touches flash.
+    wrong="wrong unit: flash is a $(called "$(head -n 1 /run/fpvos-stock-version)")'s, not a $(called "$unit")'s"
+    echo "$wrong"
+    echo "$wrong" > /run/fpvos-wrong-unit
+    helper=/usr/libexec/fpvos-update-backend
+    mv "$helper" "$helper.unit" &&
+    cat > "$helper" <<'EOF'
+#!/bin/sh
+case "${1:-}" in
+    bridge|normal|reboot) exec /usr/libexec/fpvos-update-backend.unit "$@" ;;
+esac
+cat /run/fpvos-wrong-unit >&2
+exit 1
+EOF
+    chmod 755 "$helper"
+fi
 : > /run/fpvos-clean-boot
 exec /sbin/init

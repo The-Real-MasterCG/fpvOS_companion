@@ -35,7 +35,9 @@ test('the Draco installer loads, matches its manifest, and is for its board and 
   try { elf = execFileSync('xz', ['-dc'], { input: a.binary.bytes, maxBuffer: 1 << 23 }); }
   catch (e) { if (e.code === 'ENOENT') { t.skip('no xz on this computer'); return; } throw e; }
   const text = elf.toString('latin1');
-  assert.ok(text.includes(`+g${a.manifest.source_commit.slice(0, 8)}`), 'the installer reports another commit');
+  // a build between releases reports its commit; a release's (the manifest names it), that name and no commit
+  if (a.manifest.release) assert.ok(text.includes(`\n${a.manifest.release}\n`) && !/\d\+g[0-9a-f]{7}/.test(text), 'the installer reports another version');
+  else assert.ok(text.includes(`+g${a.manifest.source_commit.slice(0, 8)}`), 'the installer reports another commit');
   // the stocks it runs on, checked again on the unit, and its board's USB serial
   for (const v of SIX) assert.ok(text.includes(v), `the installer does not know ${v}`);
   assert.ok(text.includes('fpvos-draco') && !text.includes('fpvos-steadydigital'));

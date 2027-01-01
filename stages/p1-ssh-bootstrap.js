@@ -70,12 +70,12 @@ export const P1_SSH_BOARDS = Object.freeze({
     // 192.168.3.99 from 2.0.5 on, 192.168.3.100 on 1.0.44 (as every ground unit)
     remotes: Object.freeze([[192, 168, 3, 99], [192, 168, 3, 100]]) }),
   'skyzone-steadydigital': Object.freeze({ name: 'SteadyDigital', secret: STEADYDIGITAL_SSH_SECRET, base: new URL('../assets/steadydigital-updater/bootstrap-v1/', import.meta.url),
-    manifestSha256: 'a329efc67a3fbdac5599d7e7a861503ec0843ba7c0ef8a64d308247e5ef292b4', boardId: 21316, product: 'A1_GND',
+    manifestSha256: '40deacb075aaa86ad8da28dd06013a2306083cc9efd000b04beec6e410f511d1', boardId: 21316, product: 'A1_GND',
     usb: STEADYDIGITAL_STOCK_NET_USB, stockIs: /^SD10P_/,
     // .100 first (its gadget and hotplug scripts); its run.sh sets .99
     remotes: Object.freeze([[192, 168, 3, 100], [192, 168, 3, 99]]) }),
   draco: Object.freeze({ name: 'Draco', secret: DRACO_SSH_SECRET, base: new URL('../assets/fpvos-draco-updater/bootstrap-v1/', import.meta.url),
-    manifestSha256: 'ccf6d4439d7f328b3cf0e4784f73032dfd6c97b4bfda373c6560ccd64986601c', boardId: 1146241871, product: null,
+    manifestSha256: 'c9a48b782c4e7bd08566e02ba293d53f1d7e8624f233d96527faba9b8eba6736', boardId: 1146241871, product: null,
     usb: DRACO_STOCK_NET_USB, stockIs: /^HGL/,
     // run.sh's in HGLRC's V1.0.0B02 and V2.0.0B03; .100 is their hotplug script's
     remotes: Object.freeze([[192, 168, 3, 99], [192, 168, 3, 100]]) }),

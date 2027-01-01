@@ -4,7 +4,8 @@
   "board": "skyzone-steadydigital",
   "board_id": 21316,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "5ad5473b4cf4423efc4bc352b79adcffb298ea39",
+  "source_commit": "3d4b62ae827be94fda62a237d865251991381826",
+  "release": "2027.1.beta1",
   "stock": {
     "product": "A1_GND",
     "versions": [
@@ -16,8 +17,8 @@
   },
   "files": {
     "fpvos-update-skyzone-steadydigital.xz": {
-      "size": 483808,
-      "sha256": "89c822cd1c5dc64630fc79c6f58c2b5d76f022ce53cb17d18260fa0799f0f638"
+      "size": 559044,
+      "sha256": "f5ab88df74bbe6e8b936521721dd889e905f8043f866d4311fcda8a16488d2a2"
     },
     "bootstrap.sh": {
       "size": 897,

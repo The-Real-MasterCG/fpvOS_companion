@@ -32,7 +32,9 @@ test('the SteadyDigital installer loads, matches its manifest, and is for its bo
   catch (e) { if (e.code === 'ENOENT') { t.skip('no xz on this computer'); return; } throw e; }
   assert.deepEqual([...elf.subarray(0, 4)], [0x7f, 0x45, 0x4c, 0x46]);
   const text = elf.toString('latin1');
-  assert.ok(text.includes(`+g${a.manifest.source_commit.slice(0, 8)}`), 'the installer reports another commit');
+  // a build between releases reports its commit; a release's (the manifest names it), that name and no commit
+  if (a.manifest.release) assert.ok(text.includes(`\n${a.manifest.release}\n`) && !/\d\+g[0-9a-f]{7}/.test(text), 'the installer reports another version');
+  else assert.ok(text.includes(`+g${a.manifest.source_commit.slice(0, 8)}`), 'the installer reports another commit');
   assert.ok(text.includes('fpvos-steadydigital') && !text.includes('fpvos-draco'), 'the USB serial of its board');
   assert.ok(text.includes('remount,size=75%') && text.includes('umount /tmp/sdcard'), 'room for a bundle, and a card let go of');
 });
