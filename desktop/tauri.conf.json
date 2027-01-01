@@ -39,7 +39,8 @@
     "linux": {
       "deb": {
         "files": {
-          "/usr/lib/udev/rules.d/60-fpvos-companion.rules": "linux/60-fpvos-companion.rules"
+          "/usr/lib/udev/rules.d/60-fpvos-companion.rules": "linux/60-fpvos-companion.rules",
+          "/usr/lib/udev/rules.d/62-fpvos-modemmanager-ignore.rules": "linux/62-fpvos-modemmanager-ignore.rules"
         }
       }
     }
