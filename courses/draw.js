@@ -170,3 +170,69 @@ export function drawSide(c, { course, line, ground, chosen, width, height }) {
   if (gates[chosen]) bar(gates[chosen], chosen, k.at(chosen));
   return k;
 }
+
+// ------------------------------------------------------- what a mod places --
+
+// A colour for each of a mod's items, in their order: none is a gate's, the chosen one's or the take-off's.
+const ITEMS = ['#ff7a59', '#c792ff', '#ffe066', '#5fd38d', '#ff6fae', '#7aa8ff', '#f2f2f2', '#d8a26a', '#8be0d4', '#e0708a', '#b9c96a', '#a9b7c9'];
+export const itemColour = (decl, id) => ITEMS[Math.max(0, decl.items.findIndex((i) => i.id === id)) % ITEMS.length];
+// The thing whose handles are shown, as a gate would have them.
+export const standIn = (p) => ({ lat: p.lat, lon: p.lon, height: p.height, heading: p.heading ?? 0, size: 3 });
+// Where a zone is taken hold of to make it larger: its edge, to the right as the map is turned.
+export const edgeHandle = (map, t) => { const a = map.bearing * RAD; return map.pixel({ ...place(t, { x: Math.cos(a) * t.radius, y: -Math.sin(a) * t.radius }), height: t.bottom }); };
+
+// Zones, then paths, then the rest: each with its name, and a line down to the ground under it.
+// name: (thing, i) => its name; point: which of the chosen path's points is chosen.
+export function drawThings(c, map, { things, decl, chosen, point = 0, name, bad = new Set() }) {
+  const cam = map.camera(), low = (p) => map.local(p, map.groundUnder(p)), depth = (l) => map.seen(l).d, trace = (...l) => { for (const x of l) map.trace(c, x); };
+  const handle = (p, colour) => { c.beginPath(); c.arc(p.x, p.y, 9, 0, 7); c.fillStyle = COLOURS.edge; c.fill(); c.lineWidth = 2.5; c.strokeStyle = colour; c.stroke(); };
+  const drop = (o, foot, colour) => { c.save(); c.setLineDash([4, 5]); c.strokeStyle = colour; c.lineWidth = 1.5; c.globalAlpha = 0.8; c.beginPath(); trace([o, foot]); c.stroke(); c.restore(); };
+  const ball = (o, colour, on, small = false) => {
+    const p = map.onScreen(map.seen(o)), r = clamp(1.4 * cam.f / Math.max(0.1, p.d), small ? 4 : 6, small ? 7 : 12);
+    c.beginPath(); c.arc(p.x, p.y, r + 1.5, 0, 7); c.fillStyle = COLOURS.edge; c.fill();
+    c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fillStyle = colour; c.fill();
+    if (on) { c.beginPath(); c.arc(p.x, p.y, r + 4, 0, 7); c.lineWidth = 2; c.strokeStyle = colour; c.stroke(); }
+    return { ...p, r };
+  };
+  const lift = (t, colour) => {
+    const g = standIn(t), top = map.pixel({ ...g, height: g.height + g.size / 2 }), to = liftHandle(map, g);
+    if (to.x < -1e5) return;
+    stroke(c, colour, 1.5, () => { c.moveTo(top.x, top.y); c.lineTo(to.x, to.y); });
+    handle(to, colour);
+    c.lineWidth = 1.5; c.beginPath();
+    for (const s of [-1, 1]) { c.moveTo(to.x - 3, to.y + s * 2); c.lineTo(to.x, to.y + s * 5); c.lineTo(to.x + 3, to.y + s * 2); }
+    c.stroke();
+  };
+  const rank = { zone: 0, path: 1, point: 2 }, item = (t) => decl.items.find((i) => i.id === t.item);
+  const order = things.map((t, i) => ({ t, i, is: item(t) })).filter((x) => x.is).sort((a, b) => rank[a.is.shape] - rank[b.is.shape] || (a.i === chosen) - (b.i === chosen) || depth(low(b.t.points?.[0] ?? b.t)) - depth(low(a.t.points?.[0] ?? a.t)));
+  for (const { t, i, is } of order) {
+    const on = i === chosen, colour = on ? COLOURS.chosen : itemColour(decl, t.item), text = `${name(t, i)}${bad.has(i) && !on ? ' !' : ''}`;
+    if (is.shape === 'zone') {
+      const o = low(t), ring = (z) => Array.from({ length: 49 }, (_, n) => ({ x: o.x + t.radius * Math.sin(n * Math.PI / 24), y: o.y + t.radius * Math.cos(n * Math.PI / 24), z }));
+      const foot = ring(Math.max(t.bottom, o.z)), roof = ring(t.top);
+      if (foot.every((l) => depth(l) > 0.1)) { c.beginPath(); foot.forEach((l, n) => { const p = map.onScreen(map.seen(l)); if (n) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); }); c.closePath(); c.save(); c.globalAlpha = on ? 0.24 : 0.16; c.fillStyle = colour; c.fill(); c.restore(); }
+      c.save(); c.globalAlpha = 0.55; c.strokeStyle = colour; c.lineWidth = 1.5; c.beginPath(); trace(roof); for (let n = 0; n < 48; n += 8) trace([foot[n], roof[n]]); c.stroke(); c.restore();
+      stroke(c, colour, on ? 3 : 2, () => trace(foot));
+      if (depth(o) > 0.1) { const p = map.pixel({ ...t, height: t.top }); label(c, text, p.x, p.y - 14, colour); }
+      if (on) { const e = edgeHandle(map, t); if (e.x > -1e5) handle(e, colour); }
+      continue;
+    }
+    const spots = t.points ?? [t], at = spots.map((p) => map.local(p));
+    if (at.length > 1) stroke(c, colour, 2.5, () => trace(at));
+    spots.forEach((p, n) => {
+      if (depth(at[n]) <= 0.1) return;
+      drop(at[n], low(p), colour);
+      const mark = ball(at[n], colour, on && (!t.points || n === point), !!t.points);
+      if (is.turns && !t.points) {
+        const h = t.heading * RAD, far = clamp(26 * map.mppAt(t), 2, 40), end = map.onScreen(map.seen({ x: at[n].x + Math.sin(h) * far, y: at[n].y + Math.cos(h) * far, z: at[n].z }));
+        stroke(c, colour, 2.5, () => { c.moveTo(mark.x, mark.y); c.lineTo(end.x, end.y); });
+      }
+      if (n === 0) label(c, text, mark.x + (on ? 13 : 0), mark.y - mark.r - 11, colour, on ? 'left' : 'center');
+    });
+    if (on) {
+      const p = spots[t.points ? point : 0];
+      if (p) lift(p, colour);
+      if (is.turns && !t.points) { const mid = map.pixel(t), to = turnHandle(map, standIn(t)); if (to.x > -1e5) { stroke(c, colour, 1.5, () => { c.moveTo(mid.x, mid.y); c.lineTo(to.x, to.y); }); handle(to, colour); } }
+    }
+  }
+}

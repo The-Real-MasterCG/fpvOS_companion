@@ -17,7 +17,7 @@ const ID = /^[A-Za-z0-9_-]{1,48}$/, MARK = /^[0-9a-f]{8}$/;
 export const coursesSupported = async (session) => (await readHudConfig(session)).pages.includes(PAGE);
 
 // A page of the goggle's, whole: its parts one after another.
-async function readPage(session, id) {
+export async function readPage(session, id) {
   let text = '';
   try {
     for (let part = 1, of = 1; part <= of; part++) {

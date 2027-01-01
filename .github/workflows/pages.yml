@@ -57,8 +57,10 @@ jobs:
           python3 tools/package-fpvos-draco-air-recovery.py --check
       - name: Browser integration (simulated devices)
         run: node test/browser-check.mjs
-      - name: Browser integration (Course Builder, map servers faked)
+      - name: Browser integration (Map Editor, map servers faked)
         run: node test/courses-browser-check.mjs
+      - name: Browser integration (Map Editor, a mod's map)
+        run: node test/maps-browser-check.mjs
       - name: Browser integration (a test catalog from a gist, GitHub faked)
         run: node test/gist-browser-check.mjs
       - name: Browser integration (the desktop app, a unit in its bootloader)
@@ -111,7 +113,7 @@ jobs:
               git show "$1:tools/version-site.py" > "$RUNNER_TEMP/version-site.py"
               python3 "$RUNNER_TEMP/version-site.py" "$2" "$(git rev-parse "$1^{commit}")"
             fi
-            # the Course Builder's key for Esri's satellite pictures (courses/sources.js), which
+            # the Map Editor's key for Esri's satellite pictures (courses/sources.js), which
             # answers only for the pages named with it at Esri; without the secret, none
             python3 -c 'import json, os, sys; json.dump({"key": os.environ.get("ESRI_KEY", "")}, open(sys.argv[1], "w"))' "$2/esri-key.json"
           }

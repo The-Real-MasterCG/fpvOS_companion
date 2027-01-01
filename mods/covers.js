@@ -2,6 +2,8 @@
 // ones of the games that came with them are here, and those of a mod put on from this browser are kept in it
 // (IndexedDB), by the mod's mark: the same files. Nothing is asked of any server for them.
 import { coverFor } from './pack.js';
+import { entryFor } from './catalog.js';
+import { homeRepo } from './goggles.js';
 
 // The games that came with the goggles, as their own mod.json and covers have them (kestrel-gnd mods/).
 export const OWN = {
@@ -39,7 +41,7 @@ export const loaded = store('readonly', (s) => s.getAll()).then((all) => { for (
 
 // A mod that was put on: packed (pack.js).
 export function keepMod({ manifest: m, mark, covers }) {
-  const one = { id: m.id, mark, help: m.help, settings: m.settings, at: Date.now(), covers: Object.fromEntries(Object.entries(covers).map(([n, b]) => [n, new Blob([b], { type: 'image/jpeg' })])) };
+  const one = { id: m.id, mark, courses: m.courses, help: m.help, settings: m.settings, at: Date.now(), covers: Object.fromEntries(Object.entries(covers).map(([n, b]) => [n, new Blob([b], { type: 'image/jpeg' })])) };
   drop(m.id); kept.set(m.id, one);
   const old = [...kept.values()].sort((a, b) => b.at - a.at).slice(MOST);
   for (const o of old) { drop(o.id); kept.delete(o.id); }
@@ -47,17 +49,27 @@ export function keepMod({ manifest: m, mark, covers }) {
 }
 export function forgetMod(id) { drop(id); kept.delete(id); return store('readwrite', (s) => s.delete(id)).catch(() => {}); }
 
-// What is known here of a game on the goggles: { help, picture: its address or '' }. x: goggles.js's, of its list
+// Whether a mod on the goggles (x: goggles.js's, of its list or its own) flies race courses. The goggles do not say it: it
+// is known of the very mod put on from this browser, and of the version the catalog tells of. Not of one that cannot be played.
+export function fliesCourses(x, catalog) {
+  const now = x.update?.ok ? { ...x, ...x.update } : x;
+  if (now.ok === false) return false;
+  if (known(now).courses || (!x.mark && known({ id: x.id }).courses)) return true;
+  const e = now.mark ? entryFor(catalog, now) : catalog?.mods.find((m) => m.id === x.id && m.level === 'official' && m.repo.toLowerCase() === homeRepo(x.id).toLowerCase());
+  return !!e?.courses && e.releases[0]?.version === now.version;
+}
+
+// What is known here of a game on the goggles: { help, picture: its address or '', courses: it flies race courses }. x: goggles.js's, of its list
 // (with a mark) or its own; values: what its options are now ({ option: value }).
 export function known(x, values = {}) {
   if (!x.mark) {
     const o = OWN[x.id];
     const name = o ? coverFor(o.covers, [...new Set(o.covers.map((c) => /^cover-(.+)-\d+\.jpg$/.exec(c)?.[1]).filter(Boolean))].map((id) => ({ id, def: 0 })), values) : '';
-    return { help: o?.help ?? '', picture: name ? new URL(`covers/${x.id}-${name}`, import.meta.url).href : '' };
+    return { courses: x.id === 'ar-gates', help: o?.help ?? '', picture: name ? new URL(`covers/${x.id}-${name}`, import.meta.url).href : '' };
   }
   const m = kept.get(x.id);
-  if (!m || m.mark !== x.mark) return { help: '', picture: '' };
+  if (!m || m.mark !== x.mark) return { help: '', picture: '', courses: false };
   const name = coverFor(Object.keys(m.covers), m.settings, values), key = `${x.id}/${name}`;
   if (name && !urls.has(key)) urls.set(key, URL.createObjectURL(m.covers[name]));
-  return { help: m.help, picture: name ? urls.get(key) : '' };
+  return { courses: m.courses === true, help: m.help, picture: name ? urls.get(key) : '' };
 }

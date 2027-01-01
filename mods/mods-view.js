@@ -12,11 +12,12 @@
 // GitHub is asked only when the pilot presses: Look up, Check for update, Install, Update or Update all, Compare with
 // source. The catalog comes with this page: it is read from the page's own server once the goggles' list is, and says
 // which mods have a newer release. Not read, the rest works without it.
+import { readList as readMapList } from '../courses/maps.js';
 import { deleteMod, modsSupported, readList, sendMod } from './goggles.js';
 import { KINDS, packZip } from './pack.js';
 import { checkNewer, checkSource, fetchMod, fetchRelease, whyNot } from './sources.js';
 import { previewOf, unseenWhy } from './preview.js';
-import { forgetMod, keepMod, known, loaded } from './covers.js';
+import { forgetMod, keepMod, fliesCourses, known, loaded } from './covers.js';
 import { LEVELS, LEVEL_MEANS, fetchCatalog, kindHeading, listedAs, newerFor, offersFor, takenBack, entryFor } from './catalog.js';
 
 const root = document.getElementById('ar-mods'), panel = document.getElementById('mods-settings');
@@ -24,10 +25,11 @@ const TABS = { catalog: 'Catalog', installed: 'Installed', manual: 'Manual insta
 const SEARCH_FROM = 9;   // so many mods in a tab, and it has a search
 // card: the mod looked up and not put on yet: { packed, file, update: the mod on the goggles it is a newer one of, or null,
 //   manual: looked up by hand, source: what comparing it with its source found, open: whether its details are }
+// maps: what the mods on the goggles let the pilot make in the Map Editor (courses/maps.js's kinds)
 // info: the mod the window says more about, by its tile: { id, tab }, or null (a mod looked up is shown over it)
 // tab: one of TABS; kind: the kind of mod shown; find: what is searched for
 // catalog: the catalog as last read (kept while the page is open), or null; checking: it is being read by itself; catalogWhy: why that did not work
-const st = { session: null, has: null, list: null, work: '', said: '', error: '', card: null, info: null, tab: 'catalog', kind: 'ar-game', find: '', catalog: null, checking: false, catalogWhy: '' };
+const st = { session: null, has: null, list: null, maps: [], work: '', said: '', error: '', card: null, info: null, tab: 'catalog', kind: 'ar-game', find: '', catalog: null, checking: false, catalogWhy: '' };
 let drawn = [];   // what the block was last drawn from
 const unit = () => globalThis.fpvosGoggles;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -104,9 +106,14 @@ async function withGoggles(what, fn) {
 }
 const say = (text) => { st.work = text; render(); };
 
+// The list as it is now, and which maps the mods on it take: the Map Editor's part in them.
+async function took(s, list) {
+  st.list = list;
+  st.maps = unit().has('maps') ? (await readMapList(s)).kinds : [];
+}
 const read = () => withGoggles('Reading mods…', () => unit().use(async (s) => {
   st.has = await modsSupported(s);
-  if (st.has) st.list = await readList(s);
+  if (st.has) await took(s, await readList(s));
 })).then(() => { if (st.list) checkCatalog(); });
 // The catalog, read by itself beside whatever else is done here: nobody waits for it, and without it the page is as it was.
 async function checkCatalog() {
@@ -139,7 +146,8 @@ async function putOn(c, at = '') {
   const { packed } = c, { manifest: m, zip, from } = packed, blocked = previewOf(packed, st.list, cardFacts(c)).blocked;
   if (blocked) throw new Error(blocked);
   // (a release's zip goes as it came; goggles from before releases are told the commit its tag names)
-  await unit().use(async (s) => { st.list = await sendMod(s, zip, { from, commit: packed.release?.commit ?? '', onProgress: (f) => say(`${at}Installing ${m.name}… ${Math.round(f * 100)}%`) }); });
+  await unit().use(async (s) => { await took(s, await sendMod(s, zip, { from, commit: packed.release?.commit ?? '', onProgress: (f) => say(`${at}Installing ${m.name}… ${Math.round(f * 100)}%`) })); });
+  globalThis.fpvosCourses?.modsChanged();
   await keepMod(packed);
   st.card = null;
   // (looked up by hand: shown where it is now)
@@ -279,12 +287,14 @@ function removal(x, l) {
   const acts = [];
   // (an update of a game that came with them: off, and the one that came is back)
   if (x.update && (!x.update.card || l.keeps)) acts.push(button(`Back to ${x.included}`, x.name, () => withGoggles(`Removing the update of ${x.name}…`, () => unit().use(async (s) => {
-    st.list = await deleteMod(s, { id: x.id, mark: x.update.mark });
+    await took(s, await deleteMod(s, { id: x.id, mark: x.update.mark }));
+    globalThis.fpvosCourses?.modsChanged();
     forgetMod(x.id);
     st.said = `${x.name} is back to ${x.included}.`;
   }))));
   if (x.mark && (!x.card || l.keeps)) acts.push(button('Remove', x.name, () => withGoggles(`Removing ${x.name}…`, () => unit().use(async (s) => {
-    st.list = await deleteMod(s, x);
+    await took(s, await deleteMod(s, x));
+    globalThis.fpvosCourses?.modsChanged();
     forgetMod(x.id);
     st.said = `${x.name} removed.`;
   }))));
@@ -297,7 +307,7 @@ function catalogMod(o, l, put = fromCatalog) {
   const acts = on ? removal(on, l) : release ? [button('Install', mod.name, () => put(mod, release, null), 'solid')] : [];
   if (newer) acts.unshift(button('Update', mod.name, () => put(mod, release, on), 'solid'));
   if (on && !acts.length) acts.push(word(on.mark ? 'Installed' : 'Built in'));
-  return { id: mod.id, mod, release: release ?? mod.releases[0], name: mod.name, level: mod.level, means: LEVEL_MEANS[mod.level], pic: mod.picture || (o.was ? known(o.was).picture : mod.level === 'official' ? known({ id: mod.id }).picture : ''), help: mod.summary, ok: !!release || !!on,
+  return { id: mod.id, on, mod, release: release ?? mod.releases[0], name: mod.name, level: mod.level, means: LEVEL_MEANS[mod.level], pic: mod.picture || (o.was ? known(o.was).picture : mod.level === 'official' ? known({ id: mod.id }).picture : ''), help: mod.summary, ok: !!release || !!on,
     facts: [newer ? `${on.version} → ${release.version}` : (on ?? release ?? mod.releases[0])?.version, mod.author].filter(Boolean).join(' · '),
     state: other ? (on.from ? 'From another repository' : l.takes?.length ? 'From a file' : '') : release || on ? '' : shortWhy(o, l), long: o.why, acts };
 }
@@ -311,7 +321,7 @@ function installedMod(x, l, newer, put = fromCatalog) {
   const why = !x.ok ? theirs(x.why) : other ? 'Not for these goggles' : x.update && !x.update.ok ? `Update ${x.update.version} not used: ${theirs(x.update.why)}`
     : takenBack(st.catalog, l).includes(x.id) || newer?.withdrawn ? `${x.update?.version ?? x.version} was withdrawn` : '';
   const card = !x.mark ? '' : l.keeps ? !x.card && 'Not on the SD card yet' : x.card && 'On the SD card';
-  return { id: x.id, mod: entry, release: newer?.release ?? entry?.releases.find((r) => r.version === x.version), from: x.from, name: x.name, level: x.mark ? 'listed' : 'official', pic: k.picture || entry?.picture, help: k.help || entry?.summary, ok: x.ok && !other, bad: !!why,
+  return { id: x.id, mod: entry, release: newer?.release ?? entry?.releases.find((r) => r.version === x.version), from: x.from, name: x.name, level: x.mark ? 'listed' : 'official', on: x, pic: k.picture || entry?.picture, help: k.help || entry?.summary, ok: x.ok && !other, bad: !!why,
     facts: [newer ? `${x.version} → ${newer.release.version}` : x.version, x.by].filter(Boolean).join(' · '), state: [why, card].filter(Boolean).join(' · '),
     long: x.from ? `${x.from.owner}/${x.from.repo}${x.from.tag ?? x.from.ref ? ` at ${x.from.tag ?? x.from.ref}` : ''}` : '', acts };
 }
@@ -340,6 +350,11 @@ const HOW = { gps: 'GPS', vision: 'No GPS', indoor: 'Indoor' }, ON = { 'soc:rk35
 const worksWith = (mod, release) => [...new Set([...(mod?.plays ?? []).map((p) => HOW[p]),
   ...(release?.devices ?? []).map((d) => ON[d] ?? (d.startsWith('soc:') ? d.slice(4).toUpperCase() : d.split('-').map(upper).join(' ')))])];
 const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// The Map Editor's part in a mod on the goggles: [[what the button says, what the editor then makes]]. A mod that flies race courses has those too.
+function mapsOf({ id, on }) {
+  if (!on) return [];
+  return [...(unit().has('courses') && fliesCourses(on, st.catalog) ? [['Edit courses', 'course']] : []), ...st.maps.filter((x) => x.mod === id).map((x) => [`Edit ${x.name.toLowerCase()}`, x.key])];
+}
 function about() {
   const l = st.list, { id, tab } = st.info, o = tab === 'catalog' && l && offered(l).find((x) => x.mod.id === id), x = tab !== 'catalog' && l && all(l).find((y) => y.id === id);
   const m = o ? catalogMod(o, l, putNow) : x ? installedMod(x, l, newerFor(st.catalog, l).find((n) => n.id === id), putNow) : null;
@@ -360,7 +375,7 @@ function about() {
     ...(m.state ? [el('p', { className: m.bad ? 'checked' : 'state', textContent: m.state })] : []),
     ...(mod?.level === 'listed' ? [el('p', { className: 'state', textContent: LEVEL_MEANS.listed })] : []),
     ...(rows.length ? [el('dl', {}, ...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)]))] : []),
-    el('div', { className: 'acts' }, ...m.acts, el('button', { id: 'mods-cancel', textContent: 'Close', disabled: !!st.work, onclick: cancel })),
+    el('div', { className: 'acts' }, ...m.acts, ...mapsOf(m).map(([text, key]) => button(text, m.name, () => { cancel(); globalThis.fpvosCourses?.edit(key); location.hash = '#courses'; })), el('button', { id: 'mods-cancel', textContent: 'Close', disabled: !!st.work, onclick: cancel })),
   );
   open(m.name);
 }

@@ -1,4 +1,4 @@
-// The Course Builder's course (courses/): the file, its limits, the lap, undo, and what it opens.
+// The Map Editor's course (courses/): the file, its limits, the lap, undo, and what it opens.
 // Every place here is made up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

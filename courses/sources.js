@@ -85,6 +85,7 @@ export function sourceFor(choice, centre, zoom, photos = photosAt(centre)) {
 // 0.25 to 10 m; elsewhere Copernicus at 30 m, whose heights go over trees and roofs.
 export const GROUND = Object.freeze({
   ask: 'Gates stand over the take-off point, not over the ground under them: on a slope that matters. This asks a height server (tiles.mapterhorn.com) for the ground around your course, which tells it the area. The 3D view then shows the slope too.',
+  askMap: 'Heights count from the take-off point. This asks a height server (tiles.mapterhorn.com) how the ground rises around your map, which tells it the area.',
   about: 'The ground as a height model has it, against the take-off point. Good to a metre or so in many countries, several metres elsewhere; there it can include trees and roofs. It shows no wires.',
   credit: [['© Mapterhorn', 'https://mapterhorn.com/attribution/']],
 });

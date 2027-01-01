@@ -338,7 +338,9 @@
         // SHA-256, and takes 4 MB); ?mods=old: one from before it said which kinds it takes
         const modsAge = params.get('mods'), modsOpts = modsAge === 'old' ? {} : modsAge === 'releases' ? { ...window.__modsOpts, engines: window.__modsOpts?.engines ?? ['luau', 'program'] } : window.__modsOpts ?? {};
         const mods = params.has('mods') ? fake.mods ??= new window.__ModsGoggle(window.__modsOn ?? {}, modsOpts) : null;
-        const pages = [arPage, wifiPage, courses, mods].filter(Boolean), shownPage = pages.find((p) => p.shown)?.shown;
+        // ?maps: one that keeps maps for its mods (test/maps-goggle.mjs, handed over by maps-browser-check.mjs)
+        const maps = params.has('maps') ? fake.maps ??= new window.__MapsGoggle(window.__mapsTakes, window.__mapFiles) : null;
+        const pages = [arPage, wifiPage, courses, mods, maps].filter(Boolean), shownPage = pages.find((p) => p.shown)?.shown;
         if (f.cmd === C.GET_CONFIG && shownPage) {
           const page = new TextEncoder().encode(shownPage), reply = new Uint8Array(4 + page.length);
           reply.set(page, 4);
@@ -370,7 +372,7 @@
             .filter(([k]) => k !== 'ui_scale' || !params.has('noScale')).map(([k, v]) => `${k}: ${v}`)),
           ...(params.has('noPlace') ? [] : ['range.hud_height: -20,20,2', 'range.hud_inset: 0,20,2']),
           ...(params.has('noPlace') || params.has('noScale') ? [] : ['range.ui_scale: 50,200,10']),
-          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(pages.length ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi', courses && 'courses', mods && 'mods'].filter(Boolean).join()}`] : []), ''].join('\n');
+          'fields.track: cell,sag,rc,video,battery', 'fields.row: flight,receiver,air_unit,video_link', ...(pages.length ? [`pages: ${[arPage && 'ar', wifiPage && 'wifi', courses && 'courses', mods && 'mods', maps && 'maps'].filter(Boolean).join()}`] : []), ''].join('\n');
         const body = new TextEncoder().encode(text), out = new Uint8Array(4 + body.length);
         out.set(body, 4);
         return this.send(f, out);

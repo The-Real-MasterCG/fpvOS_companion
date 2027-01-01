@@ -128,6 +128,8 @@ function textWrong(key, value, most) {
 // "engine" says or null when there is none }, or an Error saying what is wrong. (Whether the kind is one known here, and
 // what it needs, is packFiles': it has the files.) What the goggles are sure to refuse of its "format", "name", "version",
 // "author" and "licence" is refused here, with the reason: they would say it only once all of the mod was sent.
+// content: what the Map Editor can make for it, as it is written (courses/items.js reads it); courses: it flies race courses.
+const MOST_CONTENT = 16384;
 export function readManifest(text) {
   let m;
   try { m = JSON.parse(text); } catch (e) { throw new Error(`mod.json is not right: ${e.message}`); }
@@ -145,7 +147,8 @@ export function readManifest(text) {
   return { kind: kindOf(m.kind), id: m.id, name: m.name.trim().slice(0, 24), version: m.version, author: typeof m.author === 'string' ? m.author.slice(0, 48) : '',
     licence: typeof m.licence === 'string' ? m.licence.slice(0, 48) : '', devices: m.devices, api: typeof m.api === 'string' ? m.api : '',
     help: typeof m.card?.help === 'string' ? m.card.help.slice(0, 400) : '', settings: settingsOf(m.settings),
-    engine: 'engine' in m ? (typeof m.engine === 'string' ? m.engine : '') : null };
+    engine: 'engine' in m ? (typeof m.engine === 'string' ? m.engine : '') : null,
+    ...(Array.isArray(m.content) && JSON.stringify(m.content).length <= MOST_CONTENT ? { content: m.content } : {}), ...(Array.isArray(m.uses) && m.uses.includes('courses') ? { courses: true } : {}) };
 }
 
 // Whether a mod's "devices" lists this receiver ("caddx-ascent-vrx-pro") or its chip ("rk3568").

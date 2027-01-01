@@ -20,11 +20,13 @@ of the same page (the address's `#`), over one connection to the unit:
   catalog and says which mods have a newer release: each has its Update button, and one
   updates them all.
   The catalog is `mods/catalog.json`: see [The mod catalog](#the-mod-catalog).
-- **Course Builder** (`#courses`): puts AR gates on a map and saves the course
-  file the Ascent VRX Pro's AR Gates reads (`courses/`), or, with goggles whose
-  fpvOS takes them, sends, opens and deletes courses over USB
-  (`courses/goggles.js`). The map is in 3D, with the gates at
-  their heights (`courses/ground3d.js`). It needs no unit, and loads no map before one is chosen.
+- **Map Editor** (`#courses`): puts a race course, or a map for a mod, where you
+  fly (`courses/`). A course is gates in the order they are flown; a mod's map has what the
+  mod says can be placed, see [Maps for mods](#maps-for-mods). **Save** keeps it on the
+  goggles over USB (`courses/goggles.js`, `courses/maps.js`), where what is saved is listed,
+  opened and deleted too; Import and Export are for files. The map is in 3D
+  (`courses/ground3d.js`). It opens with goggles connected that take courses or maps, and
+  loads no map before one is chosen.
 - **Flasher** (`#flasher`): installs, updates and returns to stock. The page
   checks the image, then talks to the updater already on the device, which
   does the flashing itself. The rest of this file is mostly about it.
@@ -360,6 +362,38 @@ any zips of mods or a folder of them put on as well:
 
 ```bash
 KESTREL_GND=../kestrel-gnd node test/mods-goggle-check.mjs my-mod.zip
+```
+
+### Maps for mods
+
+A mod says in its `mod.json` what can be placed for it. The goggles tell the page (`maps/MOD/WHICH`), and the Map
+Editor offers it: from the mod's window in Mods, and under "Map for". Nothing of the mod runs in the page.
+
+```json
+"content": [{ "id": "arenas", "name": "ARENAS", "kind": "map",
+  "fields": [{ "id": "waves", "name": "WAVES", "kind": "number", "from": 1, "to": 10, "default": 3 }],
+  "items": [
+    { "id": "turret", "name": "TURRET", "shape": "point", "most": 30, "height": [3, 40], "turns": true },
+    { "id": "ring", "name": "RING", "shape": "gate", "size": [4, 10] },
+    { "id": "patrol", "name": "PATROL", "shape": "path" },
+    { "id": "safe", "name": "SAFE ZONE", "shape": "zone", "size": [5, 60], "least": 1, "most": 4 }] }]
+```
+
+A `point` is a place and a height, with a heading if it `turns`; a `gate` is flown through, in order; a
+`path` is points joined in order; a `zone` is a circle from one height up to another. An item and the map can have
+`fields` of kind `number`, `choice`, `switch` or `text`. What is not right is left out.
+
+A map is JSON: metres from the take-off (x east, y north, z up) and compass degrees. Only its
+`start` says where that is, and a map exported without its place has none. `courses/items.js` has both forms in full.
+
+The goggles check a map again and keep it on their SD card (`fpvos/mod-content/MOD/WHICH/1.json`). The first one saved
+is in use at once; another is picked with Use, or on the game's page in the goggles. It takes an fpvOS that names the page
+`maps`: older ones have race courses only.
+
+To try the page's own code against the goggles' own:
+
+```bash
+KESTREL_GND=../kestrel-gnd node test/maps-goggle-check.mjs
 ```
 
 ### Deploy

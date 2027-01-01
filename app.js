@@ -2456,29 +2456,27 @@ function renderConfig({ deviceMode, onFpvos, goggle, about, updaterOnly, name })
     b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   }
   $('unit-settings').hidden = tab !== 'unit';
-  renderHud(view() === 'configure' && tab === 'hud', ['configure', 'home', 'mods'].includes(view()) && hudTab);
+  renderHud(view() === 'configure' && tab === 'hud', ['configure', 'home', 'mods', 'courses'].includes(view()) && hudTab);
   for (const p of Object.values(PAGES)) renderPage(p, view() === 'configure' && tab === p.id);
-  // Mods, a page of its own (mods/mods-view.js draws it, when it is shown), and its card at home: on goggles that take
-  // them. Its address on a unit that does not: home.
-  const h = hud(), mods = hudTab && pageSupported(h.device, 'mods');
+  // Mods and the Map Editor, pages of their own (mods/mods-view.js and courses/courses-view.js draw them, when they are
+  // shown), and their cards at home: on goggles that take them. Their address on a unit that does not: home.
+  const h = hud(), mods = hudTab && pageSupported(h.device, 'mods'), maps = hudTab && ['courses', 'maps'].some((id) => pageSupported(h.device, id));
   $('go-mods').hidden = !mods;
-  if (view() === 'mods' && linked && !state.connecting && state.profile && !state.busy && !mods && (why || !goggle || h.device || h.error)) {
+  $('go-courses').hidden = !maps;
+  if ((view() === 'mods' && !mods || view() === 'courses' && !maps) && linked && !state.connecting && state.profile && !state.busy && (why || !goggle || h.device || h.error)) {
     history.replaceState(history.state, '', `${location.pathname}${location.search}#home`);
     renderView();
   }
   $('mods-settings').hidden = view() !== 'mods';
 }
 
-// The Course Builder's way to the goggles (courses/courses-view.js). why: what keeps it from them, in
+// The Map Editor's way to the goggles (courses/courses-view.js). why: what keeps it from them, in
 // words ('' when nothing does; null: no unit, Connect); use(fn): fn(session), with nothing else asked
 // of the unit meanwhile.
 let coursesUnit = null;
 window.fpvosGoggles = {
   get session() { return state.session; },
   get why() { return coursesUnit; },
-  get canConnect() { return 'serial' in navigator && !state.connecting && !state.busy; },
-  get connecting() { return !!state.connecting; },
-  connect: () => connectHere(),
   log,
   has: (id) => pageSupported(hud().device, id),   // whether the goggle has this page
   async use(fn) {
@@ -2641,7 +2639,7 @@ function chooseDevice() {
 // ------------------------------------------------------------------ views --
 // Home and each function are views of this page, named by the address's #:
 // an anchor inside a view (#ratings, in the Flasher) shows that view.
-const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', mods: 'MODS', flasher: 'FLASHER', gallery: 'GALLERY', courses: 'COURSE BUILDER', diagnostics: 'DIAGNOSTICS' });
+const VIEW_TITLES = Object.freeze({ home: '', configure: 'CONFIGURATION', mods: 'MODS', flasher: 'FLASHER', gallery: 'GALLERY', courses: 'MAP EDITOR', diagnostics: 'DIAGNOSTICS' });
 // Former names of views: an old link opens the view by its name now.
 const VIEW_RENAMED = Object.freeze({ dvr: 'gallery' });
 function view() {
@@ -2664,7 +2662,7 @@ function renderView() {
   $('app-name').textContent = VIEW_TITLES[v];
   $('app-name').hidden = !VIEW_TITLES[v];
   document.title = v === 'home' ? 'fpvOS Companion'
-    : `${{ flasher: 'Flasher', configure: 'Configuration', mods: 'Mods', gallery: 'Gallery', courses: 'Course Builder', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
+    : `${{ flasher: 'Flasher', configure: 'Configuration', mods: 'Mods', gallery: 'Gallery', courses: 'Map Editor', diagnostics: 'Diagnostics' }[v]} · fpvOS Companion`;
   // Connect / Disconnect, on every view (the unit's name and temperature are in its card)
   const connected = !!state.link;
   // none during a stock unit's install: its flow opens and closes the ports itself
@@ -2965,9 +2963,9 @@ function chooseOne(title, text, options) {
 function render() {
   if (noticeGone()) return;   // it rendered
   renderDevices();
-  // Configuration, Mods and the Gallery are the connected unit's: never open without
+  // Configuration, Mods, the Map Editor and the Gallery are the connected unit's: never open without
   // one, and closed by Disconnect (home instead)
-  if (['configure', 'mods', 'gallery'].includes(view()) && !state.link && !state.connecting) {
+  if (['configure', 'mods', 'courses', 'gallery'].includes(view()) && !state.link && !state.connecting) {
     history.replaceState(history.state, '', `${location.pathname}${location.search}#home`);
   }
   // Diagnostics is a receiver's or goggles' on fpvOS: not open with no unit,

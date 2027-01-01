@@ -1,6 +1,10 @@
-// Course Builder (#courses): AR gates put on a real map, for the goggles' AR
-// Gates (Ascent VRX Pro). The course is courses/course.js's, the map
-// courses/map.js's; this is the page between them.
+// Map Editor (#courses): a race course, or a map for a mod, put on a real map (Ascent VRX Pro).
+// A course is gates in the order they are flown, courses/course.js's, and any racing mod can have it. A
+// mod's map has what that mod's mod.json says can be placed: gates, points, paths and zones
+// (items.js). The map under both is courses/map.js's; this is the page between them.
+//
+// Save keeps it on the goggles; Import and Export are for files. What can be made is what the connected goggles
+// take: race courses (goggles.js), and the maps their mods ask for (maps.js).
 //
 // Nothing leaves this computer by itself. Map pictures and ground heights are
 // asked of their servers only after the pilot turned them on, on this visit; what
@@ -12,31 +16,36 @@ import {
 } from './course.js';
 import { MapView, NEAR, toWorld, fromWorld } from './map.js';
 import { Ground3D } from './ground3d.js';
-import { drawCourse, drawHere, liftHandle, drawSide, turnHandle } from './draw.js';
+import { drawCourse, drawHere, drawThings, edgeHandle, itemColour, liftHandle, drawSide, standIn, turnHandle } from './draw.js';
+import { MAX_POINTS, MAX_THINGS, checkMap, countOf, emptyMap, formatMap, itemOf, mapFileName, mapHead, newThing, numberOf, parseMap, spotOf, spotsOf, valuesOf } from './items.js';
 import { GROUND, groundAt, loadKey, photosAt, sourceFor, sources } from './sources.js';
 import { readTrack } from './imports.js';
 import { coursesSupported, deleteCourse, readCourse, readList, sendCourse } from './goggles.js';
 import { saveText } from '../save.js';
+import { chooseMap, deleteMap, mapsSupported, readDecl, readList as readMapList, readMap, sendMap } from './maps.js';
 
 const root = document.getElementById('courses');
 const $ = (id) => document.getElementById(id);
-const DRAFT = 'fpvos-course-draft';
+const DRAFT = 'fpvos-course-draft', MAP_DRAFTS = 'fpvos-map-drafts', LAST = 'fpvos-map-kind';
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
 root.innerHTML = `
   <a class="view-back" href="#">← fpvOS Companion</a>
   <section class="panel" id="cb-top">
     <div class="cb-title">
-      <h1>Course Builder</h1>
-      <p class="lead">Put AR gates on a map for the Ascent VRX Pro's AR Gates, then send the course to the goggles or save it as a file.</p>
+      <h1>Map Editor</h1>
+      <p class="lead">Race courses and maps for mods, placed where you fly.</p>
     </div>
+    <p class="note" id="cb-none" hidden>No installed mod uses maps.</p>
     <div class="cb-bar">
+      <label class="cb-field cb-for"><span>Map for</span><select id="cb-for"></select></label>
       <label class="cb-field cb-name"><span>Name</span><input id="cb-name" maxlength="${NAME_MAX}" placeholder="COURSE" autocomplete="off" spellcheck="false"></label>
-      <label class="cb-field"><span>Made for</span><select id="cb-preset">${Object.entries(PRESETS).map(([id, p]) => `<option value="${id}">${p.name} · ${p.size} m gates</option>`).join('')}</select></label>
+      <label class="cb-field" id="cb-made-for"><span>Made for</span><select id="cb-preset">${Object.entries(PRESETS).map(([id, p]) => `<option value="${id}">${p.name} · ${p.size} m gates</option>`).join('')}</select></label>
       <div class="cb-files">
         <button id="cb-new">New</button>
-        <button id="cb-open">Open…</button>
-        <button id="cb-save" class="solid">Save…</button>
+        <button id="cb-open">Import…</button>
+        <button id="cb-export">Export…</button>
+        <button id="cb-save" class="solid">Save</button>
       </div>
       <input id="cb-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
     </div>
@@ -53,6 +62,7 @@ root.innerHTML = `
         <button data-mode="add" title="Add gates (A)">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 8.5v7M8.5 12h7"/>')}<span>Add gates</span></button>
         <button data-mode="takeoff" title="Set the take-off point (T)">${icon('<circle cx="12" cy="12" r="9"/><path d="M9 8v8M15 8v8M9 12h6"/>')}<span>Take-off</span></button>
       </div>
+      <div class="cb-items" id="cb-items" role="group" aria-label="What to place" hidden></div>
       <div class="cb-zoom">
         <button id="cb-in" aria-label="Zoom in">+</button><button id="cb-out" aria-label="Zoom out">−</button>
         <button id="cb-fit" aria-label="Show the whole course" title="Show the whole course (F)">${icon('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>')}</button>
@@ -70,7 +80,7 @@ root.innerHTML = `
       <div class="cb-credit" id="cb-credit"></div>
     </section>
   <section class="panel" id="cb-heights">
-    <div class="panel-head"><div><h2>Heights</h2><p>Along the lap, over the take-off point. Drag a gate up or down.</p></div>
+    <div class="panel-head"><div><h2 id="cb-heights-title">Heights</h2><p id="cb-heights-lead">Along the lap, over the take-off point. Drag a gate up or down.</p></div>
       <button id="cb-ground">Look up ground height</button></div>
     <canvas id="cb-profile" aria-label="Heights along the lap"></canvas>
     <p class="note" id="cb-ground-note"></p>
@@ -78,7 +88,7 @@ root.innerHTML = `
   <section class="panel cb-know">
     <h2>What the map cannot tell you</h2>
     <p>Pictures can be years old and a few metres off. They show no wires, new buildings, people or animals, and not how high trees are. <b>Walk the field before you fly</b>, keep every gate and turn clear of obstacles, keep the aircraft in sight, and check the rules for that place. On the goggles, gates also move by a metre or more with the GPS.</p>
-    <p class="note" id="cb-keys">Keys on the map: arrows move the gate 1 m (Shift: 5 m, Alt: 0.1 m), Page Up and Page Down its height, [ and ] turn it, N and P next and previous, Delete removes it, + and − zoom, Ctrl+Z undoes. L goes to where you are. , and . turn the view.</p>
+    <p class="note" id="cb-keys">Keys on the map: arrows move the chosen one 1 m (Shift: 5 m, Alt: 0.1 m), Page Up and Page Down its height, [ and ] turn it, N and P next and previous, Delete removes it, + and − zoom, Ctrl+Z undoes. L goes to where you are. , and . turn the view.</p>
   </section>
     </div>
     <aside class="cb-side">
@@ -88,8 +98,8 @@ root.innerHTML = `
         <p class="note">Copy the numbers from any map app, or <button id="cb-here" class="link">ask this device where it is</button>.</p>
       </section>
       <section class="panel" id="cb-whole" hidden>
-        <h2>Whole course</h2>
-        <p class="note">Drag the course to its place, then turn it to fit the field. Heights and gate sizes stay as they are.</p>
+        <h2 id="cb-whole-title">Whole course</h2>
+        <p class="note">Drag it to its place, then turn it to fit the field. Heights and sizes stay as they are.</p>
         <label class="cb-row"><span>Turn</span><input type="range" id="cb-turn" min="-180" max="180" step="1"><output id="cb-turn-value"></output></label>
         <label class="cb-row"><span>Distances</span><input type="range" id="cb-scale" min="30" max="400" step="5"><output id="cb-scale-value"></output></label>
         <div class="cb-buttons"><button id="cb-whole-done" class="solid">Done</button><button id="cb-whole-cancel" class="link">Put it back</button></div>
@@ -104,26 +114,33 @@ root.innerHTML = `
         <label class="cb-row"><span>Size</span><input type="range" id="cb-size-range" min="${SIZE.min}" max="${SIZE.max}" step="${SIZE.step}"><span class="cb-number"><input type="number" id="cb-size" min="${SIZE.min}" max="${SIZE.max}" step="${SIZE.step}" inputmode="decimal"> m</span></label>
         <div class="cb-under cb-buttons"><button id="cb-same-size" class="link">All gates this size</button><button id="cb-same-height" class="link">All gates this height</button></div>
         <label class="cb-row cb-where"><span>Place</span><input id="cb-gate-place" autocomplete="off" spellcheck="false" inputmode="decimal"></label>
+        <div id="cb-gate-fields"></div>
       </section>
+      <section class="panel" id="cb-thing" hidden>
+        <div class="cb-gate-head"><h2 id="cb-thing-title"></h2>
+          <div><button id="cb-point-delete">Delete point</button><button id="cb-thing-delete" title="Delete (Del)">Delete</button></div></div>
+        ${[['height', 'Height', 0.5, 'm'], ['heading', 'Heading', 1, '°'], ['radius', 'Radius', 1, 'm'], ['bottom', 'From', 1, 'm'], ['top', 'Up to', 1, 'm']].map(([id, name, step, unit]) => `<label class="cb-row" id="cb-t-${id}-row"><span>${name}</span><input type="range" id="cb-t-${id}-range" step="${step}"><span class="cb-number"><input type="number" id="cb-t-${id}" step="${step}" inputmode="decimal"> ${unit}</span></label>`).join('')}
+        <div id="cb-thing-fields"></div>
+      </section>
+      <section class="panel" id="cb-values" hidden><h2>Settings</h2><div id="cb-map-fields"></div></section>
       <section class="panel">
-        <div class="panel-head"><h2>Course</h2><button id="cb-whole-start" class="link">Move or turn it all</button></div>
+        <div class="panel-head"><h2 id="cb-list-title">Course</h2><button id="cb-whole-start" class="link">Move or turn it all</button></div>
         <dl class="cb-facts" id="cb-facts"></dl>
         <ol class="cb-list" id="cb-list"></ol>
         <ul class="cb-checks" id="cb-checks" aria-label="Checks"></ul>
       </section>
       <section class="panel" id="cb-goggles">
-        <div class="panel-head"><h2>On the goggles</h2><button id="cb-gog-read" class="link" hidden>Read again</button></div>
+        <div class="panel-head"><h2>Saved</h2><button id="cb-gog-read" class="link" hidden>Read again</button></div>
         <p class="note" id="cb-gog-note" role="status"></p>
-        <div class="cb-buttons" id="cb-gog-do"><button id="cb-gog-connect" class="solid">Connect</button><button id="cb-gog-send" class="solid">Send this course</button></div>
-        <ul class="cb-gog-list" id="cb-gog-list" aria-label="Courses on the goggles"></ul>
+        <ul class="cb-gog-list" id="cb-gog-list" aria-label="Saved"></ul>
       </section>
     </aside>
   </div>
   <dialog id="cb-save-dialog">
-    <h2>Save the course</h2>
+    <h2 id="cb-save-title">Export the course</h2>
     <p id="cb-save-lead"></p>
     <div class="cb-save-choice">
-      <button id="cb-save-course" class="solid">Course with its place<small>For your goggles. Anyone with this file can see where you fly.</small></button>
+      <button id="cb-save-course" class="solid">With its place<small>Anyone with this file can see where you fly.</small></button>
       <button id="cb-save-shape">Shape only<small>Sizes, heights and distances, with no place. The name is in it: choose one that does not give the place away.</small></button>
     </div>
     <p class="note" id="cb-save-id"></p>
@@ -139,7 +156,11 @@ root.innerHTML = `
 
 const state = {
   history: new History(emptyCourse()),
-  chosen: -1,
+  kind: 'course',     // what is made: 'course', or a mod's map, one of kinds
+  want: '', opened: false,   // what to make once the goggles were read; whether they were on this visit
+  chosen: -1,         // of the gates
+  thing: -1, point: 0,   // of the things a mod's map has beside gates, and of a path's points
+  item: '',           // what a tap puts down, on a mod's map
   mode: 'takeoff',
   whole: null,        // the course as it was, while all of it is moved: { base, from, to, turn, scale }
   source: '',         // 'photo', 'map', one country's pictures, or '' for the grid
@@ -150,6 +171,12 @@ const state = {
   say: '', sayKind: '',
 };
 const course = () => state.history.course;
+// The maps the mods on the goggles take, by 'mod/map': { mod: its id, which: the map's, name: the mod's, decl: items.js readMaps's }. None for a course.
+const kinds = new Map();
+const kind = () => kinds.get(state.kind) ?? null;
+const thingName = (t, i) => { const k = kind(), is = itemOf(k.decl, t); return is.most > 1 ? `${is.name} ${numberOf(course(), course().things, i)}` : is.name; };
+const spots = () => spotsOf(course());
+const empty = () => (kind() ? emptyMap(kind().decl) : emptyCourse());
 let line = racingLine([]), problems = [];
 
 function change(next, key = '') {
@@ -157,6 +184,12 @@ function change(next, key = '') {
   state.history.set({ ...next, gates: settle(next.gates) }, key);
   refresh();
 }
+const setThing = (i, to, key) => change({ ...course(), things: course().things.map((t, j) => (j === i ? { ...t, ...to } : t)) }, key && `${key}t${i}`);
+const setPoint = (i, n, to, key) => setThing(i, course().things[i].points ? { points: course().things[i].points.map((p, j) => (j === n ? { ...p, ...to } : p)) } : to, key && `${key}${n}-`);
+const thing = () => course().things?.[state.thing];
+// what of the chosen thing has a height: the thing, or its path's chosen point
+const spot = () => (thing()?.points ? thing().points[state.point] : thing());
+const setSpot = (to, key) => setPoint(state.thing, state.point, to, key);
 const setGate = (i, to, key) => change({ ...course(), gates: course().gates.map((g, j) => (j === i ? { ...g, ...to } : g)) }, key && `${key}${i}`);
 function say(text, kind = '') { state.say = text; state.sayKind = kind; $('cb-say').textContent = text; $('cb-say').dataset.kind = kind; }
 
@@ -171,20 +204,33 @@ const raised = (g, height, size = g.size) => {
 function refresh() {
   const c = course();
   if (state.chosen >= c.gates.length) state.chosen = c.gates.length - 1;
+  if (state.thing >= (c.things?.length ?? 0)) state.thing = -1;
+  state.point = clamp(state.point, 0, (thing()?.points?.length ?? 1) - 1);
   line = racingLine(c.gates);
   if (state.ground && state.ground.key !== groundKey()) state.ground = null;
-  problems = check(c, line, state.ground?.gates);
+  problems = kind() ? checkMap(c, kind().decl, state.ground) : check(c, line, state.ground?.gates);
   // its heights count from the take-off it was looked up for
   if (map.terrain && (map.terrain.from.lat !== c.takeoff?.lat || map.terrain.from.lon !== c.takeoff?.lon)) map.terrain = null;
   keepDraft();
   render();
-  map.gridFrom = c.takeoff ?? c.gates[0] ?? map.gridFrom;
+  map.gridFrom = c.takeoff ?? spots()[0] ?? map.gridFrom;
   map.paint();
   paintSide();
 }
 
+// A mod's map in this browser, by its kind; with its take-off, for without one there is nothing placed yet.
+const mapDrafts = () => { try { const d = JSON.parse(localStorage.getItem(MAP_DRAFTS)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; } };
 function keepDraft() {
-  const c = course();
+  const c = course(), k = kind();
+  if (k) {
+    try {
+      const all = mapDrafts();
+      delete all[state.kind];
+      if (c.takeoff) all[state.kind] = formatMap(c, { mod: k.mod, content: k.decl.id, decl: k.decl });
+      localStorage.setItem(MAP_DRAFTS, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-20))));
+    } catch { /* storage is off: the page works without it */ }
+    return;
+  }
   try {
     if (c.gates.length) localStorage.setItem(DRAFT, JSON.stringify({ text: formatCourse(c), preset: c.preset, auto: c.gates.map((g) => !!g.auto) }));
     else if (c.takeoff) localStorage.setItem(DRAFT, JSON.stringify({ takeoff: c.takeoff, preset: c.preset, name: cleanName(c.name) }));
@@ -192,6 +238,8 @@ function keepDraft() {
   } catch { /* storage is off: the page works without it */ }
 }
 function takeDraft() {
+  const k = kind();
+  if (k) { try { const text = mapDrafts()[state.kind]; return text ? parseMap(text, k.decl, map.centre).doc : null; } catch { return null; } }
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
     if (!d) return null;
@@ -219,6 +267,7 @@ const map = new MapView($('cb-canvas'), {
   draw(c, m) {
     drawHere(c, m);
     drawCourse(c, m, { course: course(), chosen: state.whole ? -1 : state.chosen, line, bad: new Set(problems.filter((p) => p.kind !== 'note').map((p) => p.gate)) });
+    if (kind()) drawThings(c, m, { things: course().things, decl: kind().decl, chosen: state.whole ? -1 : state.thing, point: state.point, name: thingName, bad: new Set(problems.map((p) => p.thing)) });
   },
   down: take,
   // which country's pictures: by where the map now is
@@ -234,7 +283,7 @@ const map = new MapView($('cb-canvas'), {
   failed: (n) => { if (n === 6) setTimeout(() => { if (map.lost < 6) return; state.mapSay = navigator.onLine === false ? 'No internet: the map cannot load. The course and the grid still work.' : 'The map server does not answer. The course still works without it.'; renderCredit(); }, 3000); },
   busy: () => { if (state.mapSay && map.lost === 0) { state.mapSay = ''; renderCredit(); } },
 });
-globalThis.fpvosCourses = { map, state, unit: () => renderGoggles() };   // unit: app.js, when the unit changed; the rest for the tests
+globalThis.fpvosCourses = { map, state, kinds, get gog() { return gog; }, edit, unit: () => renderGoggles(), modsChanged };   // unit: app.js, when the unit changed; the rest for the tests
 
 const hit = (q, touch) => {
   const near = touch ? 30 : 18;
@@ -243,12 +292,22 @@ const hit = (q, touch) => {
   return best;
 };
 
+// The thing there, of a mod's map, and which of its points: { i, n, d } or null. A zone is taken by its middle.
+const hitThing = (q, touch) => {
+  let best = null, d = touch ? 30 : 18;
+  course().things?.forEach((t, i) => (t.points ?? [t]).forEach((p, n) => {
+    const at = map.pixel(t.radius === undefined ? p : { ...p, height: Math.max(t.bottom, map.groundUnder(p)) }), e = Math.hypot(at.x - q.x, at.y - q.y);
+    if (e < d) { d = e; best = { i, n, d }; }
+  }));
+  return best;
+};
+
 // What a finger or the mouse has hold of; null: the map itself.
 function take(q, e) {
   const c = course(), touch = e.pointerType === 'touch';
   if (state.whole) {
     const w = state.whole, level = middleHeight(), start = map.placeAt(q, level), at = w.to;
-    if (hit(q, touch) < 0 && !nearLine(q, 14)) return null;
+    if (hit(q, touch) < 0 && !hitThing(q, touch) && !nearLine(q, 14)) return null;
     return { move(to) { const d = offset(start, map.placeAt(to, level)); w.to = place(at, d); applyWhole(); }, cancel() {} };
   }
   if (c.gates[state.chosen]) {
@@ -265,11 +324,31 @@ function take(q, e) {
       return { move(to) { const d = offset(c.gates[i], map.placeAt(to, c.gates[i].height)); setGate(i, { heading: turn360(Math.round(Math.atan2(d.x, d.y) * 180 / Math.PI)), auto: false }, 'turn'); }, tap() {} };
     }
   }
-  const i = hit(q, touch);
+  const near = touch ? 28 : 16, held = (h) => Math.hypot(h.x - q.x, h.y - q.y) < near;
+  if (thing()) {
+    const i = state.thing, n = state.point, t = thing(), is = itemOf(kind().decl, t), p = spot();
+    if (t.radius !== undefined) {
+      if (held(edgeHandle(map, t))) return { move(to) { const d = offset(t, map.placeAt(to, t.bottom)); setThing(i, { radius: clamp(Math.round(Math.hypot(d.x, d.y)), is.small, is.large) }, 'radius'); }, tap() {} };
+    } else {
+      if (held(liftHandle(map, standIn(p)))) {
+        const m = map.mppAt(p) / Math.max(0.3, map.camera().up.z);
+        return { move(to) { setPoint(i, n, { height: clamp(Math.round((p.height + (q.y - to.y) * m) * 2) / 2, is.low, is.high) }, 'height'); }, tap() {} };
+      }
+      if (is.turns && !t.points && held(turnHandle(map, standIn(t)))) return { move(to) { const d = offset(t, map.placeAt(to, t.height)); setThing(i, { heading: turn360(Math.round(Math.atan2(d.x, d.y) * 180 / Math.PI)) }, 'turn'); }, tap() {} };
+    }
+  }
+  const at = hitThing(q, touch), i = hit(q, touch);
+  if (at && (i < 0 || at.d < Math.hypot(map.pixel(c.gates[i]).x - q.x, map.pixel(c.gates[i]).y - q.y))) {
+    const t = c.things[at.i], p = (t.points ?? [t])[at.n], height = p.height ?? Math.max(t.bottom, map.groundUnder(t)), from = map.pixel({ ...p, height }), dx = from.x - q.x, dy = from.y - q.y;
+    return {
+      move(to) { state.chosen = -1; state.thing = at.i; state.point = at.n; const { lat, lon } = map.placeAt({ x: to.x + dx, y: to.y + dy }, height); setPoint(at.i, at.n, { lat, lon }, 'move'); },
+      tap() { chooseThing(at.i, at.n); },
+    };
+  }
   if (i >= 0) {
     const p = map.pixel(c.gates[i]), dx = p.x - q.x, dy = p.y - q.y;
     return {
-      move(to) { state.chosen = i; moveGate(i, map.placeAt({ x: to.x + dx, y: to.y + dy }, c.gates[i].height)); },
+      move(to) { state.chosen = i; state.thing = -1; moveGate(i, map.placeAt({ x: to.x + dx, y: to.y + dy }, c.gates[i].height)); },
       tap() { choose(i); },
     };
   }
@@ -279,32 +358,55 @@ function take(q, e) {
   }
   return { tap: () => tapped(map.placeAt(q)), up() {}, get move() { return null; } };
 }
-const middleHeight = () => { const g = course().gates; return g.reduce((s, x) => s + x.height, 0) / Math.max(1, g.length); };
+const middleHeight = () => { const g = spots().filter((x) => x.height !== undefined); return g.reduce((s, x) => s + x.height, 0) / Math.max(1, g.length); };
 function nearLine(q, near) {
   const g = course().gates;
-  return line.points.some((p) => { const a = map.pixel({ ...place(g[0], p), height: p.z }); return Math.hypot(a.x - q.x, a.y - q.y) < near; });
+  return g.length > 0 && line.points.some((p) => { const a = map.pixel({ ...place(g[0], p), height: p.z }); return Math.hypot(a.x - q.x, a.y - q.y) < near; });
 }
 
 function tapped(p) {
   if (state.mode === 'takeoff') {
     const first = !course().takeoff;
     change({ ...course(), takeoff: p });
-    setMode(first && !course().gates.length ? 'add' : 'move');
-  } else if (state.mode === 'add') addGate(p);
-  else choose(-1);
+    setMode(first && !spots().length ? 'add' : 'move');
+  } else if (state.mode === 'add') { if (kind()) addItem(p); else addGate(p); } else choose(-1);
 }
-function addGate(p) {
+// One of a mod's items where the map was tapped: on a chosen path of that kind, its next point.
+function addItem(p) {
+  const c = course(), is = kind().decl.items.find((i) => i.id === state.item), t = thing();
+  if (!is) return;
+  if (!c.takeoff) { say('Set the take-off point first.', 'error'); return; }
+  if (is.shape === 'path' && t?.item === is.id) {
+    if (t.points.length >= MAX_POINTS) { say(`A path has ${MAX_POINTS} points at most.`, 'error'); return; }
+    const n = state.point + 1, points = t.points.slice();
+    points.splice(n, 0, { lat: p.lat, lon: p.lon, height: spot().height });
+    state.point = n;
+    say('');
+    setThing(state.thing, { points });
+    return;
+  }
+  if (countOf(c, is.id) >= is.most || c.things.length >= MAX_THINGS) { say(`${is.name}: ${is.most} at most.`, 'error'); return; }
+  if (is.shape === 'gate') { addGate(p, is); return; }
+  state.chosen = -1; state.thing = c.things.length; state.point = 0;
+  say('');
+  change({ ...c, things: [...c.things, newThing(is, p, c.things.findLast((x) => x.item === is.id))] });
+}
+// is: the mod's kind of gate, on its map
+function addGate(p, is = null) {
   const c = course();
+  state.thing = -1;
   if (c.gates.length >= MAX_GATES) { say(`A course holds ${MAX_GATES} gates at most.`, 'error'); return; }
   const at = state.chosen >= 0 ? state.chosen + 1 : c.gates.length, like = c.gates[at - 1], preset = PRESETS[c.preset];
   const gates = c.gates.slice();
-  gates.splice(at, 0, { ...p, height: like?.height ?? preset.height, heading: 0, size: like?.size ?? preset.size, over: 0, auto: true });
+  gates.splice(at, 0, { ...p, height: like?.height ?? preset.height, heading: 0, size: is ? clamp(like?.size ?? preset.size, is.small, is.large) : like?.size ?? preset.size, over: 0, auto: true, ...(is ? { item: is.id, values: valuesOf(is.fields, like?.item === is.id ? like.values : {}) } : {}) });
   state.chosen = at;
   say('');
   change({ ...c, gates });
 }
-function choose(i) { state.chosen = i; renderGate(); renderList(); renderHint(); map.paint(); paintSide(); }
-function setMode(mode) { state.mode = mode; for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode); renderHint(); }
+function choose(i) { state.chosen = i; state.thing = -1; shown(); }
+function chooseThing(i, n = 0) { state.chosen = -1; state.thing = i; state.point = n; if (state.item && thing()) state.item = thing().item; shown(); }
+function shown() { renderGate(); renderThing(); renderItems(); renderList(); renderHint(); map.paint(); paintSide(); }
+function setMode(mode) { state.mode = mode; renderItems(); for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode); renderHint(); }
 
 function setSource(id) {
   state.source = id;
@@ -322,7 +424,7 @@ function setSource(id) {
 
 // ---------------------------------------------------------- whole course --
 
-function startWhole(from = middle(course().gates), isNew = false) {
+function startWhole(from = middle(spots()), isNew = false) {
   if (!from) return;
   state.whole = { base: course(), from, to: from, turn: 0, scale: 1, isNew };
   setMode('move');
@@ -350,11 +452,80 @@ async function open(file) {
   if (!file) return;
   try {
     if (file.size > 4 << 20) throw new Error('This file is too large to be a course.');
-    const text = await file.text(), track = readTrack(text, file.name);
+    const text = await file.text(), head = mapHead(text), track = head ? null : readTrack(text, file.name);
+    if (head) { openMap(text, head); return; }
     if (!track && file.size > 65536) throw new Error('This file is too large to be a course.');
-    show(track ?? parseCourse(text));
+    const read = track ?? parseCourse(text);
+    if (!can('course')) throw new Error('This is a race course, and these goggles take none.');
+    setKind('course');
+    show(read);
     gog.from = '';
   } catch (e) { say(e.message, 'error'); }
+}
+// A mod's map: what is made here becomes that one's.
+function openMap(text, { mod, content }) {
+  const key = `${mod}/${content}`, k = kinds.get(key);
+  if (!k) throw new Error(`This map is for the mod "${mod}", which is not installed.`);
+  const { doc, shape, notes } = parseMap(text, k.decl, (state.kind === key && course().takeoff) || map.centre);
+  setKind(key);
+  endWhole();
+  state.chosen = state.thing = -1;
+  change(doc);
+  setMode('move');
+  fit();
+  if (shape && spots().length) startWhole(doc.takeoff, true);
+  gog.from = '';
+  say([shape ? 'This map has no place: drag it to your field, then turn it to fit.' : `Opened ${doc.name}.`, ...notes].join(' '));
+}
+// What can be made for the goggles connected: a race course when they take those, and kinds.
+const can = (key) => (key === 'course' ? !!unit()?.has('courses') : kinds.has(key));
+// What is made from here on: 'course', or one of kinds. What was being made is kept, and comes back with its kind.
+function setKind(key, again = false) {
+  if ((key === state.kind && !again) || !can(key)) return;
+  endWhole();
+  state.kind = key;
+  state.chosen = state.thing = -1; state.point = 0; state.ground = null; state.groundSay = '';
+  gog.from = '';
+  const draft = takeDraft();
+  state.history = new History(draft ?? empty());
+  state.item = kind()?.decl.items[0].id ?? '';
+  try { localStorage.setItem(LAST, key); } catch { /* storage is off */ }
+  say('');
+  setMode(!course().takeoff ? 'takeoff' : spots().length ? 'move' : 'add');
+  refresh();
+  if (state.asked) fit();
+}
+// The Mods page's way here: a mod's map, or with none a course.
+function edit(key = 'course') { state.want = key; fitKinds(); }
+// What there is to choose from: what the goggles said they take.
+let fitted = null;
+function fitKinds() {
+  if (gog.kinds && gog.kinds !== fitted) {
+    fitted = gog.kinds;
+    const now = new Map(fitted.map((k) => [k.key, k])), was = JSON.stringify(kind()?.decl), left = kind() && !now.has(state.kind) ? state.kind : '';
+    for (const key of [...kinds.keys()]) if (!now.has(key) && key !== left) kinds.delete(key);
+    for (const [key, k] of now) kinds.set(key, k);
+    // (another version of the mod on: what was being made is read again, by what that one takes)
+    if (kind() && !left && was !== JSON.stringify(kind().decl)) setKind(state.kind, true);
+    if (left) {
+      setKind(can('course') ? 'course' : [...now.keys()][0]);
+      kinds.delete(left);
+      if (state.kind === left) { state.kind = 'course'; state.history = new History(takeDraft() ?? empty()); refresh(); }   // (nothing to make: cb-none says so)
+    }
+    if (!state.want && !state.opened) { try { state.want = localStorage.getItem(LAST) ?? ''; } catch { /* storage is off */ } }
+    state.opened = true;
+  }
+  if (state.want && can(state.want)) { const key = state.want; state.want = ''; setKind(key); }
+  if (!can(state.kind) && kinds.size) setKind([...kinds.keys()][0]);
+  const pick = $('cb-for'), options = [...(can('course') ? [['course', 'Race course']] : []), ...[...kinds].map(([key, k]) => [key, `${k.name} · ${k.decl.name}`])];
+  if (pick.dataset.of !== JSON.stringify(options)) {
+    pick.dataset.of = JSON.stringify(options);
+    pick.replaceChildren(...options.map(([value, text]) => { const o = el('option', text); o.value = value; return o; }));
+  }
+  pick.value = state.kind;
+  const none = !!gog.kinds && !options.length;
+  $('cb-none').hidden = !none;
+  for (const e of root.querySelectorAll('.cb-bar, .cb-main')) e.hidden = none;
 }
 // A course read from somewhere, put on the map.
 function show({ course: c, shape, notes }) {
@@ -377,49 +548,63 @@ function show({ course: c, shape, notes }) {
     }
 }
 
-async function askSave() {
-  const c = course(), stop = problems.find((p) => p.kind === 'stop');
-  if (!c.gates.length) { say('Put a gate on the map first.', 'error'); return; }
-  if (stop) { say(`Not saved. ${stop.text}`, 'error'); return; }
+async function askExport() {
+  const c = course(), k = kind(), stop = problems.find((p) => p.kind === 'stop');
+  if (!spots().length) { say(k ? 'Place something first.' : 'Put a gate on the map first.', 'error'); return; }
+  if (stop) { say(`Not exported. ${stop.text}`, 'error'); return; }
   const warns = problems.filter((p) => p.kind === 'warn').length;
-  $('cb-save-lead').textContent = `${cleanName(c.name) || 'COURSE'}: ${c.gates.length} gate${c.gates.length > 1 ? 's' : ''}, about ${Math.round(line.length)} m a lap.${warns ? ` ${warns} thing${warns > 1 ? 's' : ''} to check ${warns > 1 ? 'are' : 'is'} still listed beside the map.` : ''}`;
+  $('cb-save-title').textContent = k ? 'Export the map' : 'Export the course';
+  $('cb-save-lead').textContent = k ? `${cleanName(c.name) || 'MAP'}, for ${k.name}.${warns ? ` ${warns} thing${warns > 1 ? 's' : ''} to check.` : ''}` : `${cleanName(c.name) || 'COURSE'}: ${c.gates.length} gate${c.gates.length > 1 ? 's' : ''}, about ${Math.round(line.length)} m a lap.${warns ? ` ${warns} thing${warns > 1 ? 's' : ''} to check ${warns > 1 ? 'are' : 'is'} still listed beside the map.` : ''}`;
   $('cb-save-id').textContent = '';
   $('cb-save-dialog').showModal();
-  const id = await identity(c.gates).catch(() => '');
+  const id = k ? '' : await identity(c.gates).catch(() => '');
   if (id) $('cb-save-id').textContent = `Course code ${id.slice(0, 8)}. Two pilots with the same code have exactly the same gates, so their times can be compared.`;
 }
-async function save(kind) {
-  const c = course();
+async function exportFile(how) {
+  const c = course(), k = kinds.get(state.kind), shape = how === 'shape', name = k ? mapFileName(c.name, shape ? `${k.mod}-shape` : k.mod) : fileName(c.name, how);
   try {
-    const where = await saveText(kind === 'shape' ? formatShape(c) : formatCourse(c), fileName(c.name, kind));
+    const where = await saveText(k ? formatMap(c, { mod: k.mod, content: k.decl.id, decl: k.decl, shape }) : shape ? formatShape(c) : formatCourse(c), name);
     if (where === null) return;   // the Save dialog was cancelled
     $('cb-save-dialog').close();
-    say(where || `Saved ${fileName(c.name, kind)}.`);
+    say(where || `Exported ${name}.`);
   } catch (e) { $('cb-save-dialog').close(); say(e.message, 'error'); }
 }
 
 // --------------------------------------------------------------- goggles --
 
-// The courses on the goggles connected over USB (goggles.js), through app.js's window.fpvosGoggles.
-const gog = { session: null, has: null, list: [], now: '', from: '', work: '', said: '', error: '' };
+// The courses and maps on the goggles connected over USB (goggles.js, maps.js), through app.js's window.fpvosGoggles.
+// kinds: what their mods take, null before they were read; has: whether they take courses; lists: what is on them, by
+// kind: { list, now: the one played }; from: the one this was opened from or saved as.
+const NOTHING = { kinds: null, has: null, lists: {}, from: '', said: '', error: '' };
+const gog = { session: null, work: '', ...NOTHING };
 const unit = () => globalThis.fpvosGoggles;
+const here = () => gog.lists[state.kind] ?? { list: [], now: '' };
 
-// One thing asked of the goggles; what: said while it goes on.
-async function withGoggles(what, fn) {
-  if (gog.work) return;
+// One thing asked of the goggles; what: said while it goes on. saving: said beside Save, not over the list.
+async function withGoggles(what, fn, saving = false) {
+  if (gog.work) return false;
   gog.work = what; gog.said = gog.error = '';
+  if (saving) say(what);
   renderGoggles();
   const session = unit().session;
-  try { await unit().use(fn); } catch (e) {
-    if (gog.session !== session) return;
-    gog.error = e.message;
-    unit().log(`courses on the goggles: ${e.message}`, 'warn');
+  try { await unit().use(fn); return true; } catch (e) {
+    if (gog.session !== session) return false;
+    if (saving) say(`Not saved. ${e.message}`, 'error'); else gog.error = e.message;
+    unit().log(`maps on the goggles: ${e.message}`, 'warn');
+    return false;
   } finally { gog.work = ''; renderGoggles(); }
 }
-const took = ({ list, now }) => { gog.list = list; gog.now = now; };
-const readGoggles = () => withGoggles('Reading the courses on the goggles…', async (s) => {
-  gog.has = await coursesSupported(s);
-  if (gog.has) took(await readList(s));
+const tookCourses = ({ list, now }) => { gog.lists.course = { list, now }; };
+const tookMaps = ({ kinds: all }) => { for (const { key, list, now } of all) gog.lists[key] = { list, now }; };
+const readGoggles = () => withGoggles('Reading…', async (s) => {
+  const has = await coursesSupported(s), found = [];
+  if (has) tookCourses(await readList(s));
+  if (await mapsSupported(s)) {
+    const all = await readMapList(s);
+    tookMaps(all);
+    for (const k of all.kinds) { const decl = await readDecl(s, k); if (decl) found.push({ key: k.key, mod: k.mod, which: k.which, name: k.title, decl }); }
+  }
+  if (gog.session === s) Object.assign(gog, { has, kinds: found });
 });
 const bestText = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} s`);
 
@@ -442,97 +627,97 @@ function askGoggles(title, text, answers) {
   });
 }
 
-async function sendToGoggles() {
-  const c = course(), stop = problems.find((p) => p.kind === 'stop');
-  if (!c.gates.length || gog.work) return;
-  if (stop) { gog.said = ''; gog.error = `Not sent. ${stop.text}`; renderGoggles(); return; }
-  const name = cleanName(c.name) || 'COURSE';
-  let there = null, same = false;
-  await withGoggles('Looking at what is on the goggles…', async (s) => {
-    took(await readList(s));
-    // the one this was opened from or last sent as, else one of the same name
-    there = gog.list.find((x) => x.id === gog.from) ?? gog.list.find((x) => x.name === name) ?? null;
-    if (there) same = identityText((await readCourse(s, there.id)).course.gates) === identityText(c.gates);
-  });
-  if (gog.error) return;
-  let over = null;
-  if (there) {
-    const best = !there.best ? '' : same ? ` Its best lap, ${bestText(there.best)}, stays.` : ` Replacing it clears its best lap, ${bestText(there.best)}.`;
+// On the goggles: over the one it was opened from or saved as last. Asked first where that would lose something: another
+// one has its name, it has a new name of its own, or a best lap flown on other gates would go.
+async function save() {
+  const c = course(), k = kind(), key = state.kind, stop = problems.find((p) => p.kind === 'stop');
+  if (!spots().length || gog.work) return;
+  if (stop) { say(`Not saved. ${stop.text}`, 'error'); return; }
+  const name = cleanName(c.name) || (k ? 'MAP' : 'COURSE');
+  let there = null, same = true;
+  if (!await withGoggles('Saving…', async (s) => {
+    if (k) tookMaps(await readMapList(s)); else tookCourses(await readList(s));
+    const { list } = gog.lists[key] ?? { list: [] };
+    there = list.find((x) => x.id === gog.from) ?? list.find((x) => x.name === name) ?? null;
+    if (there && !k) same = identityText((await readCourse(s, there.id)).course.gates) === identityText(c.gates);
+  }, true)) return;
+  let over = there;
+  const loses = !!there?.best && !same;
+  if (there && (there.id !== gog.from || there.name !== name || loses)) {
+    say('');
+    const best = !there.best ? '' : same ? ` Its best lap, ${bestText(there.best)}, stays.` : ` Its best lap, ${bestText(there.best)}, is cleared: the gates are not the same.`;
     // the first is the one offered: not the one that clears a best lap
-    const answers = there.best && !same ? ['Keep both', 'Replace it'] : ['Replace it', 'Keep both'];
-    const answer = await askGoggles(`${there.name} is on the goggles already`,
-      same ? `It has the same gates as this course.${best}` : `It has other gates than this course.${best}`, answers);
+    const answers = loses ? ['Keep both', 'Replace'] : ['Replace', 'Keep both'], answer = await askGoggles(`Replace ${there.name}?`, `${there.name} is saved already.${best}`, answers);
     if (answer < 0) return;
-    if (answers[answer] === 'Replace it') over = there;
+    if (answers[answer] === 'Keep both') over = null;
   }
-  await withGoggles('Sending…', async (s) => {
-    const after = await sendCourse(s, c, over);
-    took(after);
-    gog.from = after.id;
-    gog.said = `${name} is on the goggles: read back, and every gate is as you placed it. Choose it in the AR panel, under AR Courses.`;
-    unit().log('a course was sent to the goggles');
-  });
+  await withGoggles('Saving…', async (s) => {
+    const after = k ? await sendMap(s, k, formatMap(c, { mod: k.mod, content: k.decl.id, decl: k.decl }), over, (f) => say(`Saving… ${Math.round(f * 100)}%`)) : await sendCourse(s, c, over);
+    if (k) tookMaps(after); else tookCourses(after);
+    if (state.kind === key) gog.from = after.id;
+    say(`${name} saved.`);
+    unit().log(k ? `a map for ${k.mod} was saved on the goggles` : 'a course was saved on the goggles');
+  }, true);
 }
-const openFromGoggles = (x) => withGoggles(`Reading ${x.name}…`, async (s) => {
-  show(await readCourse(s, x.id));
+const openSaved = (x) => withGoggles(`Opening ${x.name}…`, async (s) => {
+  const k = kind();
+  if (k) openMap(await readMap(s, k, x.id), { mod: k.mod, content: k.decl.id });
+  else { const read = await readCourse(s, x.id); setKind('course'); show(read); }
   gog.from = x.id;
 });
-async function deleteOnGoggles(x) {
-  if (gog.work || await askGoggles(`Delete ${x.name}?`, `It is deleted from the goggles${x.best ? `, with its best lap of ${bestText(x.best)}` : ''}. To keep a copy, open it and save it first.`, ['Delete']) < 0) return;
+const useMap = (x, k = kind()) => withGoggles('Saving…', async (s) => tookMaps(await chooseMap(s, k, x.id)));
+async function deleteSaved(x) {
+  const k = kind();
+  if (gog.work || await askGoggles(`Delete ${x.name}?`, `${x.best ? `Its best lap, ${bestText(x.best)}, goes too. ` : ''}To keep a copy, open it and export it first.`, ['Delete']) < 0) return;
   await withGoggles('Deleting…', async (s) => {
-    took(await deleteCourse(s, x));
+    if (k) tookMaps(await deleteMap(s, k, x)); else tookCourses(await deleteCourse(s, x));
     if (gog.from === x.id) gog.from = '';
-    gog.said = `${x.name} is deleted from the goggles.`;
-    unit().log('a course was deleted from the goggles');
+    gog.said = `${x.name} deleted.`;
+    unit().log(k ? `a map for ${k.mod} was deleted from the goggles` : 'a course was deleted from the goggles');
   });
 }
 
 function renderGoggles() {
   const u = unit(), why = u?.why ?? null, session = u?.session ?? null;
-  if (gog.session !== session) Object.assign(gog, { session, has: null, list: [], now: '', from: '', said: '', error: '' });
+  if (gog.session !== session) Object.assign(gog, { session }, NOTHING, { lists: {} });
   const ready = !!session && why === '';
-  // read once a connection, when the page is looked at
-  if (ready && gog.has === null && !gog.work && !gog.error && !root.hidden) { readGoggles(); return; }
-  const on = ready && gog.has, button = (id, show, off) => { $(id).hidden = !show; $(id).disabled = !!off; };
-  button('cb-gog-connect', why === null && 'serial' in navigator, !u?.canConnect);
-  button('cb-gog-send', on, gog.work || !course().gates.length);
-  button('cb-gog-read', ready && (on || gog.error), gog.work);
-  $('cb-gog-note').textContent = gog.work || gog.error || gog.said
-    || (why === null ? u?.connecting ? 'Connecting…'
-      : 'serial' in navigator ? 'Connect the Ascent VRX Pro with a USB cable to send it this course, or to open the ones it has.'
-        : 'To send a course to the Ascent VRX Pro, open this page in Chrome or Edge on a computer.'
-      : why || (gog.has === false ? 'The fpvOS on these goggles does not take courses over USB yet: a later version does.'
-        : gog.list.length ? 'A best lap stays with its course for as long as the gates are the same.' : 'There are no courses on them yet.'));
+  // read once a connection, and again after the mods changed, when the page is looked at
+  if (ready && !gog.kinds && !gog.work && !gog.error && !root.hidden) { readGoggles(); return; }
+  if (ready) fitKinds();
+  const { list, now } = here(), k = kind(), on = ready && !!gog.kinds;
+  $('cb-save').disabled = !on || !!gog.work || !spots().length;
+  $('cb-gog-read').hidden = !(ready && gog.error); $('cb-gog-read').disabled = !!gog.work;
+  $('cb-gog-note').textContent = gog.work || gog.error || gog.said || why || (on && !list.length ? 'Nothing yet.' : '');
   $('cb-gog-note').dataset.kind = !gog.work && gog.error ? 'error' : '';
-  $('cb-gog-list').replaceChildren(...(on ? gog.list : []).map((x) => {
+  $('cb-gog-list').replaceChildren(...(on ? list : []).map((x) => {
     const li = document.createElement('li'), what = document.createElement('div'), b = document.createElement('b'), small = document.createElement('small');
     b.textContent = x.name;
-    small.textContent = [`${x.gates} gate${x.gates > 1 ? 's' : ''}`, x.best && `best ${bestText(x.best)}`, x.id === gog.now && 'chosen to race'].filter(Boolean).join(' · ');
+    small.textContent = (k ? [x.why || `${x.things} item${x.things === 1 ? '' : 's'}`, x.id === now && 'in use'] : [`${x.gates} gate${x.gates > 1 ? 's' : ''}`, x.best && `best ${bestText(x.best)}`, x.id === now && 'in use']).filter(Boolean).join(' · ');
     what.append(b, small);
     const act = (text, fn) => { const e = document.createElement('button'); e.textContent = text; e.setAttribute('aria-label', `${text} ${x.name}`); e.disabled = !!gog.work; e.onclick = fn; return e; };
     li.dataset.id = x.id;
-    li.append(what, act('Open', () => openFromGoggles(x)), act('Delete', () => deleteOnGoggles(x)));
+    li.append(what, ...(k && x.id !== now && !x.why ? [act('Use', () => useMap(x))] : []), act('Open', () => openSaved(x)), act('Delete', () => deleteSaved(x)));
     return li;
   }));
 }
-$('cb-gog-connect').onclick = () => unit()?.connect();
+// (the Mods page put one on or took one off: what can be made is another)
+function modsChanged() { gog.kinds = null; gog.error = ''; renderGoggles(); }
 $('cb-gog-read').onclick = readGoggles;
-$('cb-gog-send').onclick = sendToGoggles;
 
 // ---------------------------------------------------------------- ground --
 
-const groundKey = () => JSON.stringify([course().takeoff, course().gates.map((g) => [g.lat, g.lon, g.heading])]);
+const groundKey = () => JSON.stringify([course().takeoff, course().gates.map((g) => [g.lat, g.lon, g.heading]), (course().things ?? []).map((t) => [spotOf(t).lat, spotOf(t).lon])]);
 async function lookUpGround() {
   const c = course();
-  if (!c.takeoff || !c.gates.length) { state.groundSay = 'Set the take-off point and a gate first.'; renderGround(); return; }
-  const key = groundKey(), from = c.gates[0];
-  const spots = [c.takeoff, ...c.gates, ...line.points.map((p) => place(from, p))];
+  if (!c.takeoff || !spots().length) { state.groundSay = 'Set the take-off point and a gate first.'; renderGround(); return; }
+  const key = groundKey(), from = c.gates[0], things = (c.things ?? []).map(spotOf), n = 1 + c.gates.length;
+  const asked = [c.takeoff, ...c.gates, ...things, ...(from ? line.points.map((p) => place(from, p)) : [])];
   state.groundSay = 'Looking up…'; renderGround();
   try {
-    const all = await groundAt(spots);
+    const all = await groundAt(asked);
     if (key !== groundKey()) { state.groundSay = 'The course moved meanwhile: look it up again.'; renderGround(); return; }
     const over = all.map((v) => (v == null || all[0] == null ? null : v - all[0]));
-    state.ground = { key, gates: over.slice(1, 1 + c.gates.length), line: over.slice(1 + c.gates.length) };
+    state.ground = { key, gates: over.slice(1, n), things: over.slice(n, n + things.length), line: over.slice(n + things.length) };
     state.groundSay = '';
     await shapeOfGround(c).catch(() => {});   // the ground is flat without it
   } catch (e) { state.groundSay = `No ground heights: ${e.message}`; }
@@ -541,7 +726,7 @@ async function lookUpGround() {
 
 // The ground's shape around the course: from the same server, over the take-off.
 async function shapeOfGround(c) {
-  const w = [c.takeoff, ...c.gates].map(toWorld), xs = w.map((p) => p.x), ys = w.map((p) => p.y), n = 49;
+  const w = [c.takeoff, ...spotsOf(c)].map(toWorld), xs = w.map((p) => p.x), ys = w.map((p) => p.y), n = 49;
   if (Math.max(...xs) - Math.min(...xs) > 0.5) return;
   const { k } = map.camera(), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), room = Math.max(150 / k, size * 0.5);
   const t = { x: Math.min(...xs) - room, y: Math.min(...ys) - room, n, from: c.takeoff };
@@ -563,10 +748,17 @@ const metres = (v) => `${Number(v.toFixed(1))}`;
 function render() {
   const c = course();
   renderGoggles();
+  const k = kind();
   put('cb-name', c.name);
+  $('cb-name').placeholder = k ? 'MAP' : 'COURSE';
+  $('cb-for').value = state.kind;
+  $('cb-made-for').hidden = !!k;
+  $('cb-list-title').textContent = k ? 'On the map' : 'Course';
+  $('cb-whole-title').textContent = k ? 'Whole map' : 'Whole course';
+  root.querySelector('[data-mode="add"]').hidden = !!k;
   $('cb-preset').value = c.preset;
   const p = PRESETS[c.preset], others = c.gates.filter((g) => g.size !== p.size).length;
-  $('cb-preset-note').hidden = !others || !!state.whole;
+  $('cb-preset-note').hidden = !!k || !others || !!state.whole;
   $('cb-preset-note').firstElementChild.textContent = `${p.name} gates are ${p.size} m; ${others} of ${c.gates.length} here ${others > 1 ? 'are' : 'is'} another size.`;
   $('cb-undo').disabled = !state.history.canUndo;
   $('cb-redo').disabled = !state.history.canRedo;
@@ -575,16 +767,23 @@ function render() {
     $('cb-turn').value = state.whole.turn; $('cb-turn-value').textContent = `${state.whole.turn}°`;
     $('cb-scale').value = Math.round(state.whole.scale * 100); $('cb-scale-value').textContent = `${Math.round(state.whole.scale * 100)}%`;
   }
-  $('cb-whole-start').hidden = !c.gates.length || !!state.whole;
-  $('cb-save').disabled = !c.gates.length;
-  $('cb-place').classList.toggle('last', !!c.gates.length);
+  $('cb-whole-start').hidden = !spots().length || !!state.whole;
+  $('cb-export').disabled = !spots().length;
+  renderGoggles();
+  $('cb-place').classList.toggle('last', !!spots().length);
+  $('cb-values').hidden = !k?.decl.fields.length;
+  if (k) renderFields('cb-map-fields', state.kind, k.decl.fields, c.values, (id, v) => change({ ...course(), values: { ...course().values, [id]: v } }, `value-${id}`));
+  renderThing(); renderItems();
   renderGate(); renderList(); renderGround(); renderHint(); renderCredit();
 }
 function renderGate() {
   const i = state.chosen, g = course().gates[i];
   $('cb-gate').hidden = !g || !!state.whole;
   if (!g) return;
-  $('cb-gate-title').textContent = `Gate ${i + 1}`;
+  const is = kind() && itemOf(kind().decl, g);
+  $('cb-gate-title').textContent = is ? `${is.name} ${numberOf(course(), course().gates, i)}` : `Gate ${i + 1}`;
+  renderFields('cb-gate-fields', `${state.kind} ${i} ${g.item}`, is?.fields ?? [], g.values, (id, v) => setGate(i, { values: { ...course().gates[i].values, [id]: v } }, `value-${id}`));
+  for (const id of ['cb-size', 'cb-size-range']) { $(id).min = is?.small ?? SIZE.min; $(id).max = is?.large ?? SIZE.max; }
   $('cb-earlier').disabled = i === 0; $('cb-later').disabled = i === course().gates.length - 1;
   for (const id of ['cb-height', 'cb-height-range']) { $(id).min = lowest(g.size); $(id).max = Math.min(highest(g.size), id === 'cb-height' ? 999 : Math.max(60, g.height)); put(id, metres(g.height)); }
   const under = state.ground?.gates[i], bottom = g.height - g.size / 2;
@@ -594,7 +793,104 @@ function renderGate() {
   put('cb-size', metres(g.size)); put('cb-size-range', g.size);
   put('cb-gate-place', `${fixed(g.lat, 6)}, ${fixed(g.lon, 6)}`);
 }
+// A mod's own settings, of its map or of one thing on it: as rows, made anew only when they are of something else.
+function renderFields(box, key, fields, values = {}, set) {
+  const e = $(box);
+  if (e.dataset.of !== key || e.childElementCount !== fields.length) {
+    e.dataset.of = key;
+    e.replaceChildren(...fields.map((f) => {
+      const row = el('label', null, 'cb-row cb-value'), id = `${box}-${f.id}`;
+      row.append(el('span', f.name.toLowerCase().replace(/^./, (x) => x.toUpperCase())));
+      let input;
+      if (f.kind === 'choice') { input = el('select'); f.choices.forEach((c, i) => { const o = el('option', c.toLowerCase().replace(/^./, (x) => x.toUpperCase())); o.value = i; input.append(o); }); } else {
+        input = el('input');
+        input.type = { number: 'number', switch: 'checkbox', text: 'text' }[f.kind];
+        if (f.kind === 'number') Object.assign(input, { min: f.from, max: f.to, step: f.step, inputMode: 'decimal' });
+        if (f.kind === 'text') input.maxLength = f.most;
+      }
+      input.id = id;
+      row.append(input);
+      return row;
+    }));
+  }
+  for (const f of fields) {
+    const input = $(`${box}-${f.id}`), v = values[f.id] ?? f.def;
+    const take = () => { const x = f.kind === 'switch' ? input.checked : f.kind === 'text' ? input.value : Number(input.value); if (f.kind === 'number' && (input.value === '' || !Number.isFinite(x) || x < f.from || x > f.to)) return; set(f.id, x); };
+    if (f.kind === 'switch') { input.checked = v; input.onchange = take; } else {
+      if (document.activeElement !== input) input.value = v;
+      input[f.kind === 'choice' ? 'onchange' : 'oninput'] = take;
+      if (f.kind === 'number') input.onblur = () => render();
+    }
+  }
+}
+// What a mod's map can have, beside the map's own tools: pressed, a tap puts one down.
+function renderItems() {
+  const k = kind(), box = $('cb-items'), c = course();
+  box.hidden = !k || !state.asked || !!state.whole;
+  if (!k) { box.replaceChildren(); box.dataset.of = ''; return; }
+  const key = state.kind;
+  if (box.dataset.of !== key) {
+    box.dataset.of = key;
+    box.replaceChildren(...k.decl.items.map((i) => {
+      const b = el('button'), dot = el('i', null, `cb-dot ${i.shape}`);
+      b.dataset.item = i.id; b.type = 'button';
+      dot.style.color = itemColour(k.decl, i.id);
+      b.append(dot, el('span', i.name), el('small'));
+      return b;
+    }));
+  }
+  for (const b of box.children) {
+    const i = k.decl.items.find((x) => x.id === b.dataset.item), n = countOf(c, i.id);
+    b.setAttribute('aria-pressed', state.mode === 'add' && state.item === i.id);
+    b.lastChild.textContent = n < i.least ? `${n}/${i.least}` : n || '';
+    b.lastChild.dataset.need = n < i.least;
+    b.disabled = !c.takeoff;
+  }
+}
+function renderThing() {
+  const t = thing(), p = spot(), box = $('cb-thing');
+  box.hidden = !t || !!state.whole;
+  if (!t) return;
+  const is = itemOf(kind().decl, t), row = (id, on, v, lo, hi) => { $(`cb-t-${id}-row`).hidden = !on; if (!on) return; for (const e of [`cb-t-${id}`, `cb-t-${id}-range`]) { $(e).min = lo; $(e).max = hi; put(e, metres(v)); } };
+  $('cb-thing-title').textContent = thingName(t, state.thing);
+  $('cb-point-delete').hidden = !(t.points?.length > 1);
+  $('cb-point-delete').textContent = `Delete point ${state.point + 1}`;
+  const zone = t.radius !== undefined;
+  row('height', !zone, p.height, is.low, is.high);
+  row('heading', is.turns && !zone && !t.points, Math.round(t.heading ?? 0) % 360, 0, 359);
+  row('radius', zone, t.radius, is.small, is.large);
+  row('bottom', zone, t.bottom, 0, t.top - 1);
+  row('top', zone, t.top, t.bottom + 1, Math.max(is.high, t.top));
+  const i = state.thing;
+  renderFields('cb-thing-fields', `${state.kind} ${i} ${t.item}`, is.fields, t.values, (id, v) => setThing(i, { values: { ...course().things[i].values, [id]: v } }, `value-${id}`));
+}
+// The list beside a mod's map.
+function renderMapList() {
+  const c = course(), k = kind();
+  const row = (x, name, facts, data, on) => {
+    const li = el('li'), b = el('button'), dot = el('i', null, `cb-dot ${itemOf(k.decl, x).shape}`);
+    Object.assign(b.dataset, data);
+    dot.style.color = itemColour(k.decl, x.item);
+    b.setAttribute('aria-current', on);
+    b.append(dot, el('b', name), el('span', facts));
+    li.append(b);
+    return li;
+  };
+  $('cb-facts').replaceChildren();
+  $('cb-list').classList.add('map');
+  $('cb-list').replaceChildren(
+    ...c.gates.map((g, i) => row(g, `${itemOf(k.decl, g).name} ${numberOf(c, c.gates, i)}`, `${metres(g.height)} m`, { gate: i }, i === state.chosen)),
+    ...c.things.map((t, i) => row(t, thingName(t, i), t.points ? `${t.points.length} point${t.points.length > 1 ? 's' : ''}` : t.radius !== undefined ? `${metres(t.radius)} m radius` : `${metres(t.height)} m`, { thing: i }, i === state.thing)));
+  $('cb-list').hidden = !spots().length;
+  $('cb-checks').replaceChildren(...problems.map((p) => {
+    const li = el('li'); li.dataset.kind = p.kind;
+    if (p.gate >= 0 || p.thing >= 0) { const b = el('button', p.text, 'link'); if (p.gate >= 0) b.dataset.gate = p.gate; else b.dataset.thing = p.thing; li.append(b); } else li.append(p.text);
+    return li;
+  }), ...(spots().length ? problems.length ? [] : [Object.assign(el('li', 'Nothing to fix. Obstacles are yours to check.'), { className: 'ok' })] : [el('li', c.takeoff ? 'Nothing placed yet. Choose what to place, then tap the map.' : 'Set the take-off point first.')]));
+}
 function renderList() {
+  if (kind()) { renderMapList(); return; }
+  $('cb-list').classList.remove('map');
   const c = course(), far = farthest(c), turns = line.legs.map((l) => l.radius), best = bestLap(c);
   const top = Math.max(...c.gates.map((g) => g.height + g.size / 2));
   const facts = c.gates.length ? [['Gates', `${c.gates.length} of ${MAX_GATES}`], ['Lap', c.gates.length > 1 ? `about ${Math.round(line.length)} m` : '-'],
@@ -615,13 +911,15 @@ function renderList() {
     const li = el('li'); li.dataset.kind = p.kind;
     if (p.gate >= 0) { const b = el('button', p.text, 'link'); b.dataset.gate = p.gate; li.append(b); } else li.append(p.text);
     return li;
-  }), ...(c.gates.length > 1 && !problems.length ? [Object.assign(el('li', 'Within the goggles\' limits. Obstacles are yours to check.'), { className: 'ok' })] : []),
+  }), ...(c.gates.length > 1 && !problems.length ? [Object.assign(el('li', 'Within limits. Obstacles are yours to check.'), { className: 'ok' })] : []),
   ...(c.gates.length ? [] : [el('li', 'No gates yet. Set the take-off point, then tap the map where each gate goes, in the order you fly them.')]));
 }
 function renderHint() {
-  const c = course();
-  $('cb-hint').textContent = state.whole ? 'Drag the course to its place'
-    : state.source && map.zoom < 13 && !c.gates.length ? 'Zoom in to your field, or type its place in Go to a place'
+  const c = course(), k = kind(), is = k && state.mode === 'add' ? k.decl.items.find((i) => i.id === state.item) : null, t = thing();
+  $('cb-hint').textContent = state.whole ? `Drag the ${k ? 'map' : 'course'} to its place`
+    : is && c.takeoff ? (is.shape === 'path' && t?.item === is.id ? `Tap to go on with ${thingName(t, state.thing)}. Press ${is.name} again for a new one` : countOf(c, is.id) >= is.most ? `${is.name}: all ${is.most} placed` : `Tap where ${/^[AEIOU]/i.test(is.name) ? 'an' : 'a'} ${is.name.toLowerCase()} goes`)
+    : k && t && state.mode === 'move' ? 'Drag it to move it, its circles to change it'
+    : state.source && map.zoom < 13 && !spots().length ? 'Zoom in to your field, or type its place in Go to a place'
     : state.mode === 'takeoff' ? `Tap where you take off. ${matchMedia('(pointer: coarse)').matches ? 'Two fingers move' : 'Shift and drag moves'} the map`
       : state.mode === 'add' ? (c.gates.length >= MAX_GATES ? 'The course is full: 32 gates' : `Tap where gate ${(state.chosen >= 0 ? state.chosen + 1 : c.gates.length) + 1} goes`)
         : map.zoom < NEAR ? 'Drag to move the map. Zoom in to see it from the side'
@@ -649,9 +947,12 @@ function renderCredit() {
 }
 function renderGround() {
   const n = $('cb-ground-note');
-  $('cb-heights').hidden = !course().gates.length;
+  $('cb-heights').hidden = !spots().length;
+  $('cb-profile').hidden = $('cb-heights-lead').hidden = !course().gates.length;
+  $('cb-heights-title').textContent = course().gates.length ? 'Heights' : 'Ground';
+  $('cb-heights-lead').textContent = `${kind() ? 'The gates' : 'Along the lap'}, over the take-off point. Drag a gate up or down.`;
   $('cb-ground').hidden = !!state.ground;
-  n.textContent = state.groundSay || (state.ground ? GROUND.about : GROUND.ask);
+  n.textContent = state.groundSay || (state.ground ? GROUND.about : kind() ? GROUND.askMap : GROUND.ask);
   if (state.ground) for (const [text, href] of GROUND.credit) { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; n.append(' ', a); }
 }
 
@@ -696,7 +997,7 @@ const numberIn = (id, take) => {
 };
 // typed: "1" on the way to "12" is not yet a height; it is put right when the field is left
 numberIn('cb-height', (v, typed) => { const g = chosen(); if (typed && (v < lowest(g.size) || v > highest(g.size))) return; setGate(state.chosen, raised(g, v), 'height'); });
-numberIn('cb-size', (v, typed) => { if (typed && (v < SIZE.min || v > SIZE.max)) return; const g = chosen(); setGate(state.chosen, raised(g, g.height, clamp(v, SIZE.min, SIZE.max)), 'size'); });
+numberIn('cb-size', (v, typed) => { const g = chosen(), is = g && kind() && itemOf(kind().decl, g), lo = is?.small ?? SIZE.min, hi = is?.large ?? SIZE.max; if (typed && (v < lo || v > hi)) return; setGate(state.chosen, raised(g, g.height, clamp(v, lo, hi)), 'size'); });
 numberIn('cb-heading', (v) => setGate(state.chosen, { heading: turn360(Math.round(v)), auto: false }, 'heading'));
 $('cb-gate-place').onchange = () => { const p = parsePlace($('cb-gate-place').value); if (p && chosen()) { moveGate(state.chosen, p, ''); map.go(p); } else say('That is not a latitude and longitude.', 'error'); renderGate(); };
 $('cb-along').onclick = () => setGate(state.chosen, { auto: true });
@@ -708,7 +1009,40 @@ $('cb-earlier').onclick = () => swap(-1);
 $('cb-later').onclick = () => swap(1);
 const remove = () => { if (!chosen()) return; const gates = course().gates.slice(); gates.splice(state.chosen, 1); state.chosen = Math.min(state.chosen, gates.length - 1); change({ ...course(), gates }); };
 $('cb-delete').onclick = remove;
+const removeThing = () => { if (thing()) { const things = course().things.toSpliced(state.thing, 1); state.thing = -1; change({ ...course(), things }); } };
+const removePoint = () => { const t = thing(); if (!(t?.points?.length > 1)) { removeThing(); return; } const points = t.points.toSpliced(state.point, 1); state.point = Math.max(0, state.point - 1); setThing(state.thing, { points }); };
+$('cb-thing-delete').onclick = removeThing;
+$('cb-point-delete').onclick = removePoint;
+// (typed: only what is within its limits is taken; put right when the field is left)
+const thingNumber = (id, take) => {
+  for (const one of [`cb-t-${id}`, `cb-t-${id}-range`]) {
+    const e = $(one);
+    e.oninput = () => { const v = Number(e.value); if (e.value !== '' && Number.isFinite(v) && v >= Number(e.min) && v <= Number(e.max) && thing()) take(v); };
+    e.onchange = e.onblur = () => renderThing();
+  }
+};
+thingNumber('height', (v) => setSpot({ height: v }, 'height'));
+thingNumber('heading', (v) => setThing(state.thing, { heading: turn360(Math.round(v)) }, 'turn'));
+for (const id of ['radius', 'bottom', 'top']) thingNumber(id, (v) => setThing(state.thing, { [id]: v }, id));
+$('cb-items').onclick = (e) => {
+  const b = e.target.closest('[data-item]'), is = b && kind()?.decl.items.find((i) => i.id === b.dataset.item);
+  if (!is) return;
+  // (pressed again with a path of it chosen: the next tap begins another)
+  if (is.shape !== 'path' || state.mode === 'add' && state.item === is.id || thing()?.item !== is.id) state.thing = -1;
+  state.item = is.id;
+  setMode('add');
+  shown();
+};
+$('cb-for').onchange = () => { state.want = ''; setKind($('cb-for').value); };
 for (const id of ['cb-list', 'cb-checks']) $(id).onclick = (e) => {
+  const o = e.target.closest('[data-thing]');
+  if (o && !state.whole) {
+    const i = Number(o.dataset.thing), at = spotOf(course().things[i]), p = map.pixel({ ...at, height: at.height ?? 0 });
+    chooseThing(i);
+    if (p.x < 30 || p.y < 30 || p.x > map.width - 30 || p.y > map.height - 30) map.go(at);
+    $('cb-list').querySelector(`[data-thing="${i}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const b = e.target.closest('[data-gate]');
   if (!b || state.whole) return;
   const i = Number(b.dataset.gate);
@@ -722,12 +1056,13 @@ $('cb-name').oninput = () => change({ ...course(), name: $('cb-name').value }, '
 $('cb-name').onblur = () => { const n = cleanName(course().name); if (n !== course().name) change({ ...course(), name: n }, 'name'); $('cb-name').value = n; };
 $('cb-preset').onchange = () => change({ ...course(), preset: $('cb-preset').value });
 $('cb-preset-all').onclick = () => { const p = PRESETS[course().preset]; change({ ...course(), gates: course().gates.map((g) => ({ ...g, ...raised(g, Math.max(g.height, p.height), p.size) })) }); };
-$('cb-new').onclick = () => { if (course().gates.length || course().takeoff) { endWhole(); state.chosen = -1; state.history.set(emptyCourse()); refresh(); gog.from = ''; setMode('takeoff'); say('A new course. Undo brings the last one back.'); } };
+$('cb-new').onclick = () => { if (spots().length || course().takeoff) { endWhole(); state.chosen = state.thing = -1; state.history.set(empty()); refresh(); gog.from = ''; setMode('takeoff'); say(`A new ${kind() ? 'map' : 'course'}. Undo brings the last one back.`); } };
 $('cb-open').onclick = () => $('cb-file').click();
 $('cb-file').onchange = () => { const f = $('cb-file').files[0]; $('cb-file').value = ''; open(f); };
-$('cb-save').onclick = askSave;
-$('cb-save-course').onclick = () => save('course');
-$('cb-save-shape').onclick = () => save('shape');
+$('cb-save').onclick = save;
+$('cb-export').onclick = askExport;
+$('cb-save-course').onclick = () => exportFile('course');
+$('cb-save-shape').onclick = () => exportFile('shape');
 $('cb-save-close').onclick = () => $('cb-save-dialog').close();
 root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
 // (a file dropped here is a course, and this view's alone: left to go on up, the page would take it as a file to install)
@@ -736,7 +1071,7 @@ root.addEventListener('drop', (e) => { if (e.dataTransfer?.files.length) { e.pre
 root.querySelector('.cb-modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (b) { if (state.whole) endWhole(); setMode(b.dataset.mode); } };
 $('cb-ask').onclick = (e) => { const b = e.target.closest('[data-source]'); if (b) setSource(b.dataset.source); };
 $('cb-in').onclick = () => map.zoomBy(1); $('cb-out').onclick = () => map.zoomBy(-1);
-const fit = () => { const c = course(), p = [...c.gates, ...(c.takeoff ? [c.takeoff] : [])]; if (p.length) map.fit(p, Math.min(90, map.width / 5)); };
+const fit = () => { const c = course(), p = [...spots(), ...(c.takeoff ? [c.takeoff] : [])]; if (p.length) map.fit(p, Math.min(90, map.width / 5)); };
 $('cb-fit').onclick = fit;
 $('cb-north').onclick = () => map.turnNorth();
 $('cb-undo').onclick = () => undo(-1); $('cb-redo').onclick = () => undo(1);
@@ -781,15 +1116,18 @@ root.addEventListener('keydown', (e) => {
   if (cmd && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey ? 1 : -1); return; }
   if (cmd && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(1); return; }
   if (cmd || e.target !== $('cb-canvas')) return;
-  const g = chosen(), by = e.shiftKey ? 5 : e.altKey ? 0.1 : 1, n = course().gates.length;
+  const g = chosen(), by = e.shiftKey ? 5 : e.altKey ? 0.1 : 1, n = course().gates.length, t = thing(), is = t && itemOf(kind().decl, t);
+  const all = n + (course().things?.length ?? 0), at = t ? n + state.thing : state.chosen, go = (i) => (i < n ? choose(i) : chooseThing(i - n));
+  const rise = (d) => (g ? setGate(state.chosen, raised(g, g.height + d), 'height') : t && t.radius === undefined && setSpot({ height: clamp(Math.round((spot().height + d) * 10) / 10, is.low, is.high) }, 'height'));
+  const turn = (d) => (g ? setGate(state.chosen, { heading: turn360(g.heading + d), auto: false }, 'turn') : is?.turns && !t.points && t.radius === undefined && setThing(state.thing, { heading: turn360(t.heading + d) }, 'turn'));
   let arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
   // up is away from you: to the nearest of north, east, south and west
-  if (arrow) for (let i = Math.round(map.bearing / 90) % 4; g && i > 0; i--) arrow = [arrow[1], -arrow[0]];
+  if (arrow) for (let i = Math.round(map.bearing / 90) % 4; (g || t) && i > 0; i--) arrow = [arrow[1], -arrow[0]];
   const act = {
     ',': () => map.turnTo(map.bearing - 10, map.pitch), '.': () => map.turnTo(map.bearing + 10, map.pitch),
-    PageUp: () => g && setGate(state.chosen, raised(g, g.height + by), 'height'), PageDown: () => g && setGate(state.chosen, raised(g, g.height - by), 'height'),
-    '[': () => g && setGate(state.chosen, { heading: turn360(g.heading - 5), auto: false }, 'turn'), ']': () => g && setGate(state.chosen, { heading: turn360(g.heading + 5), auto: false }, 'turn'),
-    Delete: remove, Backspace: remove, n: () => n && choose((state.chosen + 1) % n), p: () => n && choose((state.chosen + n - 1 + (state.chosen < 0 ? 1 : 0)) % n),
+    PageUp: () => rise(by), PageDown: () => rise(-by),
+    '[': () => turn(-5), ']': () => turn(5),
+    Delete: () => (t ? removePoint() : remove()), Backspace: () => (t ? removePoint() : remove()), n: () => all && go((at + 1) % all), p: () => all && go((at + all - 1 + (at < 0 ? 1 : 0)) % all),
     '+': () => map.zoomBy(0.5), '=': () => map.zoomBy(0.5), '-': () => map.zoomBy(-0.5), f: fit, l: goHere, v: () => setMode('move'), a: () => setMode('add'), t: () => setMode('takeoff'),
     Escape: () => (state.whole ? endWhole() : choose(-1)),
     // the middle of the map is where a gate goes from the keyboard
@@ -798,6 +1136,7 @@ root.addEventListener('keydown', (e) => {
   if (arrow) {
     e.preventDefault();
     if (g && !state.whole) moveGate(state.chosen, place(g, { x: arrow[0] * by, y: arrow[1] * by }));
+    else if (t && !state.whole) setSpot(place(spot(), { x: arrow[0] * by, y: arrow[1] * by }), 'move');
     else map.go(map.placeAt({ x: map.width / 2 + arrow[0] * 60, y: map.height / 2 - arrow[1] * 60 }));
   } else if (act && !state.whole || act && e.key === 'Escape') { e.preventDefault(); act(); }
 });
@@ -806,5 +1145,5 @@ const draft = takeDraft();
 if (draft) { state.history = new History(draft); setMode(draft.gates.length ? 'move' : draft.takeoff ? 'add' : 'takeoff'); if (draft.gates.length || draft.takeoff) say('Your course from last time, kept in this browser.'); } else setMode('takeoff');
 refresh();
 // the view is hidden until opened: only then has the map a size
-new MutationObserver(() => { if (!root.hidden) { map.resize(); if (!state.shown) { state.shown = true; fit(); } paintSide(); } }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(() => { if (!root.hidden) { map.resize(); if (!state.shown) { state.shown = true; fit(); } paintSide(); renderGoggles(); } }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 if (!root.hidden) { state.shown = true; map.resize(); fit(); paintSide(); }

@@ -1367,7 +1367,7 @@ test('the catalog: a file of the Companion’s own; read, checked field by field
     ['example-pilot/ten-rings', 'listed', 'ten-rings', 'ar-game', 'TEN RINGS', 'Example Pilot', ['1.2.0', '1.1.0', '1.0.0']],
     ['example-pilot/ring-race', 'official', 'ring-race', 'ar-game', 'RING RACE', 'Example Pilot', ['1.0.0']],
     ['example-pilot/night-ink', 'listed', 'night-ink', 'theme', 'NIGHT INK', 'Example Pilot', ['2.0.0']]]);
-  assert.deepEqual(Object.keys(catalog.mods[0]), ['repo', 'level', 'id', 'kind', 'name', 'author', 'summary', 'help', 'plays', 'options', 'picture', 'releases', 'withdrawn']);   // (and nothing else of the file)
+  assert.deepEqual(Object.keys(catalog.mods[0]), ['repo', 'level', 'id', 'kind', 'name', 'author', 'summary', 'help', 'plays', 'options', 'picture', 'maps', 'courses', 'releases', 'withdrawn']);   // (and nothing else of the file)
   // what it offers goggles that take releases: per mod the newest release they can run, or why none
   const offers = (g) => offersFor(catalog, g).map((o) => [o.mod.id, o.release?.version ?? null, o.why, o.state]);
   assert.deepEqual(offers(said()), [['ten-rings', '1.1.0', '', 'new'], ['ring-race', '1.0.0', '', 'new'], ['night-ink', null, 'Themes: not on these goggles yet.', 'new']]);

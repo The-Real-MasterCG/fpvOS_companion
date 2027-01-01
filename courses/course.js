@@ -201,7 +201,9 @@ export const fileName = (name, kind = 'course') => `${cleanName(name).toLowerCas
 export function transform(c, { from, to = from, turn = 0, scale = 1 }) {
   const s = Math.sin(turn * RAD), k = Math.cos(turn * RAD);
   const go = (p) => { const o = offset(from, p); return place(to, { x: (o.x * k + o.y * s) * scale, y: (o.y * k - o.x * s) * scale }); };
-  return { ...c, takeoff: c.takeoff && go(c.takeoff), gates: c.gates.map((g) => ({ ...g, ...go(g), heading: turn360(g.heading + turn) })) };
+  return { ...c, takeoff: c.takeoff && go(c.takeoff), gates: c.gates.map((g) => ({ ...g, ...go(g), heading: turn360(g.heading + turn) })),
+    // (what a mod's map has beside gates: items.js)
+    ...(c.things ? { things: c.things.map((t) => (t.points ? { ...t, points: t.points.map((p) => ({ ...p, ...go(p) })) } : { ...t, ...go(t), ...(t.heading === undefined ? {} : { heading: turn360(t.heading + turn) }) })) } : {}) };
 }
 
 // ------------------------------------------------------------------- line --

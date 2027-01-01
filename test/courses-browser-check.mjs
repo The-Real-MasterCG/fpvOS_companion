@@ -1,4 +1,4 @@
-// The Course Builder in a real browser: placed with the mouse, a finger and the keyboard, saved,
+// The Map Editor in a real browser: placed with the mouse, a finger and the keyboard, saved,
 // opened, and looked at on a computer and a phone. No map server is asked: made-up pictures answer
 // for them, at a made-up place. CHROME=<browser> node test/courses-browser-check.mjs [folder for pictures]
 import assert from 'node:assert/strict';
@@ -33,8 +33,34 @@ try {
   await cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
   await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: out }, false);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.navigate', { url: `${origin}/#courses` });
-  await until("!!globalThis.fpvosCourses && !document.querySelector('#courses').hidden", 10000, 'the view');
+  // the goggles, over USB: a simulated VRX Pro with two courses; ?ring: and a course of the name of one of them begun in this browser
+  const kept = (name, best, n) => `# name ${name}\n# recorded 1796441912\n${best ? `# best ${best}\n` : ''}# class quad\n# takeoff 10.00000000 20.00000000\n${Array.from({ length: n }, (_, i) => `10.000${i}0000 20.00000000 10.0 0.0 6.0\n`).join('')}`;
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${fs.readFileSync(path.join(root, 'test/fake-serial.js'), 'utf8')}
+    ;window.__CoursesGoggle = ${CoursesGoggle}; window.__courseFiles = ${JSON.stringify({ 'course-1': kept('Meadow loop', '41.200', 7), 'course-2': kept('Ring', '65.500', 5) })};
+    if (/&ring/.test(location.search)) localStorage.setItem('fpvos-course-draft', ${JSON.stringify(JSON.stringify({ text: kept('Ring', '', 3), preset: 'quad', auto: [] }))});` });
+  // opened from its card at home, with the goggles connected
+  let visits = 0;
+  const visit = async (query = '?device=vrxpro&courses') => {
+    await cdp('Page.navigate', { url: `${origin}/${query}&visit=${++visits}#home` });
+    await until(`new RegExp('visit=${visits}$').test(location.search) && document.readyState === 'complete' && !!globalThis.fpvosCourses && !document.querySelector('#header-connect').hidden`, 10000, 'the page');
+    await js("document.querySelector('#header-connect').click()");
+    await until("document.querySelector('#go-courses').checkVisibility()", 10000, 'its card');
+    await js("document.querySelector('#go-courses').click()");
+    await until("!document.querySelector('#courses').hidden && fpvosCourses.gog.has !== null && !fpvosCourses.gog.work", 10000, 'the view');
+  };
+  await cdp('Page.navigate', { url: `${origin}/?device=vrxpro&courses#courses` });
+  await until("!!globalThis.fpvosCourses && document.body.dataset.view === 'home'", 10000, 'home');
+  assert.deepEqual(await js("[document.querySelector('#courses').hidden, document.querySelector('#go-courses').checkVisibility()]"), [true, false]);
+  await cdp('Page.navigate', { url: `${origin}/?device=vrxpro#home` });
+  await until("document.readyState === 'complete' && !!globalThis.fpvosCourses && location.search === '?device=vrxpro' && !document.querySelector('#header-connect').hidden", 10000, 'the page');
+  await js("document.querySelector('#header-connect').click()");
+  await until("document.querySelector('#go-configure').checkVisibility() && fpvosGoggles.why === ''", 10000, 'connected');
+  await new Promise((x) => setTimeout(x, 800));
+  assert.equal(await js("document.querySelector('#go-courses').checkVisibility()"), false);
+  await js("location.hash = '#courses'");
+  await until("document.body.dataset.view === 'home'", 5000, 'home again');
+  ok('no goggles, or goggles whose fpvOS takes neither courses nor maps: no card, and its address goes home');
+  await visit();
   const maps = () => asked.filter((u) => /tile|wmts|arcgis|mapterhorn/i.test(u));
   await new Promise((r) => setTimeout(r, 500));
   assert.deepEqual(maps(), []);
@@ -54,9 +80,7 @@ try {
   // (the take-off alone is kept over a reload, to the last digit of where it was tapped: the next tap is gate 1, not the take-off again)
   const lone = (await c()).takeoff;
   assert.ok(String(lone.lat).split('.')[1].length > 12, 'a tapped place has more digits than a typed one may have');
-  await js('globalThis.before = 1');
-  await cdp('Page.reload');
-  await until("!globalThis.before && !!globalThis.fpvosCourses && !document.querySelector('#courses').hidden", 10000, 'the view again');
+  await visit();
   assert.deepEqual([(await c()).takeoff, await js('fpvosCourses.state.mode'), await js("document.querySelector('#cb-say').textContent")], [lone, 'add', 'Your course from last time, kept in this browser.']);
   await js("document.querySelector('[data-source=\"\"]').click(); fpvosCourses.map.go({ lat: 10, lon: 20 }, 18); document.querySelector('#cb-canvas').scrollIntoView({ block: 'center' })");
   r = await box();
@@ -85,7 +109,7 @@ try {
   assert.equal(moved.height, 11); assert.equal(moved.heading, was.heading + 5); assert.equal(moved.auto, false);
   ok('the keyboard moves it 1 m, lifts it 1 m, turns it 5 degrees');
 
-  await js("(() => { const n = document.querySelector('#cb-name'); n.value = 'Check course'; n.dispatchEvent(new Event('input')); const s = document.querySelector('#cb-size'); s.focus(); s.value = '8'; s.dispatchEvent(new Event('input')); s.blur(); document.querySelector('#cb-save').click(); })()");
+  await js("(() => { const n = document.querySelector('#cb-name'); n.value = 'Check course'; n.dispatchEvent(new Event('input')); const s = document.querySelector('#cb-size'); s.focus(); s.value = '8'; s.dispatchEvent(new Event('input')); s.blur(); document.querySelector('#cb-export').click(); })()");
   await until("document.querySelector('#cb-save-id').textContent.includes('Course code')", 5000, 'the course code');
   await js("document.querySelector('#cb-save-course').click()");
   const file = path.join(out, 'check-course.txt');
@@ -94,9 +118,8 @@ try {
   assert.deepEqual([saved.name, saved.gates.length, saved.gates[2].size, saved.gates[2].height], ['Check course', 4, 8, 11]);
   ok('saved as a course file');
 
-  await js('globalThis.before = 1');
-  await cdp('Page.reload');
-  await until("!globalThis.before && globalThis.fpvosCourses?.state.history.course.gates.length === 4", 10000, 'the draft');
+  await visit();
+  await until("globalThis.fpvosCourses?.state.history.course.gates.length === 4", 10000, 'the draft');
   assert.equal(await js("document.querySelector('#cb-ask').hidden"), false);
   ok('kept in the browser over a reload; the map asks again');
 
@@ -264,57 +287,46 @@ try {
   // the goggles, over USB: a simulated VRX Pro with two courses, one of the name of what is being built
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 1000, deviceScaleFactor: 1, mobile: false });
-  const kept = (name, best, n) => `# name ${name}\n# recorded 1796441912\n${best ? `# best ${best}\n` : ''}# class quad\n# takeoff 10.00000000 20.00000000\n${Array.from({ length: n }, (_, i) => `10.000${i}0000 20.00000000 10.0 0.0 6.0\n`).join('')}`;
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${fs.readFileSync(path.join(root, 'test/fake-serial.js'), 'utf8')}
-    ;window.__CoursesGoggle = ${CoursesGoggle}; window.__courseFiles = ${JSON.stringify({ 'course-1': kept('Meadow loop', '41.200', 7), 'course-2': kept('Ring', '65.500', 5) })};
-    localStorage.setItem('fpvos-course-draft', ${JSON.stringify(JSON.stringify({ text: kept('Ring', '', 3), preset: 'quad', auto: [] }))});` });
   const said = () => js("document.querySelector('#cb-gog-note').textContent");
-  const visit = async (query) => {
-    await js('globalThis.before = 1');
-    await cdp('Page.navigate', { url: `${origin}/${query}#courses` });
-    await until('!globalThis.before && !!globalThis.fpvosCourses', 10000, 'the view');
-    await until("!document.querySelector('#cb-gog-connect').hidden && !document.querySelector('#cb-gog-connect').disabled", 5000, 'Connect');
-    await js("document.querySelector('#cb-gog-connect').click()");
-  };
   const rows = () => js("[...document.querySelectorAll('#cb-gog-list li')].map((l) => l.firstElementChild.innerText.replace(/\\s+/g, ' ').trim())");
   const press = (what) => js(`[...document.querySelectorAll('#cb-goggles button, #cb-gog-dialog button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === ${JSON.stringify(what)}).click()`);
-  await visit('?device=vrxpro');
-  await until("/later version/.test(document.querySelector('#cb-gog-note').textContent)", 10000, 'an older fpvOS said');
-  assert.equal(await js("document.querySelector('#cb-gog-send').hidden"), true);
-  ok('goggles with an fpvOS from before this: said, and nothing sent');
-
-  await visit('?device=vrxpro&courses');
+  const save = () => js("document.querySelector('#cb-save').click()");
+  await visit('?device=vrxpro&courses&ring');
   await until("document.querySelectorAll('#cb-gog-list li').length === 2", 10000, 'the list');
   assert.deepEqual(await rows(), ['Meadow loop 7 gates · best 41.20 s', 'Ring 5 gates · best 1:05.50']);
   assert.ok(!(await js('window.__fake.courses.asked')).some((x) => x.includes('/')), 'a course was read unasked');
   await js("document.querySelector('[data-source=\"\"]').click()");
-  await press('Send this course');
+  await save();
   await until("document.querySelector('#cb-gog-dialog').open", 5000, 'the question');
-  assert.match(await js("document.querySelector('#cb-gog-dialog').innerText"), /Ring is on the goggles already[^]*other gates[^]*clears its best lap, 1:05\.50/i);
+  assert.match(await js("document.querySelector('#cb-gog-dialog').innerText"), /Replace Ring\?[^]*saved already[^]*best lap, 1:05\.50, is cleared/i);
   assert.equal(await js("document.querySelector('#cb-gog-answers .solid').textContent"), 'Keep both');
-  await screenshot('courses-send');
+  await screenshot('courses-save');
   await press('Cancel');
   await new Promise((x) => setTimeout(x, 200));
   assert.equal(await js('Object.keys(window.__fake.courses.files).length'), 2);
-  await press('Send this course');
+  await save();
   await until("document.querySelector('#cb-gog-dialog').open", 5000, 'the question again');
   await press('Keep both');
-  await until("/read back/.test(document.querySelector('#cb-gog-note').textContent)", 5000, 'sent');
+  await until("document.querySelector('#cb-say').textContent === 'Ring saved.'", 5000, 'saved');
   assert.equal((await rows()).length, 3);
   assert.equal(parseCourse(await js("window.__fake.courses.files['course-3']")).course.gates.length, 3);
-  ok('sent to the goggles: asked first where one has its name; Cancel sends nothing, Keep both adds it');
+  await js("(() => { const n = document.querySelector('#cb-name'); n.value = ''; n.dispatchEvent(new Event('input')); n.value = 'Ring'; n.dispatchEvent(new Event('input')); })()");
+  await save();
+  await until("document.querySelector('#cb-say').textContent === 'Ring saved.' && !fpvosCourses.gog.work", 5000, 'saved again');
+  assert.equal((await rows()).length, 3);
+  ok('saved: asked first where one has its name; Cancel saves nothing, Keep both adds it; saved again, it is that one, unasked');
 
   await press('Open Meadow loop');
   await until("fpvosCourses.state.history.course.gates.length === 7", 5000, 'opened');
   assert.equal(await js("document.querySelector('#cb-name').value"), 'Meadow loop');
   await js("(() => { const n = document.querySelector('#cb-name'); n.value = 'Long loop'; n.dispatchEvent(new Event('input')); })()");
-  await press('Send this course');
+  await save();
   await until("document.querySelector('#cb-gog-dialog').open", 5000, 'the question');
-  assert.match(await js("document.querySelector('#cb-gog-dialog').innerText"), /Meadow loop is on the goggles already[^]*same gates[^]*41\.20 s, stays/i);
-  await press('Replace it');
-  await until("/Long loop is on the goggles/.test(document.querySelector('#cb-gog-note').textContent)", 5000, 'replaced');
+  assert.match(await js("document.querySelector('#cb-gog-dialog').innerText"), /Replace Meadow loop\?[^]*41\.20 s, stays/i);
+  await press('Replace');
+  await until("document.querySelector('#cb-say').textContent === 'Long loop saved.'", 5000, 'replaced');
   assert.equal((await rows())[0], 'Long loop 7 gates · best 41.20 s');
-  ok('opened from the goggles, renamed, put back: its best lap stays');
+  ok('opened, renamed, saved: its best lap stays');
 
   await press('Delete Ring');
   await until("document.querySelector('#cb-gog-dialog').open", 5000, 'asked to delete');
@@ -331,21 +343,23 @@ try {
   const log = await js("document.querySelector('#log')?.textContent ?? ''");
   assert.ok(!/10\.000[0-9]0000|20\.00000000/.test(log), 'a place in the log');
   ok('no place of a course in the page\'s log');
+  await save();
+  await until("/^Not saved\\. .*armed/.test(document.querySelector('#cb-say').textContent)", 5000, 'not saved while armed');
   await js("window.__fake.courses.armed = false; document.querySelector('#cb-gog-read').click()");
-  await until("/best lap stays/.test(document.querySelector('#cb-gog-note').textContent)", 5000, 'read again');
+  await until("!fpvosCourses.gog.work && !fpvosCourses.gog.error", 5000, 'read again');
   for (const [name, width, height] of [['computer', 1360, 1000], ['phone', 390, 844]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: name === 'phone' });
     await new Promise((x) => setTimeout(x, 400));
     assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), name);
     await screenshot(`courses-goggles-${name}`);
   }
-  // a course file dropped on the Course Builder is the Course Builder's alone: the page does not take it as a file to install
+  // a course file dropped on the Map Editor is the Map Editor's alone: the page does not take it as a file to install
   assert.equal(await js("document.querySelector('#file-name').textContent"), '');
   await js(`(() => { const d = new DataTransfer(); d.items.add(new File([${JSON.stringify('# name Dropped\n10 20 10 0 6\n10.0003 20 10 90 6\n')}], 'dropped-course.txt')); document.querySelector('#courses').dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); })()`);
   await until("fpvosCourses.state.history.course.gates.length === 2 && /^Opened Dropped/.test(document.querySelector('#cb-say').textContent)", 5000, 'the dropped course opened');
   await new Promise((x) => setTimeout(x, 500));
   assert.deepEqual(await js("[document.querySelector('#file-name').textContent, /dropped-course/.test(document.querySelector('#log')?.textContent ?? '')]"), ['', false]);
-  ok('a course file dropped on the Course Builder opens there, and is no file to install');
+  ok('a course file dropped on the Map Editor opens there, and is no file to install');
   assert.deepEqual(b.problems, []);
   console.log(`Pictures in ${out}`);
 } finally { await b.close(); }

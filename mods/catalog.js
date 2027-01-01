@@ -11,6 +11,7 @@
 import { KINDS, kindOf } from './pack.js';
 import { cannotRun, compareVersions, patient, plain, readRelease, whyNot } from './sources.js';
 import { homeRepo } from './goggles.js';
+import { readMaps } from '../courses/items.js';
 
 // (from this module's own address: the same revision of the page)
 export const CATALOG = new URL('catalog.json', import.meta.url).href;
@@ -26,7 +27,7 @@ export const LEVELS = { official: 'Official', listed: 'Third-party' };
 export const LEVEL_MEANS = { official: 'Made by fpvOS.', listed: 'Checked by fpvOS, not flown.' };
 
 // catalog.json's text as { made, mods: [{ repo, level: 'official' | 'listed', id, kind, name, author, summary,
-// help: what it is, in full, plays: of 'gps' | 'vision' | 'indoor', options: their names, picture: its address on the page's own server, or '',
+// help: what it is, in full, plays: of 'gps' | 'vision' | 'indoor', options: their names, maps: what the Map Editor can make for it (courses/items.js), courses: it flies race courses, picture: its address on the page's own server, or '',
 // releases: newest first, each as sources.js readRelease has it and attested: whether the catalog's
 // workflow proved where it was built (GitHub's build record of it), withdrawn: versions taken out by hand }] }, or an Error. A mod
 // that is not right is left out, and so is a release that is not right, was not checked, or was withdrawn.
@@ -48,7 +49,7 @@ export function readCatalog(text) {
       .sort((a, b) => compareVersions(b.version, a.version)).slice(0, MOST_RELEASES);
     seen.add(m.id);
     mods.push({ repo: m.repo, level: m.level, id: m.id, kind: kindOf(m.kind), name: plain(m.name, 24) || m.id, author: plain(m.author, 48), summary: plain(m.summary, 160),
-      help: plain(m.help, 600), plays: PLAYS.filter((p) => Array.isArray(m.plays) && m.plays.includes(p)), options: Array.isArray(m.options) ? m.options.slice(0, 16).map((o) => plain(o, 32)).filter(Boolean) : [], picture: m.picture === pictureOf(m.id) ? new URL(m.picture, CATALOG).href : '', releases, withdrawn });
+      help: plain(m.help, 600), plays: PLAYS.filter((p) => Array.isArray(m.plays) && m.plays.includes(p)), options: Array.isArray(m.options) ? m.options.slice(0, 16).map((o) => plain(o, 32)).filter(Boolean) : [], picture: m.picture === pictureOf(m.id) ? new URL(m.picture, CATALOG).href : '', maps: readMaps(m.content), courses: m.courses === true, releases, withdrawn });
   }
   return { made: typeof j.made === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]{5,12}Z$/.test(j.made) ? j.made : '', mods };
 }

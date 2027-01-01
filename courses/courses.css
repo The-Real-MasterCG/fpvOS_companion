@@ -1,4 +1,4 @@
-/* Course Builder (courses/courses-view.js): the page's own panels and buttons
+/* Map Editor (courses/courses-view.js): the page's own panels and buttons
    (index.html), and what is its own here. */
 #courses .cb-title .lead { max-width: 640px; }
 #courses .note { font-size: 13px; line-height: 1.45; }
@@ -132,8 +132,7 @@
 }
 @media (max-width: 560px) { .cb-hint { top: 62px; bottom: auto; left: 12px; transform: none; max-width: calc(100% - 76px); text-align: left; } }
 #cb-gog-note[data-kind="error"] { color: var(--error); }
-#cb-gog-do { margin-top: 12px; }
-#cb-gog-do:not(:has(button:not([hidden]))) { display: none; }
+#cb-gog-note:empty { display: none; }
 #courses #cb-goggles button[hidden] { display: none; }
 .cb-gog-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; }
 .cb-gog-list:empty { display: none; }
@@ -146,3 +145,28 @@
 @media (max-width: 900px) { .cb-side > #cb-goggles { order: 5; } #cb-heights { order: 6; } .cb-gog-list { max-height: none; } }
 /* its line is kept when empty: the map must not jump under a finger */
 .cb-say { min-height: 1.5em; }
+
+/* a mod's map: what can be placed, over the map; the same marks in the list beside it */
+.cb-items { position: absolute; top: 62px; left: 12px; display: grid; gap: 5px; max-height: calc(100% - 130px); overflow: auto; }
+.cb-items[hidden] { display: none; }
+.cb-items button { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 9px; height: 36px; padding: 0 11px; min-width: 132px; font-size: 12.5px; text-align: left;
+  background: color-mix(in srgb, var(--ground) 90%, transparent); }
+.cb-items button[aria-pressed="true"], .cb-items button[aria-pressed="true"]:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+#courses .cb-items button small { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cb-items small[data-need="true"] { color: var(--warn); opacity: 1; }
+.cb-dot { display: block; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.cb-dot.gate { background: none; border: 3px solid currentColor; }
+.cb-dot.path { height: 4px; border-radius: 2px; }
+.cb-dot.zone { background: color-mix(in srgb, currentColor 30%, transparent); border: 1.5px solid currentColor; }
+.cb-list.map button { grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.cb-list.map span { color: var(--quiet); font-size: 12.5px; }
+.cb-value { grid-template-columns: minmax(0, 1fr) 150px; }
+.cb-value select, .cb-value input:not([type="checkbox"]) { height: 36px; width: 100%; min-width: 0; margin: 0; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--sunk); color: var(--text); font: inherit; font-size: 14px; }
+.cb-value input[type="checkbox"] { justify-self: end; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+#courses .cb-row[hidden], #courses .cb-field[hidden], .cb-modes button[hidden], #courses .cb-bar[hidden], #courses .cb-main[hidden], #cb-point-delete[hidden], #cb-profile[hidden] { display: none; }
+#cb-gate-fields:not(:empty), #cb-thing-fields:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+@media (max-width: 900px) { #cb-thing { order: 3; } #cb-values { order: 3; } }
+@media (max-width: 560px) {
+  .cb-items { top: auto; bottom: 44px; right: 12px; display: flex; max-height: none; }
+  .cb-items button { flex: none; min-width: 0; }
+}
