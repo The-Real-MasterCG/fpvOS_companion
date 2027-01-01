@@ -206,7 +206,8 @@ try {
   assert.deepEqual([await kinds(), await rows()], ['AR games,[Themes]', ['NIGHT INK | Third-party | 1.0.0 · Nobody | Not a kind these goggles take [Remove]']]);
   await js("document.querySelector('#mods-kinds [data-kind=ar-game]').click()");
   // it only adds and removes: nothing is played or set from here
-  assert.equal(await js("/play|stop|option|setting/i.test([...document.querySelectorAll('#ar-mods button')].map((x) => x.textContent).join())"), false);
+  // (whole words: a game of the catalog may have one in its name, and its tile is a button)
+  assert.equal(await js("/\\b(play|stop|options?|settings?)\\b/i.test([...document.querySelectorAll('#ar-mods button')].map((x) => x.textContent).join())"), false);
   assert.deepEqual(asked.filter((u) => /github/.test(u)), []);
   // the catalog: as many mods as the file has, or that there is none yet
   const own = JSON.parse(fs.readFileSync(path.join(root, 'mods/catalog.json'), 'utf8')).mods.length;

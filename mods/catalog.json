@@ -1,5 +1,406 @@
 {
   "format": 1,
-  "made": "2026-12-30T07:34:03Z",
-  "mods": []
+  "made": "2027-01-01T16:03:09Z",
+  "mods": [
+    {
+      "repo": "gehee/fpvOS_mod_ar_air_race",
+      "level": "official",
+      "id": "air-race",
+      "kind": "ar-game",
+      "name": "AIR RACE",
+      "author": "fpvOS",
+      "summary": "12 gates in the air.",
+      "help": "12 gates in the air. Fly each as the drawing in it shows; the nearer, the more points. Its Race Level says how hard: banks, then steeper ones, then upside down and backward. It cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [
+        "RACE LEVEL",
+        "GATE DISTANCE"
+      ],
+      "picture": "pictures/air-race.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "eedf3b08d0b3a907f2e41a5fd5dc82843c08a3ca",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "97b4c7bb87acb8d4318140666885b8801b5d01be2024e8cd4349f11b1a3d0f48",
+          "size": 402099,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_gates",
+      "level": "official",
+      "id": "ar-gates",
+      "kind": "ar-game",
+      "name": "AR GATES",
+      "author": "fpvOS",
+      "summary": "Race a course of gates with lap times: your own, recorded where you fly, or one we make, EASY to HARD with loops.",
+      "help": "Race a course of gates with lap times: your own, recorded where you fly, or one we make, EASY to HARD with loops. In the air, Down sends you back to gate 1. It cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [
+        "COURSE",
+        "COURSE NUMBER",
+        "AR COURSES",
+        "GHOST QUAD",
+        "GHOST LINES",
+        "PACE RABBIT"
+      ],
+      "courses": true,
+      "picture": "pictures/ar-gates.jpg",
+      "releases": [
+        {
+          "version": "2.1.0",
+          "tag": "v2.1.0",
+          "commit": "7368801f9a17392439352c3f926ea43a2b19753d",
+          "zip": "v2.1.0/fpvos-mod.zip",
+          "sha256": "7e3a9a08801cecae82289e398e391310f487fb9e957bc260d43f32d9cf5dc9ef",
+          "size": 327802,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_bando",
+      "level": "official",
+      "id": "bando",
+      "kind": "ar-game",
+      "name": "BANDO",
+      "author": "fpvOS",
+      "summary": "A building of light to fly into.",
+      "help": "A building of light to fly into. Through the lit gap scores, more the sooner after the last; down the shaft from the roof scores most. Through a wall ends the chain. It cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [],
+      "picture": "pictures/bando.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "536dd1a39d2b0d89446e5d566f2718a4af683318",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "2900098e41bfc5bb5c70434dce00339e40d9b9fbfba1044e0c11abad758cc6c3",
+          "size": 126012,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_coin_run",
+      "level": "official",
+      "id": "coin-run",
+      "kind": "ar-game",
+      "name": "COIN RUN",
+      "author": "fpvOS",
+      "summary": "20 coins against the clock, in any order.",
+      "help": "20 coins against the clock, in any order. In a Play Area they are spread over it; without one they are left where you fly. In the air, Down starts again, twice sets new ones. It cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [],
+      "picture": "pictures/coin-run.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "cb37a4e330e417511491a7698af061f05a40d4cc",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "6b70f210d2e57c95d72da8e006d766f95894264f6cf10ed9dd6141391e84f7f0",
+          "size": 63193,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_freestyle_playground",
+      "level": "official",
+      "id": "freestyle-playground",
+      "kind": "ar-game",
+      "name": "FREESTYLE PLAYGROUND",
+      "author": "fpvOS",
+      "summary": "A dive tower, a trick box that asks for a move, and a gate to loop over, in any order for one score.",
+      "help": "A dive tower, a trick box that asks for a move, and a gate to loop over, in any order for one score. Its Level adds a chimney, a crane and more to fly through. It cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [
+        "LEVEL",
+        "HEIGHT"
+      ],
+      "picture": "pictures/freestyle-playground.jpg",
+      "releases": [
+        {
+          "version": "2.3.0",
+          "tag": "v2.3.0",
+          "commit": "73c92d8f728d42aa9f3cb1c5d62238988e0348eb",
+          "zip": "v2.3.0/fpvos-mod.zip",
+          "sha256": "c8e5ca6ed916160182c8bb392bf078968eb5a1c4e84df9b008029b120b3eeaef",
+          "size": 2971875,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_lockdown",
+      "level": "official",
+      "id": "lockdown",
+      "kind": "ar-game",
+      "name": "LOCKDOWN",
+      "author": "fpvOS",
+      "summary": "Security machines come in waves.",
+      "help": "Security machines come in waves. Stand in the air and turn to face them: the gun fires by itself, or with USER1 (its option Fire); with Auto Aim it finds them too. One that takes aim is put off by a hit. Made for a room, without a GPS; larger with one. Leave the quad still for 2 s before you arm. It cannot see walls or people.",
+      "plays": [
+        "gps",
+        "vision",
+        "indoor"
+      ],
+      "options": [
+        "FIRE",
+        "AUTO AIM"
+      ],
+      "content": [
+        {
+          "id": "arenas",
+          "name": "ARENA",
+          "kind": "map",
+          "most": 20,
+          "items": [
+            {
+              "id": "post",
+              "name": "MACHINE POST",
+              "shape": "point",
+              "least": 3,
+              "most": 40,
+              "height": [
+                3,
+                40
+              ]
+            }
+          ]
+        }
+      ],
+      "picture": "pictures/lockdown.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "0781c11e829267948fec0d739ab76b99a426e960",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "3f3b98ec029aa47fc54eb8c2781c9459034a92eb16ed8411fc77bfcd8ba75e1b",
+          "size": 1642621,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_popup_gates",
+      "level": "official",
+      "id": "popup-gates",
+      "kind": "ar-game",
+      "name": "POP-UP GATES",
+      "author": "fpvOS",
+      "summary": "One gate at a time comes up ahead, for a few seconds.",
+      "help": "One gate at a time comes up ahead, for a few seconds. Gates in a row score more. It cannot see trees, wires or people.",
+      "plays": [
+        "gps",
+        "vision",
+        "indoor"
+      ],
+      "options": [],
+      "content": [
+        {
+          "id": "fields",
+          "name": "GATES",
+          "kind": "map",
+          "most": 20,
+          "items": [
+            {
+              "id": "gate",
+              "name": "GATE",
+              "shape": "gate",
+              "least": 2,
+              "most": 32,
+              "size": [
+                4,
+                10
+              ]
+            }
+          ]
+        }
+      ],
+      "picture": "pictures/popup-gates.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "fe4f2fe01ec3f403db2e555e2ffd9aec9858f046",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "b6c9d632af00c0beb5dacb06442963ba0c60bdddace6a42307dc36d80f4637e8",
+          "size": 218195,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_snake",
+      "level": "official",
+      "id": "snake",
+      "kind": "ar-game",
+      "name": "SNAKE",
+      "author": "fpvOS",
+      "summary": "Take the pellets.",
+      "help": "Take the pellets. The way you flew stays behind you as a tail, longer with each one: fly into it and the run is over. Over or under it is fair. It cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [],
+      "picture": "pictures/snake.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "7cb96072fdef2cd5e89675abb48cb38810f68cc1",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "01f858bdcc8dbc9ccf5dff50762b7142bf7a61eea1e5b934dd60feab59bd6e7d",
+          "size": 67804,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    },
+    {
+      "repo": "gehee/fpvOS_mod_ar_worlds",
+      "level": "official",
+      "id": "worlds",
+      "kind": "ar-game",
+      "name": "WORLDS",
+      "author": "fpvOS",
+      "summary": "A world in the air to fly in: an island with tunnels, or a canyon with a river.",
+      "help": "A world in the air to fly in: an island with tunnels, or a canyon with a river. Its option World says which. They cannot see trees, wires or people.",
+      "plays": [
+        "gps"
+      ],
+      "options": [
+        "WORLD",
+        "CANYON",
+        "ART STYLE"
+      ],
+      "picture": "pictures/worlds.jpg",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "tag": "v2.0.0",
+          "commit": "5d79d2559fb0d0701f39b6ae97aec9fcf222461e",
+          "zip": "v2.0.0/fpvos-mod.zip",
+          "sha256": "6df1e6fe64f9687dbbda86949451c05adfed743c25ad47d8161dc91c5bd23cec",
+          "size": 431601,
+          "api": "2.0",
+          "engine": "luau",
+          "devices": [
+            "soc:rk3568"
+          ],
+          "socs": [
+            "rk3568"
+          ],
+          "date": "2027-01-01",
+          "checked": true,
+          "attested": true
+        }
+      ],
+      "withdrawn": []
+    }
+  ]
 }

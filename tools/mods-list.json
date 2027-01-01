@@ -1,1 +1,11 @@
-[]
+[
+  { "repo": "gehee/fpvOS_mod_ar_air_race", "level": "official", "approved": { "2.0.0": "97b4c7bb87acb8d4318140666885b8801b5d01be2024e8cd4349f11b1a3d0f48" } },
+  { "repo": "gehee/fpvOS_mod_ar_gates", "level": "official", "approved": { "2.1.0": "7e3a9a08801cecae82289e398e391310f487fb9e957bc260d43f32d9cf5dc9ef" } },
+  { "repo": "gehee/fpvOS_mod_ar_bando", "level": "official", "approved": { "2.0.0": "2900098e41bfc5bb5c70434dce00339e40d9b9fbfba1044e0c11abad758cc6c3" } },
+  { "repo": "gehee/fpvOS_mod_ar_coin_run", "level": "official", "approved": { "2.0.0": "6b70f210d2e57c95d72da8e006d766f95894264f6cf10ed9dd6141391e84f7f0" } },
+  { "repo": "gehee/fpvOS_mod_ar_freestyle_playground", "level": "official", "approved": { "2.3.0": "c8e5ca6ed916160182c8bb392bf078968eb5a1c4e84df9b008029b120b3eeaef" } },
+  { "repo": "gehee/fpvOS_mod_ar_lockdown", "level": "official", "approved": { "2.0.0": "3f3b98ec029aa47fc54eb8c2781c9459034a92eb16ed8411fc77bfcd8ba75e1b" } },
+  { "repo": "gehee/fpvOS_mod_ar_popup_gates", "level": "official", "approved": { "2.0.0": "b6c9d632af00c0beb5dacb06442963ba0c60bdddace6a42307dc36d80f4637e8" } },
+  { "repo": "gehee/fpvOS_mod_ar_snake", "level": "official", "approved": { "2.0.0": "01f858bdcc8dbc9ccf5dff50762b7142bf7a61eea1e5b934dd60feab59bd6e7d" } },
+  { "repo": "gehee/fpvOS_mod_ar_worlds", "level": "official", "approved": { "2.0.0": "6df1e6fe64f9687dbbda86949451c05adfed743c25ad47d8161dc91c5bd23cec" } }
+]
