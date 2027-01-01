@@ -4,7 +4,7 @@
   "board": "hglrc-draco",
   "board_id": 1146241871,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "3d4b62ae827be94fda62a237d865251991381826",
+  "source_commit": "0c8d2492456ff4a2aee1cf26729ec9cdb6dba314",
   "release": "2027.1.beta1",
   "build_config": "draco_defconfig",
   "supported_stock_firmware": [
@@ -18,17 +18,17 @@
   "files": {
     "kernel.img": {
       "size": 4364800,
-      "sha256": "0f2d5e7f3d2c725d8e3a088d80d7942eb76017fccc9f016f7bdfa1739dad8838",
+      "sha256": "34086fabaf8d2da7d8664d8105a5b1fb082bd84418ff3b45a1014a007bb7e0e9",
       "address": 608174080
     },
     "hglrc-draco.dtb": {
-      "size": 13174,
-      "sha256": "abd252b2ee41ca285f17258d8c1f06b3f874e93ac2083080e1e570be7454ae91",
+      "size": 13217,
+      "sha256": "49e28e3cd0d9bae4d318531fc880124f5220d23b612fce6e8508e1fd84525fd9",
       "address": 570949632
     },
     "recovery-initrd.img": {
-      "size": 2541,
-      "sha256": "d89a6830b6c9b12768d4f8330a8ea5fda2b1d4d60e5fd62ec27a59472c0a709e",
+      "size": 2535,
+      "sha256": "a5bc57605b39c1cc79e42f14a6cfebebc428060e43a65c56940c28d077d09186",
       "address": 637534208
     }
   },
