@@ -9,9 +9,21 @@
 #include <memory>
 #include <string>
 #include "armod/library.hpp"
+#include "armod/program.hpp"
 #include "hud/ar_mods_page.hpp"
+#include "modhost/host.hpp"
 #include "ui/model.hpp"
+#ifdef __APPLE__
+#include <cstring>
+#include <mach-o/dyld.h>
+#endif
 int main(int n, char** v) {
+#ifdef __APPLE__   // (this program is also what runs a mod's script in a process of its own: on Linux that one is built in)
+    if (n == 2 && std::strcmp(v[1], armod::kModHostWord) == 0) return modhost::run();
+    char me[4096];
+    uint32_t size = sizeof(me);
+    if (_NSGetExecutablePath(me, &size) == 0) armod::mod_host_file = me;
+#endif
     if (n != 2) return 2;
     const std::string dir = v[1], own = dir + "/ar_mods", card = dir + "/card/fpvos/mods";
     std::filesystem::create_directories(card);

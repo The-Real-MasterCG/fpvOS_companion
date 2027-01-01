@@ -9,16 +9,19 @@
 // check it again. Nothing is put on or updated without a press, and nothing is counted or reported anywhere. "Update all"
 // is one press for every newer release there is: it goes without that window, but for a mod it has something to say of (unseenWhy).
 //
+// Of a mod in the catalog only the versions we approved are offered, however it was asked for. A mod that is not in it goes on from
+// its address or its zip, and its window says that we have not approved it.
+//
 // GitHub is asked only when the pilot presses: Look up, Check for update, Install, Update or Update all, Compare with
 // source. The catalog comes with this page: it is read from the page's own server once the goggles' list is, and says
 // which mods have a newer release. Not read, the rest works without it.
 import { readList as readMapList } from '../courses/maps.js';
-import { deleteMod, modsSupported, readList, sendMod } from './goggles.js';
+import { deleteMod, modsSupported, readList, sendMod, sizeWords } from './goggles.js';
 import { KINDS, packZip } from './pack.js';
-import { checkNewer, checkSource, fetchMod, fetchRelease, whyNot } from './sources.js';
-import { previewOf, unseenWhy } from './preview.js';
+import { checkNewer, checkSource, fetchMod, fetchRelease, parseAddress, whyNot } from './sources.js';
+import { NOT_APPROVED, previewOf, unseenWhy } from './preview.js';
 import { forgetMod, keepMod, fliesCourses, known, loaded } from './covers.js';
-import { LEVELS, LEVEL_MEANS, fetchCatalog, kindHeading, listedAs, newerFor, offersFor, takenBack, entryFor } from './catalog.js';
+import { LEVELS, LEVEL_MEANS, approvedOf, fetchCatalog, kindHeading, listedAs, listedRepo, newerFor, offersFor, takenBack, entryFor } from './catalog.js';
 
 const root = document.getElementById('ar-mods'), panel = document.getElementById('mods-settings');
 const TABS = { catalog: 'Catalog', installed: 'Installed', manual: 'Manual install' };
@@ -141,12 +144,24 @@ const newerHere = (l) => newerFor(st.catalog, l).filter((n) => kindOf(n.mod.kind
 // All that is on the goggles: the pilot's own first, then the games that came with them.
 const all = (l) => [...l.list, ...(l.own ?? []).map((x) => ({ ...x, kind: 'ar-game', ok: true, by: 'fpvOS' }))];
 
+// What is said while a mod goes over: how far it is and, for one that takes a while, how long it still takes. (Drawn again only when
+// the words are others: a mod of 32 MB is over eleven thousand parts.)
+const LONG = 4 << 20;   // (from here on a card reader is much faster than the cable)
+function sending(line) {
+  const start = Date.now();
+  let before = '';
+  return (f) => {
+    const gone = (Date.now() - start) / 1000, left = f > 0 && gone > 5 ? (gone / f) * (1 - f) : 0;
+    const now = f >= 1 ? `${line} 100%, the goggles are checking it…` : `${line} ${Math.floor(f * 100)}%${left > 90 ? `, about ${Math.round(left / 60)} minutes left` : left > 20 ? ', about a minute left' : ''}`;
+    if (now !== before) say(before = now);
+  };
+}
 // ---- Putting on, taking off
 async function putOn(c, at = '') {
   const { packed } = c, { manifest: m, zip, from } = packed, blocked = previewOf(packed, st.list, cardFacts(c)).blocked;
   if (blocked) throw new Error(blocked);
   // (a release's zip goes as it came; goggles from before releases are told the commit its tag names)
-  await unit().use(async (s) => { await took(s, await sendMod(s, zip, { from, commit: packed.release?.commit ?? '', onProgress: (f) => say(`${at}Installing ${m.name}… ${Math.round(f * 100)}%`) })); });
+  await unit().use(async (s) => { await took(s, await sendMod(s, zip, { from, commit: packed.release?.commit ?? '', onProgress: sending(`${at}Installing ${m.name}…`) })); });
   globalThis.fpvosCourses?.modsChanged();
   await keepMod(packed);
   st.card = null;
@@ -159,16 +174,20 @@ async function putOn(c, at = '') {
 const show = (packed, more = {}) => { st.card = { packed, file: '', update: null, source: null, manual: false, open: false, ...more }; };
 // What the window is drawn from, with what the catalog says of its zip as the catalog stands now: listed
 // (the very zip: the same repository, the same SHA-256) and whether the catalog was read at all.
-const cardFacts = (c) => ({ file: c.file, source: c.source, listed: listedAs(st.catalog, c.packed.from), catalog: st.catalog ? 'read' : 'unread' });
-// A mod with a program of its own, and an update of a game that came with the goggles, is put on from the catalog only: looked up as a release while the
-// catalog was not read yet, the catalog is read for it (the pilot asked for this mod). One that cannot be read is said in the window.
-async function catalogFor(packed) {
-  if ((packed.manifest.engine !== 'program' && !st.list?.own?.some((x) => x.id === packed.manifest.id)) || !packed.from?.sha256 || st.catalog) return;
+const cardFacts = (c) => ({ file: c.file, source: c.source, listed: listedAs(st.catalog, c.packed.from, c.packed.sha256), catalog: st.catalog ? 'read' : 'unread' });
+// Whether we approved a mod is said by the catalog: not read yet, it is read when the pilot asks for a mod. One that cannot be read is said in the window.
+async function catalogFor() {
+  if (st.catalog) return;
   say('Reading the catalog…');
   try { st.catalog = await fetchCatalog(); st.catalogWhy = ''; } catch (e) { unit().log(`mods: the catalog was not read: ${e.message}`, 'warn'); }
 }
 
-const zipFile = (file) => withGoggles('Reading the zip…', async () => { st.card = null; show({ ...await packZip(file), from: null }, { file: file.name, manual: true }); });
+const zipFile = (file) => withGoggles('Reading the zip…', async () => {
+  st.card = null;
+  const packed = await packZip(file);
+  await catalogFor();
+  show({ ...packed, from: null }, { file: file.name, manual: true });
+});
 $('mods-file').onclick = () => $('mods-file-input').click();
 $('mods-file-input').onchange = () => {
   const file = $('mods-file-input').files[0];
@@ -185,21 +204,33 @@ const lookUp = () => {
   const address = $('mods-address').value.trim();
   if (address) withGoggles('Looking it up…', async () => {
     st.card = null;
-    const packed = await fetchMod(address, { onProgress: say, goggles: st.list });
-    await catalogFor(packed);
-    show(packed, { manual: true });
+    const at = parseAddress(address);
+    if (at) await catalogFor();
+    const mod = at?.kind === 'github' && listedRepo(st.catalog, at);
+    if (mod) {   // (one of the catalog's: the version we approved, whatever the repository has besides)
+      const { release, was } = approvedOf(st.catalog, mod, st.list, at.ref);
+      const packed = await fetchRelease(mod, release, { onProgress: say });
+      show({ ...packed, notes: [...packed.notes, `${mod.name} is in the catalog. This is ${at.ref && ![release.tag, release.version].includes(at.ref) ? `not ${at.ref}, which ${mod.releases.some((r) => [r.tag, r.version].includes(at.ref)) ? 'these goggles cannot run' : 'we have not approved'}, but ` : ''}the version we approved${release === mod.releases[0] ? ' last' : ''}.`] }, { update: was, manual: true });
+    } else show(await fetchMod(address, { onProgress: say, goggles: st.list }), { manual: true });
     $('mods-address').value = '';
   });
 };
 $('mods-fetch').onclick = lookUp;
 $('mods-address').onkeydown = (e) => { if (e.key === 'Enter') lookUp(); };
-// A newer one of a mod that came from a repository: asked for there, shown like any other.
+// A newer one of a mod that came from a repository: of a listed one what we approved since, of any other asked for there. Shown like any other.
 const checkFor = (x) => withGoggles(`Checking ${x.name}…`, async () => {
   st.card = null;
+  try { st.catalog = await fetchCatalog(); st.catalogWhy = ''; } catch (e) { if (!st.catalog) throw e; }   // (which of the two it is, is the catalog's to say)
+  const mod = listedRepo(st.catalog, x.from);
+  if (mod) {
+    const newer = newerFor(st.catalog, st.list).find((n) => n.id === x.id);
+    if (!newer) { st.said = `${x.name} is up to date.`; return; }
+    show(await fetchRelease(mod, newer.release, { onProgress: say }), { update: x });
+    return;
+  }
   const newer = await checkNewer(x.from, { id: x.id, onProgress: say, goggles: st.list });
   if (!newer) { st.said = `${x.name} is up to date.`; return; }
   if (newer.manifest.id !== x.id) throw new Error(`${x.from.owner}/${x.from.repo} has another mod now (${newer.manifest.name}), not ${x.name}.`);
-  await catalogFor(newer);
   show(newer, { update: x });
 });
 // A release the catalog lists, for these goggles: read from the mod's own repository, checked against
@@ -379,6 +410,12 @@ function about() {
   );
   open(m.name);
 }
+
+function saveZip({ manifest: m, zip }) {
+  const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+  el('a', { href: url, download: `${m.id}-${m.version}.zip` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 function card() {
   if (root.hidden || panel.hidden || !(st.card || st.info)) return shut();
   if (!st.card) return about();
@@ -387,7 +424,14 @@ function card() {
   box.dataset.state = p.state;
   if (c.cover === undefined) c.cover = p.cover ? URL.createObjectURL(new Blob([c.packed.covers[p.cover]], { type: 'image/jpeg' })) : '';
   const against = { new: '', newer: `${p.was?.version} → ${m.version}`, older: `Older than yours: ${p.was?.version} → ${m.version}`, same: 'Already installed', differs: 'Same version, different files' }[p.state];
-  const checked = p.blocked || facts.listed?.level === 'official' ? '' : facts.listed ? LEVEL_MEANS.listed : 'Not from the catalog: not checked by fpvOS.';
+  const checked = p.blocked || facts.listed?.level === 'official' ? '' : facts.listed ? LEVEL_MEANS.listed : NOT_APPROVED;
+  const long = !p.blocked && c.packed.zip.length > LONG;
+  const put = el('button', { id: 'mods-put', className: 'solid', textContent: { same: 'Reinstall', newer: 'Update' }[p.state] ?? 'Install', disabled: !!st.work || !!p.blocked,
+    onclick: () => {
+      // (somebody else's mod would go: asked first)
+      if (p.other && put.dataset.sure !== '1') { put.dataset.sure = '1'; put.textContent = `Replace ${p.was.name}?`; return; }
+      withGoggles(`Installing ${m.name}…`, () => putOn(c));
+    } });
   const details = el('details', { open: c.open, ontoggle: () => { c.open = details.open; } }, el('summary', { textContent: 'Details' }),
     el('dl', {}, ...p.rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])),
     // a release of a mod that runs as it is written: its zip can be compared with its source, when the pilot asks
@@ -398,11 +442,11 @@ function card() {
     ...(m.help ? [el('p', { className: 'help', textContent: m.help })] : []),
     ...(against ? [el('p', { className: 'against', textContent: against })] : []),
     ...(p.blocked ? [el('p', { className: 'blocked', textContent: p.blocked })] : checked ? [el('p', { className: 'checked', textContent: checked })] : []),
-    ...p.notes.map((t) => el('p', { className: 'left', textContent: t })),
+    ...p.notes.filter((t) => t !== NOT_APPROVED).map((t) => el('p', { className: 'left', textContent: t })),
+    ...(long ? [el('p', { className: 'left', textContent: `${sizeWords(c.packed.zip.length)} takes many minutes over USB. Faster: save the zip, put it in fpvos/mods on the goggles’ SD card with a card reader, and restart the goggles.` })] : []),
     details,
     el('div', { className: 'acts' },
-      el('button', { id: 'mods-put', className: 'solid', textContent: { same: 'Reinstall', newer: 'Update' }[p.state] ?? 'Install', disabled: !!st.work || !!p.blocked,
-        onclick: () => withGoggles(`Installing ${m.name}…`, () => putOn(c)) }),
+      put, ...(long ? [el('button', { id: 'mods-save', textContent: 'Save the zip', onclick: () => saveZip(c.packed) })] : []),
       el('button', { id: 'mods-cancel', textContent: 'Cancel', disabled: !!st.work, onclick: cancel })),
   );
   open(m.name);

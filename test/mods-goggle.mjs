@@ -163,7 +163,8 @@ export class ModsGoggle {
   page() {
     const kinds = (word, of) => Object.entries(of ?? {}).map(([kind, heading]) => `${word}.${kind}: ${heading}\n`).join('');
     // (a mod's zip's SHA-256, by goggles that take releases: worked out once)
-    const sum = (m) => (this.engines && (m.sum || m.zip) ? m.sum ??= this.sha256(m.zip) : '');
+    // (of a release only: for any other zip the goggles do not work it out)
+    const sum = (m) => (this.engines ? m.sum ?? / sha256:([0-9a-f]{64})$/.exec(m.from ?? '')?.[1] ?? '' : '');
     return `api: ${this.api}\ndevice: ${this.device}\nsoc: ${this.soc}\nmost: ${this.mostZip}\n${this.engines ? `engines: ${this.engines.join(' ')}\n` : ''}${this.updates ? 'updates: own\n' : ''}${this.keeps ? `keeps: ${this.keeps}\n` : ''}${kinds('takes', this.takes)}${kinds('later', this.later)}${Object.entries(this.own).map(([id, name]) => `own.${id}: 1.0.0\nname.${id}: ${name}\n`).join('')}`
       + Object.entries(this.mods).map(([id, m]) => `mod.${id}: ${m.version} ${this.mark(m)} ${m.bad ? 'bad' : 'ok'}\n${m.bad ? `why.${id}: ${m.bad}\n` : ''}by.${id}: ${m.by ?? ''}\n${m.card ? `at.${id}: card\n` : ''}`
         + `${this.takes && m.kind && m.kind !== 'ar-game' ? `of.${id}: ${m.kind}\n` : ''}${sum(m) ? `sum.${id}: ${sum(m)}\n` : ''}${this.takes && m.from ? `from.${id}: ${m.from}\n` : ''}name.${id}: ${m.name}\n`).join('')
@@ -197,7 +198,7 @@ export class ModsGoggle {
     if (!word) return this.refuse('the goggles do not know that request');
     if (this.armed) return this.refuse('not while the aircraft is armed');
     if (word === 'begin') {
-      if (!(Number(a) > 0) || Number(a) > this.mostZip) return this.refuse(`that zip is too large to send this way (${this.mostZip >> 10} KB at the most): put it in the folder fpvos/mods on the SD card`);
+      if (!(Number(a) > 0) || Number(a) > this.mostZip) return this.refuse(this.mostZip >= 32 << 20 ? 'that zip is too large: a mod has 32 MB at the most' : 'without an SD card in, a mod has 4 MB at the most: put a card in');
       this.zip = { size: Number(a), crc: b, bytes: [] }; this.next = 1;
       return '';
     }

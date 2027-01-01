@@ -336,10 +336,17 @@ for the device-module contract.
 
 ### The mod catalog
 
-`tools/mods-list.json` is kept by hand: a line for each listed repository, like
-`{ "repo": "you/your-mod", "level": "listed" }` (`"official"` for our own; `"withdrawn": ["1.1.0"]`
-takes a release out, `"withdrawn": "all"` the whole mod; the line stays, so that the page can tell who has it). `mods/catalog.json`, which the page reads, is made from it with the ModKit
-tools in kestrel-gnd (here beside this folder), which check every new release first:
+`tools/mods-list.json` is kept by hand: a line for each listed repository, with the versions we approved and the
+SHA-256 of each one's zip:
+
+```json
+{ "repo": "you/your-mod", "level": "listed", "approved": { "1.0.0": "<the zip's SHA-256>" } }
+```
+
+Only approved versions are in the catalog, and the page offers no others. (`"official"` is for our own mods.
+`"withdrawn": ["1.1.0"]` takes a version back, `"withdrawn": "all"` the whole mod; the line stays, so that the page can tell
+who has it.) `mods/catalog.json`, which the page reads, is made from the list with the ModKit tools in kestrel-gnd (here
+beside this folder). They check each version first, and name the new ones that wait for approval, with the line to paste:
 
 ```bash
 cmake -S ../kestrel-gnd/modkit -B ../kestrel-gnd/build/modkit && cmake --build ../kestrel-gnd/build/modkit
@@ -352,12 +359,10 @@ one, and "Back to" its first version takes it off again.
 
 It also puts each mod's picture, its `cover.jpg`, in `mods/pictures/`.
 
-Commit the list, the catalog and the pictures; they go out with the page. What there is to do, in pictures: the ModKit's
-`GUIDE.md`, part 2. Mods with a program of their own cannot be
-listed yet: that needs the release workflow to be published, so that GitHub's record of their
-build can be checked.
+Commit the list, the catalog and the pictures; they go out with the page. How to approve a version, step by step:
+`modkit/catalog/README.md` in kestrel-gnd.
 
-To try the page's own code against the goggles' own (built here, no goggles needed), and
+To try the page's own code against the goggles' own (built here, on Linux, no goggles needed), and
 any zips of mods or a folder of them put on as well:
 
 ```bash

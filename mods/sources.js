@@ -32,7 +32,7 @@
 import { MOST_COVER, MOST_FILES, MOST_MANIFEST, MOST_UNPACKED, MOST_ZIP, filesOfZip, isCover, kept, kindOf, packFiles, packZip, readManifest, runsOn, sha256Of, wrongWith } from './pack.js';
 
 const NAME = '[A-Za-z0-9._-]+', SHA = /^[0-9a-f]{40}$/, SHA256 = /^[0-9a-f]{64}$/;
-const MOST_FROM_ADDRESS = 16 << 20;   // the largest zip read from an address (a repository's "Download ZIP" holds more than the mod)
+const MOST_FROM_ADDRESS = 64 << 20;   // the largest zip read from an address (a repository's "Download ZIP" holds more than the mod)
 const VERSION_TAG = /^v?(\d+)\.(\d+)\.(\d+)$/;
 const td = new TextDecoder();
 
@@ -119,18 +119,23 @@ export function apiNewer(mod, goggles) {
   const x = /^(\d+)\.(\d+)$/.exec(mod ?? ''), y = /^(\d+)\.(\d+)$/.exec(goggles ?? '');
   return !!x && !!y && (Number(x[1]) - Number(y[1]) || Number(x[2]) - Number(y[2])) > 0;
 }
+// Whether a mod is made the older way, which goggles with ModKit 2 do not play any more: its API is 1.x (or before).
+// (Goggles that still say they run a program are a test build that takes the older ways too.)
+export const olderWay = (api, engine, goggles) => /^([2-9]|\d\d+)\./.test(goggles?.api ?? '') && !goggles.engines?.includes('program') && (engine === 'program' || /^[01]\./.test(api ?? ''));
+export const OLDER_WAY = 'It was made for an older fpvOS: these goggles need a newer version of it.';
 // Why these goggles (goggles.js parseList's answer) cannot run this release of a mod of this kind, in
 // a few words; '' when they can, or when no goggles are given. They run it when: they take its kind, an
 // AR game's engine is one of theirs, it is for their chip (a program: built for it) or names them, and
 // its API is not newer than theirs. (An engine the list of releases does not say is not held against it:
 // the zip's own mod.json is looked at before anything goes on.)
 export const cannotRun = (release, kind, goggles) => whyNot(release, kind, goggles).text;
-// The same with which of the four it is: { why: '' | 'kind' | 'engine' | 'chip' | 'api', text }.
+// The same with which of them it is: { why: '' | 'kind' | 'old' | 'engine' | 'chip' | 'api', text }.
 export function whyNot(release, kind, goggles) {
   const g = goggles, no = (why, text) => ({ why, text });
   if (!g) return no('', '');
   const takes = g.takes ?? [], later = (g.later ?? []).find((t) => t.kind === kind);
   if (!(takes.length ? takes.some((t) => t.kind === kind) : kind === 'ar-game')) return no('kind', later ? `${later.name}: not on these goggles yet.` : takes.length ? 'These goggles do not take this kind of mod.' : 'These goggles take AR games only: update their fpvOS first.');
+  if (kind === 'ar-game' && olderWay(release.api, release.engine, g)) return no('old', OLDER_WAY);
   if (kind === 'ar-game' && release.engine && !(g.engines ?? ['luau']).includes(release.engine)) return no('engine', release.engine === 'program' ? 'These goggles do not run a mod with a program of its own: update their fpvOS first.' : 'These goggles do not run this kind of AR game: update their fpvOS first.');
   if (g.device) {
     const chip = release.socs.includes(g.soc), named = chip || runsOn(release.devices, g.device, g.soc);
@@ -145,13 +150,23 @@ export const newestFor = (releases, kind, goggles) => releases.find((r) => !cann
 
 const NOT_READ = 'It could not be read from here. Download the mod as a zip and choose that file instead.';
 // How long a request may take, its answer and all it sends: a server that stops answering is given up
-// then, and the page is not left waiting for good. Long enough for the largest zip on a slow line.
-const PATIENCE = 120000;
-export const patient = () => (typeof globalThis.AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(PATIENCE) } : {});
+// then, and the page is not left waiting for good.
+export const patience = { ms: 120000 };   // (made short by a test)
+export const patient = () => (typeof globalThis.AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(patience.ms) } : {});
+// The same for what may be large (a mod's zip has up to 32 MB): given up when nothing came for that long, however long all of
+// it takes. { signal, beat: something came, done: it is all here }
+function patientWhile() {
+  const c = new AbortController();
+  let t;
+  const beat = () => { clearTimeout(t); t = setTimeout(() => c.abort(), patience.ms); t.unref?.(); };
+  beat();
+  return { signal: c.signal, beat, done: () => clearTimeout(t) };
+}
 // What a request sends, when it stops half way (or was given up): said like a request that was not answered.
 const sent = (body, why = NOT_READ) => body.catch(() => { throw new Error(why); });
-// An answer's bytes as a Blob, most bytes at the most; null: it has more, and the rest is not read.
-async function bytesUpTo(r, most) {
+// An answer's bytes as a Blob, most bytes at the most; null: it has more, and the rest is not read. came: told how many
+// there are, as they come.
+async function bytesUpTo(r, most, came = () => {}) {
   if (!r.body?.getReader) { const blob = await r.blob(); return blob.size > most ? null : blob; }
   const reader = r.body.getReader(), parts = [];
   for (let total = 0; ;) {
@@ -159,6 +174,7 @@ async function bytesUpTo(r, most) {
     if (done) return new Blob(parts);
     if ((total += value.length) > most) { reader.cancel().catch(() => {}); return null; }
     parts.push(value);
+    came(total);
   }
 }
 const ZIP_INSTEAD = 'or download the mod as a zip from GitHub and choose that file';
@@ -168,8 +184,8 @@ const ZIP_INSTEAD = 'or download the mod as a zip from GitHub and choose that fi
 function githubOf({ owner, repo }, { fetch, now }) {
   const where = `${owner}/${repo}`, at = { api: 0 };
   const NO_REPO = `There is no repository ${where} on GitHub, or it is private: a private one cannot be read from here.`;
-  const ask = async (url, headers) => {
-    try { return await fetch(url, { headers, ...patient() }); } catch { throw new Error(NOT_READ); }
+  const ask = async (url, headers, wait = patient()) => {
+    try { return await fetch(url, { headers, ...wait }); } catch { throw new Error(NOT_READ); }
   };
   // what: 'tags' | 'ref' (a tag, branch or commit's id) | 'tree' | 'compare'
   async function api(path, what, ref = '') {
@@ -194,12 +210,16 @@ function githubOf({ owner, repo }, { fetch, now }) {
     return new Uint8Array(await sent(r.arrayBuffer()));
   }
   // A file of the branch "dist" (not counted). null: it is not there (no such branch, or no such repository).
-  async function dist(path, most) {
-    const r = await ask(`https://raw.githubusercontent.com/${owner}/${repo}/dist/${path.split('/').map(encodeURIComponent).join('/')}`, {});
+  async function dist(path, most, came = () => {}) {
+    const wait = patientWhile();
+    try { return await distRead(path, most, wait, came); } finally { wait.done(); }
+  }
+  async function distRead(path, most, { signal, beat }, came) {
+    const r = await ask(`https://raw.githubusercontent.com/${owner}/${repo}/dist/${path.split('/').map(encodeURIComponent).join('/')}`, {}, { signal });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`GitHub answered ${r.status} for ${where}.`);
     if (Number(r.headers.get('content-length')) > most) throw new Error(`A file of ${where}’s releases is too large (${path}).`);
-    const blob = await sent(bytesUpTo(r, most));   // (whatever it said of its size: not read past the most)
+    const blob = await sent(bytesUpTo(r, most, (n) => { beat(); came(n); }));   // (whatever it said of its size: not read past the most)
     if (!blob) throw new Error(`A file of ${where}’s releases is too large (${path}).`);
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -284,8 +304,13 @@ async function readAt(gh, { commit, path, id }, onProgress) {
 // (zip: the very bytes), from: { owner, repo, tag, sha256 } and release.
 async function released(gh, mod, release, onProgress) {
   const what = `${gh.where} ${release.tag}`;
-  onProgress(`Downloading ${mod.name || mod.id} ${release.version}…`);
-  const bytes = await gh.dist(release.zip, MOST_ZIP);
+  const line = `Downloading ${mod.name || mod.id} ${release.version}…`;
+  let said = line;
+  onProgress(line);
+  const bytes = await gh.dist(release.zip, MOST_ZIP, (n) => {   // (how far, for one that takes a while)
+    const now = release.size > 1 << 20 ? `${line} ${Math.min(100, Math.floor((n / release.size) * 100))}%` : line;
+    if (now !== said) onProgress(said = now);
+  });
   if (!bytes) throw new Error(`The zip of ${what} is not there (${release.zip}).`);
   if (bytes.length !== release.size || await sha256Of(bytes) !== release.sha256) throw new Error(`The zip of ${what} is not the one that release names.`);
   const packed = await packZip(new Blob([bytes]));
@@ -314,11 +339,14 @@ export async function fetchMod(address, { fetch = globalThis.fetch, onProgress =
   if (!a) throw new Error('That is not an address this page knows: a GitHub repository (https://github.com/name/repository), or the address of a zip.');
   if (a.kind === 'zip') {
     onProgress('Downloading the zip…');
+    const wait = patientWhile();
     let r;
-    try { r = await fetch(a.url, { headers: {}, ...patient() }); } catch { throw new Error(NOT_READ); }
+    try { r = await fetch(a.url, { headers: {}, signal: wait.signal }); } catch { wait.done(); throw new Error(NOT_READ); }
+    if (!r.ok) wait.done();
     if (!r.ok) throw new Error(r.status === 404 ? 'There is no zip at that address.' : `${new URL(a.url).host} answered ${r.status}.`);
     // by the size it says, before any of it is read; and read no further than that, whatever it says
-    const large = Number(r.headers.get('content-length')) > MOST_FROM_ADDRESS, blob = large ? null : await sent(bytesUpTo(r, MOST_FROM_ADDRESS));
+    const large = Number(r.headers.get('content-length')) > MOST_FROM_ADDRESS, blob = large ? null : await sent(bytesUpTo(r, MOST_FROM_ADDRESS, wait.beat).finally(wait.done));
+    if (large) wait.done();
     if (large) r.body?.cancel().catch(() => {});
     if (!blob) throw new Error('That zip is too large to be a mod.');
     return { ...await packZip(blob), from: null, apiCalls: 0 };

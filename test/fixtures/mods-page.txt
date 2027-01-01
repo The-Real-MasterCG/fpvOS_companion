@@ -8,8 +8,6 @@ engines: luau program
 keeps: card
 own.ar-gates: 1.0.0
 name.ar-gates: AR GATES
-own.sky-runner: 1.0.0
-name.sky-runner: SKY RUNNER
 own.popup-gates: 1.0.0
 name.popup-gates: POP-UP GATES
 own.coin-run: 1.0.0

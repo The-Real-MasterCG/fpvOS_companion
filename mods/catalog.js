@@ -1,5 +1,5 @@
-// The fpvOS ModKit catalog: the mods that are listed, each with the releases that passed the kit's own
-// checks. It is one file, catalog.json beside this one, published with the page: made with the kit's
+// The fpvOS ModKit catalog: the mods that are listed, each with the releases we approved (each by its
+// zip's SHA-256), and that passed the kit's own checks. It is one file, catalog.json beside this one, published with the page: made with the kit's
 // catalog.mjs from the list kept by hand in tools/mods-list.json (README.md says how). It is read
 // when the pilot opens the Mods page with goggles connected, to say which mods have a newer release, and
 // again when asked. It comes from the page's own server; nothing is counted or reported anywhere.
@@ -23,8 +23,8 @@ const MOST_TEXT = 4 << 20, MOST_MODS = 500, MOST_RELEASES = 50;
 
 // What a level is called on the page (as on the goggles); a level not known here is not shown at all.
 export const LEVELS = { official: 'Official', listed: 'Third-party' };
-// What each level means. Listed: it is the file its author released, and it runs inside its limits; nobody here flew it.
-export const LEVEL_MEANS = { official: 'Made by fpvOS.', listed: 'Checked by fpvOS, not flown.' };
+// What each level means. Listed: we looked at each version that is offered here and approved it.
+export const LEVEL_MEANS = { official: 'Made by fpvOS.', listed: 'Approved by fpvOS.' };
 
 // catalog.json's text as { made, mods: [{ repo, level: 'official' | 'listed', id, kind, name, author, summary,
 // help: what it is, in full, plays: of 'gps' | 'vision' | 'indoor', options: their names, maps: what the Map Editor can make for it (courses/items.js), courses: it flies race courses, picture: its address on the page's own server, or '',
@@ -114,12 +114,25 @@ export const takenBack = (catalog, list) => (catalog?.mods ?? []).flatMap((mod) 
   return x && sameRepo(mod, x.from) && mod.withdrawn.includes(x.version) ? [x.id] : [];
 });
 
-// The catalog's entry for one zip: the mod and release that name this repository and this SHA-256;
+// The catalog's mod of this repository ({ owner, repo }), whatever is offered of it; null: it is not listed.
+export const listedRepo = (catalog, from) => (from?.repo && catalog?.mods.find((mod) => sameRepo(mod, from))) || null;
+
+// The version the catalog gives these goggles of a listed mod, for one whose address was given. ref: the tag asked for, given when it
+// is an approved one they can run; else the newest of those. { release, was: the mod on the goggles it is a newer one of, or null }, or an Error saying why none.
+export function approvedOf(catalog, mod, goggles, ref = '') {
+  const o = offersFor({ mods: [mod] }, goggles)[0], asked = ref && o.release && mod.releases.find((r) => (r.tag === ref || r.version === ref) && !cannotRun(r, mod.kind, goggles));
+  if (!o.release) throw new Error(mod.releases.length ? `${mod.name} is in the catalog, but there is none for these goggles. ${o.why}` : `${mod.name} was taken out of the catalog.`);
+  return { release: asked || o.release, was: o.state === 'newer' && !asked ? o.was : null };
+}
+
+// The catalog's entry for one zip: the mod and release that name this repository and this SHA-256
+// (a zip from no repository, from null: sum, its SHA-256, alone);
 // null: it is not listed (or the catalog was not read). { level, attested, mod, release }
-export function listedAs(catalog, from) {
+export function listedAs(catalog, from, sum = '') {
+  if (!from && sum) from = { sha256: sum };
   if (!from?.sha256) return null;
   for (const mod of catalog?.mods ?? []) {
-    const release = sameRepo(mod, from) && mod.releases.find((r) => r.sha256 === from.sha256);
+    const release = (!from.repo || sameRepo(mod, from)) && mod.releases.find((r) => r.sha256 === from.sha256);
     if (release) return { level: mod.level, attested: release.attested, mod, release };
   }
   return null;

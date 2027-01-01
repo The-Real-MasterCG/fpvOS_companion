@@ -12,14 +12,14 @@
 //   - those that say which engines they run ("engines: luau program") take a release: "mods: from
 //     github:OWNER/REPO@TAG sha256:HEX" names the zip itself, and they refuse the mod when the zip that
 //     came is not that one. They also say each mod's zip's SHA-256 ("sum.ID") and take up to "most:"
-//     bytes (4 MB; 512 KB before).
+//     bytes (32 MB onto an SD card, 4 MB without one; less before).
 // Each is sent what it takes and no more.
 //
 // No browser APIs: the page and the Node tests share this file.
 import { exchangeConfig, endShow, readHudConfig } from '../hud-config.js';
 import { CMD } from '../transports/ascent.js';
 import { crc32 } from '../checksum.js';
-import { kindOf } from './pack.js';
+import { filesOfZip, kindOf, markOf } from './pack.js';
 
 export const PAGE = 'mods';
 export const MAX_REQUEST = 4000;   // what the updater takes (fpvOS receiver.c)
@@ -164,12 +164,24 @@ export function fromFor(list, from, commit = '') {
   return fromText(from.sha256 != null ? { owner: from.owner, repo: from.repo, commit, ref: from.tag } : from);
 }
 
+// A size in words, as MB from 1 MB up.
+export const sizeWords = (bytes) => (bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1).replace(/\.0$/, '')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+// Why a zip of this size does not go on these goggles over USB; '' when it does. what: the mod, in the sentence.
+// They say what they take themselves (most): with an SD card in it is far more than without one.
+export function tooLarge(what, bytes, l) {
+  if (!l.most || bytes <= l.most) return '';
+  const most = sizeWords(l.most), has = sizeWords(bytes) === most ? `just over ${most}` : sizeWords(bytes);
+  return l.keeps === 'goggles' ? `${what} is ${has}, so it needs an SD card in the goggles: without one they take ${most} at the most. Put a card in, then press Read again.`
+    : `${what} is ${has}, and these goggles take ${most} at the most over USB. Put its zip in the folder fpvos/mods on the goggles’ SD card, or update their fpvOS.`;
+}
+
 // Puts a mod's zip (pack.js) on the goggles, in the place of the one with its id if there is one.
 // from: where it was read from (sources.js), told to goggles that keep it (fromFor); with none (a zip
 // file) they forget what they kept for a mod of that id. Resolves with the list as it is then.
-export async function sendMod(session, zip, { from = null, commit = '', onProgress = () => {} } = {}) {
+export async function sendMod(session, zip, { from = null, commit = '', onProgress = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const before = await readList(session);
-  if (before.most && zip.length > before.most) throw new Error(`This mod is ${Math.ceil(zip.length / 1024)} KB: over ${before.most >> 10} KB goes on the goggles’ SD card, in the folder fpvos/mods.`);
+  const large = tooLarge('This mod', zip.length, before);
+  if (large) throw new Error(large);
   await change(session, `${PAGE}: begin ${zip.length} ${crc32(zip).toString(16).padStart(8, '0')}\n`);
   const parts = Math.ceil(zip.length / PART);
   for (let n = 1; n <= parts; n++) {
@@ -180,8 +192,24 @@ export async function sendMod(session, zip, { from = null, commit = '', onProgre
   }
   const came = fromFor(before, from, commit);
   if (came) await change(session, `${PAGE}: from ${came}\n`);
-  await change(session, `${PAGE}: install\n`);
+  try { await change(session, `${PAGE}: install\n`); } catch (e) {
+    // (the goggles have three seconds for an answer, and checking a large mod takes longer: whether it went on is in their list)
+    if (!/did not answer/.test(e.message)) throw e;
+    return installed(session, markOf(await filesOfZip(zip)), e, wait);
+  }
   return readList(session);
+}
+// The list, once a mod that was being checked is on: asked for a minute. Not on by then, or refused: the reason.
+// (By its files' mark: they work out a zip's SHA-256 only for a release.)
+async function installed(session, mark, late, wait) {
+  for (let n = 0; n < 30; n++) {
+    await wait(2000);
+    let l;
+    try { l = await readList(session); } catch { continue; }   // (busy with it still)
+    if (l.last) throw new Error(sentence(l.last));
+    if ([...l.list, ...l.own.map((g) => g.update ?? {})].some((m) => m.mark === mark)) return l;
+  }
+  throw late;
 }
 
 export async function deleteMod(session, { id, mark }) {

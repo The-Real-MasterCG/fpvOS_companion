@@ -1,21 +1,28 @@
 // What the page says of a mod before it goes on the goggles: a mod is never put on by being looked
 // up, only by the button under this. No browser APIs: the page and the Node tests share this file.
 import { KINDS, coverFor, jpegSize, runsOn } from './pack.js';
-import { fromHome } from './goggles.js';
-import { compareVersions } from './sources.js';
+import { fromHome, sizeWords as size, tooLarge } from './goggles.js';
+import { OLDER_WAY, compareVersions, olderWay } from './sources.js';
 
 export const kindName = (kind) => KINDS[kind]?.one ?? `“${kind}”`;
-const size = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 // "somebody/ring-run at v1.2.0, commit 1a2b3c4" (a mod read file by file at a commit)
 export const fromWords = (from) => `${from.owner}/${from.repo}${from.ref ? ` at ${from.ref}` : ''}, commit ${from.commit.slice(0, 7)}`;
 
-// What the catalog says of a release's zip, in the card's words; '' when the catalog was not read, or
-// the mod is no release. listed: the catalog's entry for this very zip (the same repository, the same
+// Whether we approved this very zip, in the card's words. listed: the catalog's entry for it (the same
 // SHA-256: { level, attested }, catalog.js listedAs) or null; catalog: 'read' or 'unread' (it was not
 // read, or could not be). Nothing here says more than the catalog does.
 export function checkOf(packed, { listed = null, catalog = 'unread' } = {}) {
-  if (!packed.from?.sha256 || catalog !== 'read') return '';
-  return !listed ? 'Not in the fpvOS catalog' : listed.attested === true ? 'In the fpvOS catalog, build checked' : 'In the fpvOS catalog';
+  if (catalog !== 'read') return 'Not known: the fpvOS catalog was not read';
+  return !listed ? 'Not approved by us: this file is not in the fpvOS catalog' : `Approved by us, in the fpvOS catalog${listed.attested === true ? ', build checked' : ''}`;
+}
+export const NOT_APPROVED = 'We have not looked at this file. Put it on only if you trust who made it.';
+// Of a mod that takes the place of one with its id (was: the goggles' list's): whose that one is, when it is somebody
+// else's; '' when it is the same mod's. The repository says it, or for one that came without any, its author.
+export function otherOnes(packed, was) {
+  const m = packed.manifest, repo = (from) => `${from.owner}/${from.repo}`.toLowerCase();
+  if (!was?.mark || was.mark === packed.mark) return '';
+  const other = packed.from && was.from ? repo(packed.from) !== repo(was.from) : (m.author ?? '').trim().toLowerCase() !== (was.by ?? '').trim().toLowerCase();
+  return other ? [was.name, was.by && `by ${was.by}`, was.from && `from ${was.from.owner}/${was.from.repo}`].filter(Boolean).join(' ') : '';
 }
 // Why a mod with a program of its own (native code) cannot go on these goggles; '' when it can. All of
 // these hold when it can: the goggles run programs, the zip has one built for their chip
@@ -73,6 +80,7 @@ export function unseenWhy(packed, was, mod) {
 // { state: against the mod of its id on the goggles: 'new' | 'newer' | 'older' | 'same' (the very
 //   files) | 'differs' (its version, other files), was: that mod or null, blocked: why it cannot go on
 //   these goggles ('' when it can), rows: [[label, words]] of the card, in order,
+//   other: whose mod it would take the place of, when that is somebody else's (otherOnes): asked about before it goes on,
 //   cover: the name of the picture to show (packed.covers) or '', notes: what is left out of it, in words }
 // A mod with a program of its own goes on from the catalog only (programWhy): when it cannot, the
 // card's Check line says why, and that is what blocks it. A mod with the id of a game that came with
@@ -89,10 +97,14 @@ export function previewOf(packed, list, { file = '', listed = null, catalog = 'u
   const program = m.engine === 'program' ? programWhy(packed, l, { listed, catalog }) : '', check = program || checkOf(packed, { listed, catalog });
   const blocked = !taken ? (later ? `${later.name}: not on these goggles yet.` : l.takes.length ? `These goggles do not take a mod of this kind (${kindName(m.kind)}).` : 'These goggles take AR games only: update their fpvOS first.')
     : !fits ? `${m.name} is not for these goggles: its "devices" lists ${m.devices.join(', ')}.`
+    : m.kind === 'ar-game' && olderWay(m.api, m.engine, l) ? OLDER_WAY
     : game && updateWhy(packed, l, game, { listed, catalog }) ? updateWhy(packed, l, game, { listed, catalog })
     : program ? program
     : was?.card && !l.keeps ? `${m.name} is on the goggles’ SD card already: take it off there first.`
-    : l.most && packed.zip.length > l.most ? `${m.name} is ${Math.ceil(packed.zip.length / 1024)} KB, and ${l.most >> 10} KB is the most that goes over USB: put its zip in the folder fpvos/mods on the goggles’ SD card.` : '';
+    : tooLarge(m.name, packed.zip.length, l);
+  const other = blocked || game ? '' : otherOnes(packed, was);
+  const notes = [...(packed.notes ?? []), ...(!blocked && !listed && !game ? [NOT_APPROVED] : []),
+    ...(other ? [`The goggles have another mod with the id “${m.id}”: ${other}. This one takes its place.`] : [])];
   const covers = packed.covers ?? {}, cover = coverFor(Object.keys(covers), m.settings), more = Object.keys(covers).filter((n) => n !== 'cover.jpg').length;
   const picture = [cover && `${jpegSize(covers[cover]).join(' x ')}, ${size(covers[cover].length)}`, more && `${more} for its options`].filter(Boolean).join('; ');
   const against = { new: 'New: not on the goggles yet', newer: `${was?.version} → ${m.version}`, older: `${was?.version} → ${m.version}: an older one`,
@@ -112,5 +124,5 @@ export function previewOf(packed, list, { file = '', listed = null, catalog = 'u
     ['On the goggles', against],
     ...(changed ? [['Files changed', changed]] : []),
   ];
-  return { state, was, blocked, rows, cover, notes: packed.notes ?? [] };
+  return { state, was, other, blocked, rows, cover, notes };
 }

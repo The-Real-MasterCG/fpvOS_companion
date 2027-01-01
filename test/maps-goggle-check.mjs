@@ -27,7 +27,7 @@ const CONTENT = [{ id: 'arenas', name: 'ARENAS', kind: 'map', most: 4,
   items: [{ id: 'turret', name: 'TOURELLE É', shape: 'point', most: 120, height: [3, 40], turns: true, fields: [{ id: 'boss', kind: 'switch' }, { id: 'gun', kind: 'choice', choices: ['LASER', 'NET'], default: 1 }] },
     { id: 'ring', shape: 'gate', size: [4, 10] }, { id: 'patrol', shape: 'path', most: 20 }, { id: 'safe', shape: 'zone', size: [5, 60] }] }];
 mkdirSync(join(dir, 'mods/arena-test'), { recursive: true });
-writeFileSync(join(dir, 'mods/arena-test/mod.json'), JSON.stringify({ format: 1, kind: 'ar-game', id: 'arena-test', name: 'ARENA', version: '1.0.0', engine: 'luau', api: '1.1', uses: ['content'], devices: ['soc:rk3568'], content: CONTENT }));
+writeFileSync(join(dir, 'mods/arena-test/mod.json'), JSON.stringify({ format: 1, kind: 'ar-game', id: 'arena-test', name: 'ARENA', version: '1.0.0', engine: 'luau', api: '2.0', uses: ['content'], devices: ['soc:rk3568'], content: CONTENT }));
 writeFileSync(join(dir, 'mods/arena-test/main.luau'), 'return {}');
 const p = spawn(join(build, 'maps-watcher'), [dir], { stdio: ['pipe', 'ignore', 'pipe'] });
 let answered = null;

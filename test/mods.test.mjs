@@ -11,10 +11,10 @@ import { deflateRawSync } from 'node:zlib';
 import { webcrypto } from 'node:crypto';
 import { KINDS, MOST_BIN, MOST_COVER, MOST_FILE, MOST_MANIFEST, MOST_SCRIPT, MOST_SCRIPTS, coverFor, coverProblem, filesOfZip, fits, jpegSize, kept, kindOf, markOf, packFiles, packZip, readManifest, runsOn, sha256Of, zipOf } from '../mods/pack.js';
 import * as sources from '../mods/sources.js';
-import { apiNewer, cannotRun, checkNewer, checkSource, compareVersions, fetchMod, fetchRelease, highestTag, parseAddress, readIndex, readRelease } from '../mods/sources.js';
+import { patience, apiNewer, cannotRun, checkNewer, checkSource, compareVersions, fetchMod, fetchRelease, highestTag, parseAddress, readIndex, readRelease } from '../mods/sources.js';
 import { MAX_REQUEST, chooseMod, deleteMod, homeRepo, fromFor, fromText, modsSupported, parseFrom, parseList, readList, sendMod } from '../mods/goggles.js';
-import { PROGRAM_FROM_CATALOG, PROGRAM_NO_CATALOG, checkOf, previewOf, programWhy, sourceWords, unseenWhy } from '../mods/preview.js';
-import { CATALOG, LEVELS, LEVEL_MEANS, fetchCatalog, listedAs, newerFor, offersFor, readCatalog, takenBack } from '../mods/catalog.js';
+import { NOT_APPROVED, PROGRAM_FROM_CATALOG, PROGRAM_NO_CATALOG, checkOf, otherOnes, previewOf, programWhy, sourceWords, unseenWhy } from '../mods/preview.js';
+import { CATALOG, LEVELS, LEVEL_MEANS, approvedOf, fetchCatalog, listedAs, listedRepo, newerFor, offersFor, readCatalog, takenBack } from '../mods/catalog.js';
 import { ModsGoggle, unzipSync } from './mods-goggle.mjs';
 import { openSimulatedDevice } from './sim.mjs';
 import { getProfile } from '../devices/index.js';
@@ -83,7 +83,7 @@ test('what a mod keeps of a folder', () => {
   // (the kit's packer's rule: at the top mod.json, README.md, scripts, licences and its covers; below it assets/ and bin/; nothing else)
   for (const p of ['mod.json', 'main.luau', 'rules.luau', 'README.md', 'LICENSE', 'LICENSE-MIT.txt', 'assets/a.mesh', 'assets/deep/er/b.txt', 'cover.jpg', 'cover-world-1.jpg', 'cover_fire.luau', 'sounds.json', 'sounds/hit.wav']) assert.equal(kept(p), true, p);
   for (const p of ['.gitignore', '.github/x.yml', 'shots/a.txt', 'shot.png', '../x.luau', 'a//b', 'a/../b', 'x.zip', 'lib/rules.luau', 'AGENTS.md', 'notes.txt', 'readme.md', 'main.LUAU', 'Assets/a.mesh',
-    'cover.png', 'cover.jpeg', 'art/cover.jpg', 'assets/cover.jpg', 'shot.jpg', 'hit.wav', 'sounds/hit.mp3', 'sounds/notes.txt', 'sounds/sounds.json']) assert.equal(kept(p), false, p);
+    'cover.png', 'cover.jpeg', 'art/cover.jpg', 'shot.jpg', 'hit.wav', 'sounds/hit.mp3', 'sounds/notes.txt', 'sounds/sounds.json']) assert.equal(kept(p), false, p);
 });
 
 test('mod.json, read for what the page shows; what is wrong is said', () => {
@@ -259,7 +259,7 @@ test('its pictures: kept by the goggles’ rules, and one they cannot show is le
   assert.deepEqual(unzipSync(got.zip)['cover.jpg'], jpeg(1280, 720));
   assert.equal(got.mark, markOf(unzipSync(got.zip)));
   const p = previewOf({ ...got, from: null }, null);
-  assert.deepEqual([p.cover, p.notes.length, p.rows.find(([k]) => k === 'Picture')[1]], ['cover-world-1.jpg', 4, '640 x 360, 1 KB; 1 for its options']);
+  assert.deepEqual([p.cover, p.notes.length - 1, p.rows.find(([k]) => k === 'Picture')[1]], ['cover-world-1.jpg', 4, '640 x 360, 1 KB; 1 for its options']);
   // from a zip and from a repository: the same; there, one that cannot be shown is not even read
   assert.equal((await packZip(new Blob([await zipOf(mod('hover-test', {}, { 'cover.jpg': jpeg(1280, 720, { bytes: MOST_COVER }) }))]))).files.includes('cover.jpg'), true);
   const gh = github({ 'example-pilot/ten-rings': { head: 'main', branches: { main: A }, tags: { 'v1.0.0': A }, commits: { [A]: tenRings('1.0.0', { 'cover.png': 'x', 'cover-size-1.jpg': 'x'.repeat(MOST_COVER + 1) }) } } });
@@ -277,7 +277,11 @@ test('which picture: the one of an option’s value while that option counts, el
 test('a mod that is too large to go over USB is said on its card, before anything is sent', async () => {
   const large = await packFiles(mod('hover-test', {}, { 'assets/data.bytes': Uint8Array.from(noise(1200000), (x, i) => x ^ (i * 7919 >> 5) & 255) })), l = parseList('most: 524288\n');
   assert.ok(large.zip.length > l.most);
-  assert.match(previewOf({ ...large, from: null }, l).blocked, /^HOVER TEST is \d+ KB, and 512 KB is the most that goes over USB: put its zip in the folder fpvos\/mods on the goggles’ SD card\.$/);
+  assert.match(previewOf({ ...large, from: null }, l).blocked, /^HOVER TEST is 1\.1 MB, and these goggles take 512 KB at the most over USB\. Put its zip in the folder fpvos\/mods on the goggles’ SD card, or update their fpvOS\.$/);
+  // goggles that take 32 MB onto an SD card, and have none in: said that a card is what is missing
+  const none = parseList(`api: 2.0\nmost: ${4 << 20}\nkeeps: goggles\n`), five = { ...large, from: null, zip: new Uint8Array(5 << 20), manifest: { ...large.manifest, api: '2.0' } };
+  assert.equal(previewOf(five, none).blocked, 'HOVER TEST is 5 MB, so it needs an SD card in the goggles: without one they take 4 MB at the most. Put a card in, then press Read again.');
+  assert.equal(previewOf(five, parseList(`api: 2.0\nmost: ${32 << 20}\nkeeps: card\n`)).blocked, '');
 });
 
 test('a mod’s mark: the same for the same files in any order, as the goggles work it out', async () => {
@@ -425,9 +429,9 @@ test('a repository that is too much to be a mod is refused by its list of files,
   const read = (gh, more = {}) => fetchMod('example-pilot/big-mod@main', { fetch: gh.fetch, ...more });
   const raws = (gh) => gh.asked.filter((a) => a.host === 'raw.githubusercontent.com' && !a.path.endsWith('/dist/index.json')).map((a) => a.path.replace(`/example-pilot/big-mod/${A}/`, ''));
   const base = { 'mod.json': manifest('big-mod', { kind: 'ar-game' }), 'main.luau': SCRIPT };
-  // nine files of 2 MB, each one a mod may have: 18 MB together. Not one is downloaded.
-  let gh = one({ ...base, ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`assets/a${i}.mesh`, said(MOST_FILE)])) });
-  await assert.rejects(read(gh), /^Error: Its files are over 16 MB together: too much for a mod\.$/);
+  // 33 files of 2 MB, each one a mod may have: 66 MB together. Not one is downloaded.
+  let gh = one({ ...base, ...Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`assets/a${i}.mesh`, said(MOST_FILE)])) });
+  await assert.rejects(read(gh), /^Error: Its files are over 64 MB together: too much for a mod\.$/);
   assert.deepEqual(raws(gh), []);
   // pictures that cannot be shown are named on the card and not read: no room is made for each of them, and a repository of hundreds is no mod
   const pictures = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`cover-${i}.png`, said(MOST_COVER + 1000)]));
@@ -466,11 +470,11 @@ test('a zip’s address: refused by the size it says before any of it is read, a
   let b = body(64);
   await assert.rejects(fetchMod('https://git.example.org/x/big.zip', { fetch: async () => new Response(b.stream, { headers: { 'content-length': String(5 * 2 ** 30) } }) }), LARGE);
   assert.deepEqual([b.read, b.cancelled], [0, true]);
-  // it says nothing of its size, or too little: read to the most a zip may be (16 MiB), and the rest let go
+  // it says nothing of its size, or too little: read to the most one may be (64 MiB), and the rest let go
   for (const headers of [{}, { 'content-length': '1000' }]) {
     b = body(4096);
     await assert.rejects(fetchMod('https://git.example.org/x/big.zip', { fetch: async () => new Response(b.stream, { headers }) }), LARGE);
-    assert.ok(b.read <= 18 && b.cancelled, `${b.read} MiB were read`);
+    assert.ok(b.read <= 66 && b.cancelled, `${b.read} MiB were read`);
   }
   // a mod's zip that comes in pieces is read whole, as before
   const zip = await zipOf(mod('hover-test', {}, { 'assets/a.mesh': noise(300000) }));
@@ -493,8 +497,7 @@ test('every request is given up after a while: a server that stops answering doe
   await fetchCatalog({ fetch: async (url, init) => { seen.push(init?.signal instanceof AbortSignal); return new Response(JSON.stringify({ format: 1, mods: [] })); } });
   assert.ok(seen.length >= 8 && seen.every(Boolean), JSON.stringify(seen));
   // (the limit made short here) one that never answers, and one that stops half way through what it sends: said in plain words
-  const real = AbortSignal.timeout;
-  AbortSignal.timeout = () => real.call(AbortSignal, 30);
+  patience.ms = 30;
   try {
     const never = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
     const stalls = async (url, init) => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(100)); init.signal.addEventListener('abort', () => c.error(init.signal.reason)); } }));
@@ -508,7 +511,14 @@ test('every request is given up after a while: a server that stops answering doe
     // a file of the mod that stops half way, the rest having answered
     const half = github(REPOS(), { refuse: (u) => u.pathname.endsWith('/main.luau') && new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(10)); setTimeout(() => c.error(new Error('gone')), 5); } })) });
     await assert.rejects(fetchMod('example-pilot/ten-rings', { fetch: half.fetch }), NOT_READ);
-  } finally { AbortSignal.timeout = real; }
+    // one that is slow and does not stop is not given up: a mod's zip may take far longer than one wait
+    const zip = await zipOf(mod('hover-test', {}, { 'assets/a.mesh': noise(20000) }));
+    patience.ms = 200;
+    const slow = async () => new Response(new ReadableStream({ async pull(c) { const n = (this.n ?? 0); if (n >= zip.length) return c.close(); await new Promise((r) => setTimeout(r, 60)); c.enqueue(zip.subarray(n, this.n = n + 3000)); } }));
+    const start = Date.now();
+    assert.equal((await fetchMod('https://git.example.org/x/a.zip', { fetch: slow })).manifest.id, 'hover-test');
+    assert.ok(Date.now() - start > 300);
+  } finally { patience.ms = 120000; }
 });
 
 // A zip with more entries in its list than it has files: each one named, said to be this large, nothing behind it.
@@ -524,10 +534,10 @@ function withEntries(zip, names, size) {
 }
 test('a zip that lists too many files is no mod, whatever size each one is said to be', async () => {
   const zip = await zipOf(mod('hover-test')), pictures = (n) => Array.from({ length: n }, (_, i) => `cover-${i}.jpg`), folders = Array.from({ length: 300 }, (_, i) => `assets/f${i}/`);
-  // 2 files and 1999 names of pictures said to be 5 MB each (too large to be unpacked): 2001 files
-  await assert.rejects(packZip(new Blob([withEntries(zip, pictures(1999), 5 << 20)])), /^Error: This zip has too many files to be a mod\.$/);
+  // 2 files and 1999 names of pictures said to be 33 MB each (too large to be unpacked): 2001 files
+  await assert.rejects(packZip(new Blob([withEntries(zip, pictures(1999), 33 << 20)])), /^Error: This zip has too many files to be a mod\.$/);
   // 2000 files, and folders beside them (a repository's zip lists its folders too: they are no files)
-  const got = await packZip(new Blob([withEntries(withEntries(zip, folders, 0), pictures(1998), 5 << 20)]));
+  const got = await packZip(new Blob([withEntries(withEntries(zip, folders, 0), pictures(1998), 33 << 20)]));
   assert.deepEqual([got.manifest.id, got.files, got.notes.length, got.notes[0]], ['hover-test', ['mod.json', 'main.luau'], 1998, '“cover-0.jpg” is not shown: it is over 400 KB.']);
 });
 
@@ -583,7 +593,7 @@ test('refused by the goggles: their reason, whole', async () => {
   await assert.rejects(send(mod('card-mod')), /is on the SD card already/);
   await assert.rejects(send({ 'mod.json': te.encode(manifest('loops')), 'main.luau': te.encode('while true do end') }), /does not run: main\.luau:1: it took too long/);
   await assert.rejects(send({ 'main.luau': te.encode(SCRIPT) }), /No mod\.json in it/);
-  await assert.rejects(sendMod(session, new Uint8Array((512 << 10) + 1)), /over 512 KB goes on the goggles’ SD card, in the folder fpvos\/mods\./);
+  await assert.rejects(sendMod(session, new Uint8Array((512 << 10) + 1)), /^Error: This mod is just over 512 KB, and these goggles take 512 KB at the most over USB\. Put its zip in the folder fpvos\/mods/);
   assert.deepEqual(g.taken, []);
   g.armed = true;
   await assert.rejects(send(mod('hover-test')), /Not while the aircraft is armed\./);
@@ -688,7 +698,7 @@ test('looked up, a mod is shown against the one on the goggles: new, a newer one
   // new
   let l = await readList(session), p = previewOf(v100, l);
   assert.deepEqual([p.state, p.was, p.blocked], ['new', null, '']);
-  assert.deepEqual(p.rows, [['Version', '1.0.0'], ['Kind', 'AR game'], ['By', 'Example Pilot'], ['From', 'example-pilot/ten-rings at v1.0.0, commit aaaaaaa'], ['Files', `3 files, ${Math.max(1, Math.round(v100.zip.length / 1024))} KB`], ['Picture', 'None: the goggles show a drawing'],
+  assert.deepEqual(p.rows, [['Version', '1.0.0'], ['Kind', 'AR game'], ['By', 'Example Pilot'], ['From', 'example-pilot/ten-rings at v1.0.0, commit aaaaaaa'], ['Check', 'Not known: the fpvOS catalog was not read'], ['Files', `3 files, ${Math.max(1, Math.round(v100.zip.length / 1024))} KB`], ['Picture', 'None: the goggles show a drawing'],
     ['For these goggles', 'Yes'], ['On the goggles', 'New: not on the goggles yet']]);
   // put on: the goggles have exactly this
   l = await sendMod(session, v100.zip, { from: v100.from });
@@ -770,7 +780,7 @@ test('the goggles’ own list text: kinds, where a mod is from, and what is not 
   const l = parseList(readFileSync(new URL('./fixtures/mods-page.txt', import.meta.url), 'utf8'));
   assert.deepEqual(l.takes, [{ kind: 'ar-game', name: 'AR games' }]);
   assert.deepEqual(l.later, [{ kind: 'theme', name: 'Themes' }]);
-  assert.equal(l.keeps, 'card'); assert.equal(l.now, 'hover-test'); assert.equal(l.own.length, 10);
+  assert.equal(l.keeps, 'card'); assert.equal(l.now, 'hover-test'); assert.equal(l.own.length, 9);
   const by = Object.fromEntries(l.list.map((x) => [x.id, x]));
   assert.deepEqual(Object.keys(by).sort(), ['hover-test', 'night-glass', 'ring-release', 'slow-loop', 'soft-beeps']);
   // What these goggles take: the API, the size of a zip over USB, programs too, and each mod's zip by its SHA-256.
@@ -868,16 +878,19 @@ test('the zip is the one the kit’s contract names: nothing packed small, mod.j
 
 test('what a mod keeps now: everything under bin/ and assets/, and nothing of what it was built from', async () => {
   for (const p of ['bin/rk3568/main', 'bin/rk3568/main.bin', 'bin/ar9311/lib.so', 'bin/rk3568/data.img', 'assets/a.mesh', 'assets/a.img', 'assets/my file.txt', 'my file.luau']) assert.equal(kept(p), true, p);
-  for (const p of ['src/main.c', 'build/main.o', 'SRC/x.c', 'Build/x', 'bin/.hidden', 'bin/../x', 'bin//x', 'lib/x.so', 'x.bin', 'theme.css', 'shots/a.txt', 'a.png', 'assets/skin.PNG', 'bin/x.zip', 'bin']) assert.equal(kept(p), false, p);
+  for (const p of ['src/main.c', 'build/main.o', 'SRC/x.c', 'Build/x', 'bin/.hidden', 'bin/../x', 'bin//x', 'lib/x.so', 'x.bin', 'theme.css', 'shots/a.txt', 'a.png', 'assets/x.gif', 'bin/x.zip', 'bin']) assert.equal(kept(p), false, p);
   // 2 MB a file, a built program under bin/ 4 MB, a script 256 KB, mod.json 32 KB
   assert.deepEqual([MOST_FILE, MOST_BIN, MOST_SCRIPT, MOST_SCRIPTS, MOST_MANIFEST], [2 << 20, 4 << 20, 256 << 10, 1 << 20, 32 << 10]);
   assert.deepEqual([fits('assets/a.mesh', MOST_FILE), fits('assets/a.mesh', MOST_FILE + 1), fits('bin/rk3568/main', MOST_BIN), fits('bin/rk3568/main', MOST_BIN + 1), fits('binary/x', MOST_FILE + 1),
     fits('main.luau', MOST_SCRIPT), fits('main.luau', MOST_SCRIPT + 1), fits('mod.json', MOST_MANIFEST + 1)], [true, false, true, false, false, true, false, false]);
+  // a model or a picture under assets/, for a mod that draws its own: 32 MB
+  assert.deepEqual(['assets/a.glb', 'assets/a.png', 'assets/b/a.JPG', 'assets/a.mesh', 'a.glb'].map((p) => fits(p, MOST_FILE + 1)), [true, true, true, false, false]);
+  assert.deepEqual([kept('assets/a.glb'), kept('assets/a.png'), kept('assets/b/a.JPG'), fits('assets/a.glb', (32 << 20) + 1)], [true, true, true, false]);
   // a file that is kept and cannot be in a mod refuses it, as the kit's packer does: with it left out it would be another mod
   await assert.rejects(packFiles(mod('hover-test', {}, { 'assets/big.mesh': new Uint8Array((2 << 20) + 1) })), /^Error: assets\/big\.mesh is too large for a mod: a file is 2 MB at the most\.$/);
   await assert.rejects(packFiles(mod('hover-test', {}, { 'rules.luau': new Uint8Array((256 << 10) + 1) })), /^Error: rules\.luau is too large for a mod: a script is 256 KB at the most\.$/);
   await assert.rejects(packFiles(mod('hover-test', {}, Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`part${i}.luau`, new Uint8Array(250 << 10)])))), /^Error: Its scripts are over 1 MB together: too much for a mod\.$/);
-  await assert.rejects(packFiles(mod('hover-test', {}, Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [`assets/part${i}`, new Uint8Array(2 << 20)])))), /^Error: Its files are over 16 MB together: too much for a mod\.$/);
+  await assert.rejects(packFiles(mod('hover-test', {}, Object.fromEntries(Array.from({ length: 33 }, (_, i) => i).map((i) => [`assets/part${i}`, new Uint8Array(2 << 20)])))), /^Error: Its files are over 64 MB together: too much for a mod\.$/);
   await assert.rejects(packFiles(mod('hover-test', { note: 'x'.repeat(33 << 10) })), /^Error: mod\.json is too large for a mod: mod\.json is 32 KB at the most\.$/);
   await assert.rejects(packFiles(mod('hover-test', {}, { 'assets/my file.txt': te.encode('x') })), /^Error: A file in it has a name a mod cannot have \(assets\/my file\.txt\): a name has only A-Z a-z 0-9 _ - \. and \/, 120 at the most\.$/);
   // ... and one that is left out anyway may be anything
@@ -922,17 +935,18 @@ const jpegOf = (w, h) => Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x
 test('one folder packed here and by the kit’s own packer: the same files in it, the same zip, the same SHA-256',
   { skip: existsSync(KIT_PACK) ? false : 'the kit’s own packer (modkit/tools/pack.mjs in the goggles’ tree) is not there, so the two were not compared: MODKIT_PACK can say where it is' }, async () => {
   const kit = await import(pathToFileURL(KIT_PACK).href);
+  if (kit.old) kit.old.ways = true;   // (the kit takes no program and no API 1.x from an author now; the goggles from before still do, so both still pack them the same)
   const json = (more) => JSON.stringify({ format: 1, kind: 'ar-game', id: 'sky-loops', name: 'SKY LOOPS', version: '1.2.0', author: 'Example Pilot', engine: 'luau', api: '1.0', devices: ['soc:rk3568', 'caddx-ascent-vrx-pro'], ...more }, null, 2);
   // a made-up mod's folder: what goes in (with folders under assets/, a licence, names whose byte order is not the alphabet's) ...
   const goes = { 'mod.json': json(), 'main.luau': SCRIPT, 'rules.luau': 'return { loops = 3 }\n', 'Zed.luau': 'return {}\n', 'README.md': '# Sky Loops\n', 'LICENSE': 'Made-up licence.\n', 'LICENSE-assets.txt': 'The same.\n',
-    'assets/a.mesh': noise(700), 'assets/Zed': noise(9), 'assets/a-b': noise(8), 'assets/a.b': noise(7), 'assets/a/b': noise(6), 'assets/sub/deep/c.txt': 'deep\n', 'assets/sub/table.luau': 'return {}\n', 'assets/empty': '', 'assets/data.bin': noise(300, 5),
+    'assets/a.mesh': noise(700), 'assets/Zed': noise(9), 'assets/a-b': noise(8), 'assets/a.b': noise(7), 'assets/a/b': noise(6), 'assets/sub/deep/c.txt': 'deep\n', 'assets/sub/table.luau': 'return {}\n', 'assets/empty': '', 'assets/skin.PNG': noise(40), 'assets/cover.jpg': noise(41), 'assets/dragon.glb': noise(50, 9), 'assets/data.bin': noise(300, 5),
     'sounds.json': '{ "hit": { "file": "sounds/hit.wav" } }\n', 'sounds/hit.wav': noise(900, 7),   // (and its sounds)
-    'cover.jpg': jpegOf(1280, 720), 'cover-world-1.jpg': jpegOf(640, 360) };   // (its covers: the one kind of picture that goes in)
+    'cover.jpg': jpegOf(1280, 720), 'cover-world-1.jpg': jpegOf(640, 360) };   // (its covers)
   // ... and what is left out
   const out = { '.gitignore': 'build/\n', '.github/workflows/release.yml': 'name: release\n', 'assets/.hidden': 'x', 'shots/one.txt': 'x', 'docs/how.md': 'x', 'Tests/t.luau': 'x', 'node_modules/x/y.js': 'x', 'src/main.c': 'x', 'build/main.o': 'x',
-    'hit.wav': 'x', 'sounds/hit.mp3': 'x', 'notes.txt': 'x', 'AGENTS.md': 'x', 'readme.md': 'x', 'lib/rules.luau': 'x', 'theme.css': 'x', 'shot.png': 'x', 'assets/skin.PNG': 'x', 'assets/film.mov': 'x', 'old.zip': 'x', 'bin': 'x',
+    'hit.wav': 'x', 'sounds/hit.mp3': 'x', 'notes.txt': 'x', 'AGENTS.md': 'x', 'readme.md': 'x', 'lib/rules.luau': 'x', 'theme.css': 'x', 'shot.png': 'x', 'assets/film.mov': 'x', 'old.zip': 'x', 'bin': 'x',
     // (covers that cannot be shown: not a JPEG, too large a picture, not a .jpg, not at the top)
-    'cover-world-2.jpg': 'no picture', 'cover-world-3.jpg': jpegOf(1920, 1080), 'cover.png': jpegOf(1280, 720), 'assets/cover.jpg': jpegOf(1280, 720) };
+    'cover-world-2.jpg': 'no picture', 'cover-world-3.jpg': jpegOf(1920, 1080), 'cover.png': jpegOf(1280, 720) };
   const all = enc({ ...goes, ...out });
   const ours = await packFiles(all), theirs = kit.packFiles(Object.fromEntries(Object.entries(all).map(([k, v]) => [k, Buffer.from(v)])));
   for (const name of Object.keys(all)) assert.equal(kept(name), kit.goesIn(name), name);
@@ -1095,13 +1109,13 @@ test('a release goes on with its tag and SHA-256; a zip that is not the one name
   ({ session, g } = await goggle({}));
   l = await sendMod(session, got.zip, { from: got.from, commit: got.release.commit });
   assert.deepEqual([l.list.map((x) => [x.id, x.version, x.from]), g.asked.filter((a) => a.startsWith('mods: from'))], [[['ten-rings', '1.2.0', null]], []]);
-  // how large a zip may be is what the goggles say: 4 MB now, 512 KB before
+  // how large a zip may be is what the goggles say: 32 MB onto a card, 4 MB without, 512 KB before
   const big = await packFiles(mod('big-mod', {}, { 'assets/a.mesh': noise(600 << 10) }));
-  await assert.rejects(sendMod(session, big.zip), /^Error: This mod is \d+ KB: over 512 KB goes on the goggles’ SD card, in the folder fpvos\/mods\.$/);
+  await assert.rejects(sendMod(session, big.zip), /^Error: This mod is 60\d KB, and these goggles take 512 KB at the most over USB\./);
   ({ session, g } = await goggle({}, NEW));
   l = await sendMod(session, big.zip);
-  assert.deepEqual(l.list.map((x) => [x.id, x.sum]), [['big-mod', big.sha256]]);
-  await assert.rejects(sendMod(session, new Uint8Array((4 << 20) + 1)), /over 4096 KB goes on the goggles’ SD card, in the folder fpvos\/mods\./);
+  assert.deepEqual(l.list.map((x) => [x.id, x.mark]), [['big-mod', big.mark]]);
+  await assert.rejects(sendMod(session, new Uint8Array((4 << 20) + 1)), /^Error: This mod is just over 4 MB, and these goggles take 4 MB at the most over USB\./);
 });
 
 test('a repository with releases: the list on its branch "dist", the newest release these goggles can run, its zip checked and carried as it is', async () => {
@@ -1198,15 +1212,15 @@ test('a release that is not what its list says is not taken; a list that is not 
 test('what the card says of a release’s place in the catalog; GitHub is never asked for a build record', async () => {
   const from = { owner: 'example-pilot', repo: 'ten-rings', tag: 'v1.0.0', sha256: 'ab'.repeat(32) }, packed = { from };
   // the catalog read: listed with its build checked, listed, or not in it
-  assert.equal(checkOf(packed, { catalog: 'read', listed: { level: 'listed', attested: true } }), 'In the fpvOS catalog, build checked');
-  assert.equal(checkOf(packed, { catalog: 'read', listed: { level: 'official', attested: false } }), 'In the fpvOS catalog');
-  assert.equal(checkOf(packed, { catalog: 'read', listed: { level: 'listed', attested: 'yes' } }), 'In the fpvOS catalog');
-  assert.equal(checkOf(packed, { catalog: 'read' }), 'Not in the fpvOS catalog');
-  // not read: nothing was looked up, and nothing is said
-  assert.deepEqual([checkOf(packed, { catalog: 'unread' }), checkOf(packed)], ['', '']);
-  // one read file by file, or a zip file: it is no release the catalog could name
-  assert.equal(checkOf({ from: { owner: 'example-pilot', repo: 'ten-rings', commit: A, ref: '' } }, { catalog: 'read' }), '');
-  assert.equal(checkOf({ from: null }, { catalog: 'read', listed: { level: 'official', attested: true } }), '');
+  assert.equal(checkOf(packed, { catalog: 'read', listed: { level: 'listed', attested: true } }), 'Approved by us, in the fpvOS catalog, build checked');
+  assert.equal(checkOf(packed, { catalog: 'read', listed: { level: 'official', attested: false } }), 'Approved by us, in the fpvOS catalog');
+  assert.equal(checkOf(packed, { catalog: 'read', listed: { level: 'listed', attested: 'yes' } }), 'Approved by us, in the fpvOS catalog');
+  assert.equal(checkOf(packed, { catalog: 'read' }), 'Not approved by us: this file is not in the fpvOS catalog');
+  // not read: said, since nobody knows
+  assert.deepEqual([checkOf(packed, { catalog: 'unread' }), checkOf(packed)], Array(2).fill('Not known: the fpvOS catalog was not read'));
+  // one read file by file is no release we approved; a zip file may be the very one
+  assert.equal(checkOf({ from: { owner: 'example-pilot', repo: 'ten-rings', commit: A, ref: '' } }, { catalog: 'read' }), 'Not approved by us: this file is not in the fpvOS catalog');
+  assert.equal(checkOf({ from: null }, { catalog: 'read', listed: { level: 'official', attested: true } }), 'Approved by us, in the fpvOS catalog, build checked');
   // the page reads no build record: there is nothing here that would, and no word of one in what it says
   assert.deepEqual(Object.keys(sources).filter((k) => /attest|record/i.test(k)), []);
   for (const file of ['sources.js', 'preview.js', 'mods-view.js', 'catalog.js', 'goggles.js', 'pack.js']) {
@@ -1230,7 +1244,7 @@ test('a mod with a program of its own: put on from the catalog only, on goggles 
   // the catalog lists this very zip with its build checked: it goes on, and the card says so
   let p = card(entry(true));
   assert.equal(p.blocked, '');
-  assert.deepEqual(p.rows, [['Version', '1.0.0'], ['Kind', 'AR game'], ['By', 'Example Pilot'], ['Repository', 'example-pilot/ring-race'], ['Tag', 'v1.0.0'], ['SHA-256', `${R.sha256.slice(0, 12)}…`], ['Check', 'In the fpvOS catalog, build checked'],
+  assert.deepEqual(p.rows, [['Version', '1.0.0'], ['Kind', 'AR game'], ['By', 'Example Pilot'], ['Repository', 'example-pilot/ring-race'], ['Tag', 'v1.0.0'], ['SHA-256', `${R.sha256.slice(0, 12)}…`], ['Check', 'Approved by us, in the fpvOS catalog, build checked'],
     ['Files', `3 files, ${Math.round(got.size / 1024)} KB`], ['Picture', 'None: the goggles show a drawing'], ['For these goggles', 'Yes'], ['On the goggles', 'New: not on the goggles yet']]);
   // not in it: the Check line says why, and that is what blocks it
   for (const catalog of [readCatalog(JSON.stringify({ format: 1, mods: [] })), entry(true, { sha256: 'e'.repeat(64) }), entry(true, { mod: { repo: 'someone-else/ring-race' } })]) {
@@ -1295,10 +1309,10 @@ test('a script mod’s release compared with its source at the tag, when the pil
   assert.deepEqual(gh.asked.filter((a) => a.host === 'api.github.com').map((a) => a.path.replace('/repos/example-pilot/ten-rings/', '')), ['commits/tags/v1.0.0', `git/trees/${R.commit}?recursive=1`]);
   assert.equal(sourceWords(s), 'The same as the source at the tag');
   assert.deepEqual(previewOf(got, said(), { catalog: 'read', source: s }).rows.slice(3, 8),
-    [['Repository', 'example-pilot/ten-rings'], ['Tag', 'v1.0.0'], ['SHA-256', `${R.sha256.slice(0, 12)}…`], ['Check', 'Not in the fpvOS catalog'], ['Source', 'The same as the source at the tag']]);
-  // a script mod that is not in the catalog still goes on, as before: it is the pilot's to judge; with no catalog read nothing is said of it
+    [['Repository', 'example-pilot/ten-rings'], ['Tag', 'v1.0.0'], ['SHA-256', `${R.sha256.slice(0, 12)}…`], ['Check', 'Not approved by us: this file is not in the fpvOS catalog'], ['Source', 'The same as the source at the tag']]);
+  // a script mod that is not in the catalog still goes on, as before: it is the pilot's to judge; with no catalog read that is said
   assert.equal(previewOf(got, said(), { catalog: 'read' }).blocked, '');
-  assert.deepEqual([previewOf(got, said(), { source: s }).rows.slice(6, 7), previewOf(got, said()).blocked], [[['Source', 'The same as the source at the tag']], '']);
+  assert.deepEqual([previewOf(got, said(), { source: s }).rows.slice(7, 8), previewOf(got, said()).blocked], [[['Source', 'The same as the source at the tag']], '']);
   // the tag now names other files than the ones released
   const X = sha('e'), { 'rules.luau': gone, ...rest } = repo.commits[R.commit];
   repo.commits[X] = { ...rest, 'main.luau': `${SCRIPT}-- changed after\n`, 'more.luau': 'return 1' };
@@ -1409,8 +1423,9 @@ test('the catalog: a file of the Companion’s own; read, checked field by field
   const got = await fetchRelease(offer.mod, offer.release, { fetch: gh.fetch });
   assert.deepEqual([got.from, got.apiCalls, got.untouched, gh.paths()], [from('example-pilot', r110), 0, true, ['raw/dist/v1.1.0/fpvos-mod.zip']]);
   const p = previewOf(got, said(), { listed: listedAs(catalog, got.from), catalog: 'read' });
-  assert.deepEqual([p.blocked, p.rows.slice(3, 7)], ['', [['Repository', 'example-pilot/ten-rings'], ['Tag', 'v1.1.0'], ['SHA-256', `${r110.sha256.slice(0, 12)}…`], ['Check', 'In the fpvOS catalog, build checked']]]);
-  assert.deepEqual([LEVELS, LEVEL_MEANS], [{ official: 'Official', listed: 'Third-party' }, { official: 'Made by fpvOS.', listed: 'Checked by fpvOS, not flown.' }]);
+  assert.deepEqual([p.blocked, p.rows.slice(3, 7)], ['', [['Repository', 'example-pilot/ten-rings'], ['Tag', 'v1.1.0'], ['SHA-256', `${r110.sha256.slice(0, 12)}…`], ['Check', 'Approved by us, in the fpvOS catalog, build checked']]]);
+  // what each level means, said beside its label
+  assert.deepEqual([LEVELS, LEVEL_MEANS], [{ official: 'Official', listed: 'Third-party' }, { official: 'Made by fpvOS.', listed: 'Approved by fpvOS.' }]);
   await assert.rejects(fetchRelease(offer.mod, { ...offer.release, sha256: 'e'.repeat(64) }, { fetch: gh.fetch }), /^Error: The zip of example-pilot\/ten-rings v1\.1\.0 is not the one that release names\.$/);
   // a listed program, its build checked by the catalog: it can go on with no question to GitHub
   const program = await fetchRelease(catalog.mods[1], catalog.mods[1].releases[0], { fetch: gh.fetch });
@@ -1478,4 +1493,83 @@ test('a catalog with hostile values: what is not right is left out, text is cut 
   await assert.rejects(read(async () => new Response('', { status: 500 })), /^Error: The catalog could not be read: this page’s server answered 500\.$/);
   await assert.rejects(read(async () => { throw new TypeError('Failed to fetch'); }), /^Error: The catalog could not be read from here\. Try again later\.$/);
   await assert.rejects(read(async () => new Response('<html>')), /it is not as fpvOS ModKit makes it/);
+});
+
+test('approved versions only: a listed mod’s address gives the version we approved, whatever its repository has besides', async () => {
+  const rings = await released('ten-rings', 'TEN RINGS', [['1.0.0'], ['1.1.0'], ['1.2.0', { source: { 'rules.luau': 'return {}' } }]]), [r120, r110, r100] = rings.releases;
+  const of = (releases, more = {}) => readCatalog(JSON.stringify({ format: 1, mods: [{ repo: 'example-pilot/ten-rings', level: 'listed', id: 'ten-rings', kind: 'ar-game', name: 'TEN RINGS', releases: releases.map((x) => ({ ...x, checked: true })), ...more }] }));
+  const catalog = of([r110, r100]), mod = listedRepo(catalog, { owner: 'Example-Pilot', repo: 'ten-rings' });
+  assert.equal(mod.id, 'ten-rings');
+  assert.deepEqual([listedRepo(catalog, { owner: 'someone-else', repo: 'ten-rings' }), listedRepo(null, mod), listedRepo(catalog, null), listedRepo(catalog, { kind: 'zip', url: 'https://git.example.org/a.zip' })], [null, null, null, null]);
+  // 1.2.0 is released and waits: never given, asked for or not; an approved one asked for by its tag is
+  assert.deepEqual(['', 'v1.2.0', 'main', 'v1.0.0', '1.0.0'].map((ref) => approvedOf(catalog, mod, said(), ref).release.version), ['1.1.0', '1.1.0', '1.1.0', '1.0.0', '1.0.0']);
+  const on = said(`mod.ten-rings: 1.0.0 0123abcd ok\nfrom.ten-rings: github:example-pilot/ten-rings@v1.0.0 sha256:${r100.sha256}\n`);
+  assert.equal(approvedOf(catalog, mod, on).was.version, '1.0.0');
+  assert.deepEqual(newerFor(catalog, on).map((n) => n.release.version), ['1.1.0']);
+  // taken back whole, and none for these goggles
+  assert.throws(() => approvedOf(of([], { withdrawn: ['1.0.0'] }), of([], { withdrawn: ['1.0.0'] }).mods[0], said()), /^Error: TEN RINGS was taken out of the catalog\.$/);
+  assert.throws(() => approvedOf(catalog, mod, said('', 'api: 1.0\ndevice: other-goggles\nsoc: ar9311\nengines: luau\ntakes.ar-game: AR games\n')), /^Error: TEN RINGS is in the catalog, but there is none for these goggles\. It is not for these goggles\.$/);
+  // a zip file that is the very one we approved is known by its SHA-256; another one is not
+  assert.equal(listedAs(catalog, null, r110.sha256).release.version, '1.1.0');
+  assert.deepEqual([listedAs(catalog, null, r120.sha256), listedAs(catalog, null), listedAs(null, null, r110.sha256)], [null, null, null]);
+});
+
+test('not approved: said on the card, and it goes on all the same; another author’s mod of the same id is asked about first', async () => {
+  const ours = await packFiles(mod('ten-rings', { name: 'TEN RINGS', version: '1.1.0', author: 'Example Pilot' })), at = (owner) => ({ owner, repo: 'ten-rings', tag: 'v1.0.0', sha256: 'e'.repeat(64) });
+  const on = (from, by = 'Example Pilot') => said(`mod.ten-rings: 1.0.0 0123abcd ok\nname.ten-rings: TEN RINGS\nby.ten-rings: ${by}\n${from ? `from.ten-rings: ${fromText(from)}\n` : ''}`);
+  const card = (packed, list, more = { catalog: 'read' }) => previewOf(packed, list, more);
+  let p = card({ ...ours, from: at('example-pilot') }, said());
+  assert.deepEqual([p.blocked, p.other, p.notes, p.rows.find(([k]) => k === 'Check')[1]], ['', '', [NOT_APPROVED], 'Not approved by us: this file is not in the fpvOS catalog']);
+  assert.deepEqual(card({ ...ours, from: null }, said(), { catalog: 'read', listed: { level: 'listed', attested: true } }).notes, []);
+  // the same repository, or the same author where one came from a zip: a newer one of the same mod
+  for (const [from, was] of [[at('example-pilot'), at('Example-Pilot')], [null, at('example-pilot')], [at('example-pilot'), null], [null, null]]) assert.equal(card({ ...ours, from }, on(was)).other, '');
+  p = card({ ...ours, from: at('someone-else') }, on(at('example-pilot')));
+  assert.deepEqual([p.blocked, p.other, p.notes.at(-1)], ['', 'TEN RINGS by Example Pilot from example-pilot/ten-rings', 'The goggles have another mod with the id “ten-rings”: TEN RINGS by Example Pilot from example-pilot/ten-rings. This one takes its place.']);
+  assert.equal(card({ ...ours, from: null }, on(null, 'Somebody Else')).other, 'TEN RINGS by Somebody Else');
+  assert.equal(otherOnes(ours, { mark: ours.mark, by: 'Somebody Else' }), '');      // (the very same files: nothing is lost)
+});
+
+test('goggles with ModKit 2 do not play a mod made the older way: said before anything is sent', async () => {
+  const two = (engines = 'luau') => said('', `api: 2.0\ndevice: caddx-ascent-vrx-pro\nsoc: rk3568\nmost: 33554432\nengines: ${engines}\nkeeps: card\ntakes.ar-game: AR games\n`), old = 'It was made for an older fpvOS: these goggles need a newer version of it.';
+  const of = async (more, extra) => ({ ...await packFiles(mod('hover-test', more, extra)), from: null });
+  assert.equal(previewOf(await of({ api: '1.1' }), two()).blocked, old);
+  assert.equal(previewOf(await of({ api: '2.0' }), two()).blocked, '');
+  assert.equal(previewOf(await of({ api: '1.1' }), two('luau program')).blocked, '');
+  const release = { socs: ['rk3568'], devices: ['soc:rk3568'], engine: 'luau' };
+  assert.deepEqual([cannotRun({ ...release, api: '1.0' }, 'ar-game', two()), cannotRun({ ...release, api: '2.0' }, 'ar-game', two()), cannotRun({ ...release, api: '1.0' }, 'ar-game', said())], [old, '', '']);
+});
+
+test('a large mod: as large as the goggles say, a model of over 4 MB in it, its download said as it comes', async () => {
+  const glb = noise((4 << 20) + 5000), { repo, releases } = await released('big-city', 'BIG CITY', [['1.0.0', { more: { api: '2.0' }, source: { 'assets/city.glb': glb } }]]);
+  const gh = github({ 'example-pilot/big-city': repo }), said1 = [];
+  const got = await fetchMod('example-pilot/big-city', { fetch: gh.fetch, onProgress: (t) => said1.push(t) });
+  assert.deepEqual([got.untouched, got.size, (await filesOfZip(got.zip))['assets/city.glb'].length], [true, releases[0].size, glb.length]);
+  assert.equal(said1.at(-1), 'Downloading BIG CITY 1.0.0… 100%');
+  // packed small by another tool, in a folder of its own: read again from what is in it
+  const again = await packZip(new Blob([otherZip({ 'big-city-main/mod.json': te.encode(manifest('big-city', { api: '2.0' })), 'big-city-main/main.luau': te.encode(SCRIPT), 'big-city-main/assets/city.glb': glb })]));
+  assert.ok(again.files.includes('assets/city.glb'));
+  await assert.rejects(packFiles(mod('big-city', {}, { 'assets/a.glb': new Uint8Array(20 << 20), 'assets/b.glb': new Uint8Array(20 << 20) })), /^Error: It is 41 MB: over 32 MB is too large to be a mod\.$/);
+  // onto a card goggles say they take it, and it goes; without one they do not
+  const { session, g } = await goggle({}, { ...NEW, mostZip: 32 << 20 }), on = [];
+  const l = await sendMod(session, got.zip, { from: got.from, onProgress: (f) => on.push(f) });
+  assert.deepEqual([l.most, l.list[0].sum, on.at(-1), g.taken], [32 << 20, got.sha256, 1, ['big-city']]);
+});
+
+test('goggles that take longer than their answer has time for: whether the mod went on is asked for, not guessed', async () => {
+  const packed = await packFiles(mod('hover-test')), waits = [], wait = async (ms) => { waits.push(ms); };
+  const slow = async (then) => {
+    const { session, g } = await goggle({}, NEW), set = g.set.bind(g);
+    let left = 3, real = null;
+    g.set = (text) => {
+      if (/^mods: install/.test(text)) { real = () => then(g, () => set(text)); return 'the receiver app did not answer'; }
+      if (real && /^show: mods/.test(text) && --left === 0) { real(); real = null; }
+      return set(text);
+    };
+    return session;
+  };
+  const l = await sendMod(await slow((g, install) => install()), packed.zip, { wait });
+  assert.deepEqual([l.list.map((m) => [m.id, m.mark]), waits.every((ms) => ms === 2000), waits.length], [[['hover-test', packed.mark]], true, waits.length]);
+  // refused in the end: their reason; never on: said that they did not answer
+  await assert.rejects(sendMod(await slow((g) => g.refuse('this mod does not run: main.luau:1: it took too long')), packed.zip, { wait }), /^Error: This mod does not run: main\.luau:1: it took too long\.$/);
+  await assert.rejects(sendMod(await slow(() => {}), packed.zip, { wait }), /did not answer/);
 });

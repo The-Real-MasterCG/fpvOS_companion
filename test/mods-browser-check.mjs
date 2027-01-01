@@ -156,6 +156,8 @@ const pass = await released('example-pilot/low-pass', 'low-pass', 'LOW PASS', [[
 const drift = await released('example-pilot/drifted', 'drifted', 'DRIFTED', [['1.0.0']]);
 drift.repo.commits[drift.releases[0].commit]['main.luau'] = `${SCRIPT}-- changed after the release\n`;
 await released('example-pilot/gate-dash', 'gate-dash', 'GATE DASH', [['1.0.0', program]]);
+const NOT_OURS = 'Not approved by us: this file is not in the fpvOS catalog';
+const NOT_LOOKED = 'We have not looked at this file. Put it on only if you trust who made it.';
 const FROM_CATALOG = 'A mod with a program of its own is put on from the catalog only: that is where its build is checked.';
 const NO_CATALOG = 'The catalog cannot be read right now, and a mod with a program of its own is put on from it only.';
 const NO_PROGRAMS = 'These goggles do not run a mod with a program of its own: update their fpvOS first.';
@@ -217,8 +219,8 @@ try {
   await turn('manual');
   await choose('hover-test-main.zip', await zipOf({ 'hover-test-main/mod.json': te.encode(manifest('hover-test')), 'hover-test-main/main.luau': te.encode(SCRIPT), 'hover-test-main/.gitignore': te.encode('x') }));
   let c = await card();
-  assert.deepEqual([c.name, c.facts, c.state, c.against, c.checked, c.blocked, c.put, c.off], ['HOVER TEST', '1.0.0 · Nobody', 'new', '', 'Not from the catalog: not checked by fpvOS.', '', 'Install', false]);
-  assert.deepEqual(c.rows, { Version: '1.0.0', Kind: 'AR game', By: 'Nobody', From: 'The zip file hover-test-main.zip', Files: '2 files, 1 KB', Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': 'New: not on the goggles yet' });
+  assert.deepEqual([c.name, c.facts, c.state, c.against, c.checked, c.blocked, c.put, c.off], ['HOVER TEST', '1.0.0 · Nobody', 'new', '', NOT_LOOKED, '', 'Install', false]);
+  assert.deepEqual(c.rows, { Version: '1.0.0', Kind: 'AR game', By: 'Nobody', From: 'The zip file hover-test-main.zip', Check: NOT_OURS, Files: '2 files, 1 KB', Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': 'New: not on the goggles yet' });
   assert.deepEqual(await js("[document.querySelector('#mods-card details').open, document.activeElement.id]"), [false, 'mods-card']);
   assert.deepEqual([await sent('begin'), (await rows()).length, await note()], [0, 3, '']);
   await screenshot('mods-window');
@@ -270,7 +272,7 @@ try {
   await lookUp('https://github.com/example-pilot/ring-run');
   c = await card();
   assert.deepEqual([c.name, c.state, c.put, c.off], ['RING RUN', 'new', 'Install', false]);
-  assert.deepEqual(c.rows, { Version: '0.3.0', Kind: 'AR game', By: 'Example Pilot', From: 'example-pilot/ring-run at v0.3.0, commit a1a1a1a', Files: '3 files, 1 KB', Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': 'New: not on the goggles yet' });
+  assert.deepEqual(c.rows, { Version: '0.3.0', Kind: 'AR game', By: 'Example Pilot', From: 'example-pilot/ring-run at v0.3.0, commit a1a1a1a', Check: NOT_OURS, Files: '3 files, 1 KB', Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': 'New: not on the goggles yet' });
   // (its list of releases is asked for first: it has none, so it is read file by file)
   assert.deepEqual((await github0()).sort(), ['api/git/trees/A', 'api/tags', 'raw/A/README.md', 'raw/A/main.luau', 'raw/A/mod.json', 'raw/dist/index.json']);
   assert.deepEqual([await sent('begin'), (await rows()).length], [2, 4]);
@@ -298,7 +300,7 @@ try {
   await press('Check for update RING RUN'); await idle();
   c = await card();
   assert.deepEqual([c.name, c.state, c.against, c.put], ['RING RUN', 'newer', '0.3.0 → 0.4.0', 'Update']);
-  assert.deepEqual(c.rows, { Version: '0.4.0', Kind: 'AR game', By: 'Example Pilot', From: 'example-pilot/ring-run at v0.4.0, commit b2b2b2b', Files: '4 files, 1 KB', Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': '0.3.0 → 0.4.0',
+  assert.deepEqual(c.rows, { Version: '0.4.0', Kind: 'AR game', By: 'Example Pilot', From: 'example-pilot/ring-run at v0.4.0, commit b2b2b2b', Check: NOT_OURS, Files: '4 files, 1 KB', Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': '0.3.0 → 0.4.0',
     'Files changed': 'main.luau, mod.json, rules.luau (new)' });
   assert.deepEqual((await github0()).slice(0, 2).concat((await github0()).at(-1)), ['api/tags', 'api/git/trees/B', 'api/compare/A...B']);
   assert.match(await one('RING RUN'), /0\.3\.0/);
@@ -437,7 +439,7 @@ try {
   // ... while a script mod's release goes on as ever, said not to be in it
   await lookUp('example-pilot/low-pass');
   none = await card();
-  assert.deepEqual([none.rows.Tag, none.rows.Check, none.checked, none.off], ['v0.2.0', 'Not in the fpvOS catalog', 'Not from the catalog: not checked by fpvOS.', false]);
+  assert.deepEqual([none.rows.Tag, none.rows.Check, none.checked, none.off], ['v0.2.0', NOT_OURS, NOT_LOOKED, false]);
   await cancel();
   ok('not in the catalog: a mod with a program of its own is not put on, a script mod’s release is');
   await js("document.querySelector('#header-connect').click()");
@@ -475,7 +477,7 @@ try {
   await until("document.querySelector('#mods-catalog-list img')?.naturalWidth && document.querySelectorAll('#mods-catalog-list .pic.none').length === 2", 5000, 'the pictures');
   assert.equal(await js("[...document.querySelectorAll('#mods-catalog-list .mod-pic > .pic')].map((p) => p.tagName === 'IMG' ? new URL(p.src).pathname : 'drawing').join()"), '/mods/pictures/sky-loops.jpg,drawing,drawing');
   assert.deepEqual(await theme(listing), ['NIGHT INK | Third-party | 2.0.0 · Example Pilot | Not on these goggles yet []']);
-  assert.equal(await js("document.querySelector('#mods-catalog-list .mods-level').title"), 'Checked by fpvOS, not flown.');
+  assert.equal(await js("document.querySelector('#mods-catalog-list .mods-level').title"), 'Approved by fpvOS.');
   await refresh();
   assert.deepEqual(reqs(), []);   // (the page's own file)
   await screenshot('mods-catalog');
@@ -485,8 +487,8 @@ try {
   asked.length = 0;
   await press('Install SKY LOOPS'); await idle();
   let c = await card();
-  assert.deepEqual([c.name, c.state, c.checked, c.blocked, c.put, c.off], ['SKY LOOPS', 'new', 'Checked by fpvOS, not flown.', '', 'Install', false]);
-  assert.deepEqual(c.rows, { Version: '1.1.0', Kind: 'AR game', By: 'Example Pilot', Repository: 'example-pilot/sky-loops', Tag: 'v1.1.0', 'SHA-256': short(loops110), Check: 'In the fpvOS catalog, build checked', Files: `4 files, ${size(loops110)}`,
+  assert.deepEqual([c.name, c.state, c.checked, c.blocked, c.put, c.off], ['SKY LOOPS', 'new', 'Approved by fpvOS.', '', 'Install', false]);
+  assert.deepEqual(c.rows, { Version: '1.1.0', Kind: 'AR game', By: 'Example Pilot', Repository: 'example-pilot/sky-loops', Tag: 'v1.1.0', 'SHA-256': short(loops110), Check: 'Approved by us, in the fpvOS catalog, build checked', Files: `4 files, ${size(loops110)}`,
     Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': 'New: not on the goggles yet' });
   assert.deepEqual([reqs(), await sent('begin'), (await mine()).length], [['raw/example-pilot/sky-loops/dist/v1.1.0/fpvos-mod.zip'], 0, 0]);
   await put();
@@ -502,7 +504,7 @@ try {
   // a listed mod with a program of its own: the catalog checked where it was built, so it goes on; its built file is what is sent
   await press('Install RING RACE'); await idle();
   c = await card();
-  assert.deepEqual([c.rows.Check, c.rows.Tag, c.checked, c.blocked, c.off, await js("!!document.querySelector('#mods-compare')")], ['In the fpvOS catalog, build checked', 'v1.0.0', '', '', false, false]);
+  assert.deepEqual([c.rows.Check, c.rows.Tag, c.checked, c.blocked, c.off, await js("!!document.querySelector('#mods-compare')")], ['Approved by us, in the fpvOS catalog, build checked', 'v1.0.0', '', '', false, false]);
   await put();
   assert.deepEqual(await js("Object.keys(__fake.mods.unpacked(__fake.mods.mods['ring-race'].zip))"), ['mod.json', 'README.md', 'bin/rk3568/main']);
   assert.deepEqual([(await mine())[1], reqs().filter((r) => r.startsWith('api/'))], ['RING RACE | Third-party | 1.0.0 · Example Pilot [Remove]', []]);
@@ -512,14 +514,14 @@ try {
   asked.length = 0;
   await lookUp('https://github.com/example-pilot/low-pass');
   c = await card();
-  assert.deepEqual(c.rows, { Version: '0.2.0', Kind: 'AR game', By: 'Example Pilot', Repository: 'example-pilot/low-pass', Tag: 'v0.2.0', 'SHA-256': short(pass.releases[0]), Check: 'Not in the fpvOS catalog', Files: `3 files, ${size(pass.releases[0])}`,
+  assert.deepEqual(c.rows, { Version: '0.2.0', Kind: 'AR game', By: 'Example Pilot', Repository: 'example-pilot/low-pass', Tag: 'v0.2.0', 'SHA-256': short(pass.releases[0]), Check: NOT_OURS, Files: `3 files, ${size(pass.releases[0])}`,
     Picture: 'None: the goggles show a drawing', 'For these goggles': 'Yes', 'On the goggles': 'New: not on the goggles yet' });
-  assert.deepEqual([c.checked, c.blocked, c.off], ['Not from the catalog: not checked by fpvOS.', '', false]);   // (a script mod that is not listed is the pilot's to judge)
+  assert.deepEqual([c.checked, c.blocked, c.off], [NOT_LOOKED, '', false]);   // (a script mod that is not listed is the pilot's to judge)
   assert.deepEqual(reqs(), ['raw/example-pilot/low-pass/dist/index.json', 'raw/example-pilot/low-pass/dist/v0.2.0/fpvos-mod.zip']);
   // compared with its source only when asked
   await js("document.querySelector('#mods-compare').click()"); await idle();
   c = await card();
-  assert.deepEqual([c.rows.Source, c.rows.Check, await js("[!!document.querySelector('#mods-compare'), document.querySelector('#mods-card details').open]"), await sent('begin')], ['The same as the source at the tag', 'Not in the fpvOS catalog', [false, true], 2]);
+  assert.deepEqual([c.rows.Source, c.rows.Check, await js("[!!document.querySelector('#mods-compare'), document.querySelector('#mods-card details').open]"), await sent('begin')], ['The same as the source at the tag', NOT_OURS, [false, true], 2]);
   assert.deepEqual(reqs().slice(2, 4), ['api/example-pilot/low-pass/commits/tags/v0.2.0', 'api/example-pilot/low-pass/git/trees/COMMIT']);
   await screenshot('mods-release');
   await put();
@@ -529,7 +531,7 @@ try {
   await js("document.querySelector('#mods-compare').click()"); await idle();
   assert.equal((await card()).rows.Source, 'Differs from the source at the tag: main.luau');
   await cancel();
-  ok('a release from an address: repository, tag, SHA-256 and that nobody checked it; compared with its source on the press: the same, or what differs');
+  ok('a release from an address: repository, tag, SHA-256 and not approved by us; compared with its source on the press: the same, or what differs');
 
   // a mod with a program of its own that is not listed: not put on, and the window says why
   asked.length = 0;
@@ -553,14 +555,44 @@ try {
   asked.length = 0;
   await press('Update SKY LOOPS'); await idle();
   c = await card();
-  assert.deepEqual([c.state, c.against, c.rows.Check, c.put], ['newer', '1.0.0 → 1.1.0', 'In the fpvOS catalog, build checked', 'Update']);
+  assert.deepEqual([c.state, c.against, c.rows.Check, c.put], ['newer', '1.0.0 → 1.1.0', 'Approved by us, in the fpvOS catalog, build checked', 'Update']);
   assert.deepEqual([reqs(), await sent('begin'), (await mine())[0].includes('1.0.0 →')], [['raw/example-pilot/sky-loops/dist/v1.1.0/fpvos-mod.zip'], 0, true]);   // (nothing is updated by itself)
   await put();
   assert.equal(await note(), 'SKY LOOPS 1.1.0 installed.');
   assert.deepEqual([await mine(), (await listing())[0], await bar()], [['SKY LOOPS | Third-party | 1.1.0 · Example Pilot [Remove]'], 'SKY LOOPS | Third-party | 1.1.0 · Example Pilot [Remove]', null]);
   ok('a newer release: marked from the catalog without a request, in both tabs; put on only by the window’s button');
 
+  // the repository has a release we have not approved: never offered, not by its address either, and the window says which one this is
+  fs.writeFileSync(catalogFile, JSON.stringify({ format: 1, mods: [listed(loops, 'listed', 'Loops.', { releases: [{ ...loops100, checked: true, attested: true }] })] }));
+  asked.length = 0;
+  await open('ar&mods=releases&older&approved');
+  assert.deepEqual([await bar(), await mine(), reqs()], [null, ['SKY LOOPS | Third-party | 1.0.0 · Example Pilot [Remove]'], []]);
+  asked.length = 0;
+  await lookUp('https://github.com/example-pilot/sky-loops/releases/tag/v1.1.0');
+  c = await card();
+  assert.deepEqual([c.rows.Version, c.rows.Check, reqs()], ['1.0.0', 'Approved by us, in the fpvOS catalog, build checked', ['raw/example-pilot/sky-loops/dist/v1.0.0/fpvos-mod.zip']]);
+  assert.equal(await js("document.querySelector('#mods-card .left').textContent"), 'SKY LOOPS is in the catalog. This is not v1.1.0, which we have not approved, but the version we approved last.');
+  await screenshot('mods-approved');
+  await cancel();
+  ok('a listed mod’s newer release that we have not approved: not offered, and its address gives the approved one');
+
+  // another author's mod with the same id, from an address: asked about before it takes the other's place
+  const copy = await released('someone-else/sky-loops', 'sky-loops', 'SKY LOOPS', [['3.0.0']]);
+  await lookUp('someone-else/sky-loops');
+  c = await card();
+  assert.deepEqual([c.rows.Check, c.checked, c.off, await js("[...document.querySelectorAll('#mods-card .left')].map((p) => p.textContent)")], [NOT_OURS, NOT_LOOKED, false, [
+    'The goggles have another mod with the id “sky-loops”: SKY LOOPS by Example Pilot from example-pilot/sky-loops. This one takes its place.']]);
+  await js("document.querySelector('#mods-put').click()");
+  assert.deepEqual([(await card()).put, await sent('begin')], ['Replace SKY LOOPS?', 0]);
+  await screenshot('mods-another-author');
+  await put();
+  assert.deepEqual([await sent('begin'), await js("__fake.mods.mods['sky-loops'].version")], [1, '3.0.0']);
+  assert.equal(copy.releases[0].version, '3.0.0');
+  fs.writeFileSync(catalogFile, CATALOG);
+  ok('a mod of another author with the id of one on the goggles: asked first, then in its place');
+
   // a phone's width, with the window open
+  await open('ar&mods=releases');
   await press('Install RING RACE'); await idle();
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await new Promise((r) => setTimeout(r, 300));
@@ -579,10 +611,9 @@ try {
   assert.equal(await js("document.querySelector('#mods-catalog-why').textContent"), 'The catalog cannot be read: it is not as fpvOS ModKit makes it.');
   asked.length = 0;
   await press('Check for update SKY LOOPS'); await idle();
-  c = await card();
-  assert.deepEqual([c.against, c.rows['Files changed'], c.checked], ['1.0.0 → 1.1.0', 'main.luau, mod.json, rules.luau (new)', 'Not from the catalog: not checked by fpvOS.']);
-  assert.deepEqual(reqs(), ['raw/example-pilot/sky-loops/dist/index.json', 'raw/example-pilot/sky-loops/dist/v1.1.0/fpvos-mod.zip', 'raw/example-pilot/sky-loops/dist/v1.0.0/fpvos-mod.zip']);
-  await cancel();
+  // (which version we approved is the catalog's to say: without it none is offered)
+  assert.deepEqual([await card(), reqs()], [null, []]);
+  assert.match(await note(), /^The catalog cannot be read/);
   asked.length = 0;
   await lookUp('example-pilot/ring-race');
   c = await card();
@@ -591,7 +622,7 @@ try {
   fs.writeFileSync(catalogFile, CATALOG);
   await lookUp('example-pilot/ring-race');
   c = await card();
-  assert.deepEqual([c.rows.Check, c.off, c.blocked, await js("document.querySelector('#mods-catalog-why').textContent")], ['In the fpvOS catalog, build checked', false, '', '']);
+  assert.deepEqual([c.rows.Check, c.off, c.blocked, await js("document.querySelector('#mods-catalog-why').textContent")], ['Approved by us, in the fpvOS catalog, build checked', false, '', '']);
   await lookUp('example-pilot/gate-dash');
   c = await card();
   assert.deepEqual([c.blocked, c.off], [FROM_CATALOG, true]);
@@ -607,7 +638,7 @@ try {
   assert.deepEqual(await theme(listing), ['NIGHT INK | Third-party | 2.0.0 · Example Pilot | Needs a newer fpvOS []']);
   await press('Install SKY LOOPS'); await idle();
   c = await card();
-  assert.deepEqual([c.rows.Version, c.rows.Tag, c.rows.Check, c.blocked], ['1.0.0', 'v1.0.0', 'In the fpvOS catalog, build checked', '']);
+  assert.deepEqual([c.rows.Version, c.rows.Tag, c.rows.Check, c.blocked], ['1.0.0', 'v1.0.0', 'Approved by us, in the fpvOS catalog, build checked', '']);
   await put();
   assert.equal(await note(), 'SKY LOOPS 1.0.0 installed.');
   assert.deepEqual([await mine(), await sent('from'), await sent('install')], [['SKY LOOPS | Third-party | 1.0.0 · Example Pilot [Remove]'], 0, 1]);

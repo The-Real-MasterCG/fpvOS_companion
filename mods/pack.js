@@ -21,7 +21,7 @@ import { zipEntries, zipExtract } from '../archive.js';
 
 // The most a mod may be (the goggles' own limits: they check again). A file under bin/ is a built
 // program and may be larger than any other; a script is smaller, and so are all of them together.
-export const MOST_FILES = 200, MOST_FILE = 2 << 20, MOST_BIN = 4 << 20, MOST_ZIP = 8 << 20, MOST_UNPACKED = 16 << 20;
+export const MOST_FILES = 200, MOST_FILE = 2 << 20, MOST_BIN = 4 << 20, MOST_MODEL = 32 << 20, MOST_ZIP = 32 << 20, MOST_UNPACKED = 64 << 20;
 export const MOST_MANIFEST = 32 << 10, MOST_SCRIPT = 256 << 10, MOST_SCRIPTS = 1 << 20, MOST_COVER = 400 << 10;
 const COVER_LEAST = [320, 180], COVER_MOST = [1280, 720];
 const NAME = /^[A-Za-z0-9_.\/-]{1,120}$/;
@@ -78,21 +78,22 @@ const named = (path) => NAME.test(path) && !path.split('/').some((p) => p === ''
 // letter (goesIn in modkit/tools/pack.mjs: a test packs one folder with both), since the same folder
 // must give the same zip from both:
 //   never  a name any part of which starts with a dot; anything under the top folders shots,
-//          screenshots, docs, test, tests, node_modules, src and build; pictures, videos and archives
+//          screenshots, docs, test, tests, node_modules, src and build; videos and archives, and pictures other than those named here
 //   at the top  mod.json, README.md, any *.luau, any name that starts with LICENSE, and its covers
 //          (cover.jpg, cover-<option>-<n>.jpg: the one kind of picture a mod keeps), and sounds.json
-//   below  everything under assets/ and under bin/ (a program mod's built files), and the .wav files under sounds/
+//   below  everything under assets/ (its .png and .jpg too: a mod draws them) and under bin/ (a program mod's built files), and the .wav files under sounds/
 // and nothing else. (So a theme's own files are under assets/.)
+const isPicture = (path) => /^assets\/.*\.(png|jpe?g)$/i.test(path), isModel = (path) => isPicture(path) || /^assets\/.*\.glb$/i.test(path);
 export function kept(path) {
   const parts = path.split('/');
   if (parts.some((p) => p === '' || p.startsWith('.'))) return false;
   if (isCover(path)) return path.endsWith('.jpg');
-  if (/^(shots|screenshots|docs|test|tests|node_modules|src|build)\//i.test(path) || /\.(png|jpe?g|gif|webp|mp4|mov|zip|gz|xz|7z)$/i.test(path)) return false;
+  if (/^(shots|screenshots|docs|test|tests|node_modules|src|build)\//i.test(path) || (/\.(png|jpe?g|gif|webp|mp4|mov|zip|gz|xz|7z)$/i.test(path) && !isPicture(path))) return false;
   if (parts.length === 1) return path === 'mod.json' || path === 'sounds.json' || path === 'README.md' || path.endsWith('.luau') || path.startsWith('LICENSE');
   return parts[0] === 'assets' || parts[0] === 'bin' || (parts[0] === 'sounds' && path.endsWith('.wav'));
 }
-// The most a file of a mod may be: 2 MB, a built program under bin/ 4 MB, a script 256 KB, mod.json 32 KB.
-const mostOf = (path) => (path === 'mod.json' ? MOST_MANIFEST : path.startsWith('bin/') ? MOST_BIN : path.endsWith('.luau') ? MOST_SCRIPT : MOST_FILE);
+// The most a file of a mod may be: 2 MB, a built program under bin/ 4 MB, a model or a picture under assets/ 32 MB, a script 256 KB, mod.json 32 KB.
+const mostOf = (path) => (path === 'mod.json' ? MOST_MANIFEST : path.startsWith('bin/') ? MOST_BIN : path.endsWith('.luau') ? MOST_SCRIPT : isModel(path) ? MOST_MODEL : MOST_FILE);
 const sizeOf = (n) => (n >= 1 << 20 ? `${n >> 20} MB` : `${n >> 10} KB`);
 // Whether a file of this size is one a mod may have.
 export const fits = (path, size) => size <= mostOf(path);
@@ -101,7 +102,7 @@ export const fits = (path, size) => size <= mostOf(path);
 // would be another mod.
 export function wrongWith(path, size) {
   if (!named(path)) return `A file in it has a name a mod cannot have (${path.slice(0, 60)}): ${NAME.test(path) ? 'no part of a name starts with a dot' : 'a name has only A-Z a-z 0-9 _ - . and /, 120 at the most'}.`;
-  if (!fits(path, size)) return `${path} is too large for a mod: ${path === 'mod.json' ? 'mod.json' : path.startsWith('bin/') ? 'a file under bin/' : path.endsWith('.luau') ? 'a script' : 'a file'} is ${sizeOf(mostOf(path))} at the most.`;
+  if (!fits(path, size)) return `${path} is too large for a mod: ${path === 'mod.json' ? 'mod.json' : path.startsWith('bin/') ? 'a file under bin/' : path.endsWith('.luau') ? 'a script' : isModel(path) ? 'a model or a picture' : 'a file'} is ${sizeOf(mostOf(path))} at the most.`;
   return '';
 }
 
@@ -285,7 +286,9 @@ export async function packFiles(all) {
 // Every file of a zip (a Blob): { name: Uint8Array }, in the zip's order. whole: false when one was
 // too large to be a mod's and is not unpacked (it is there as a file one byte over the most: left out
 // by its name, or what the mod is refused for).
-let over = null;   // (one for all of them: a zip of many large files is not that many times 4 MB here)
+// (One file for all of those: a zip of many large ones is not that many times 32 MB here. A model or a picture may be
+// larger than anything else, wherever it is in the zip: which folder is the mod's is not known yet.)
+const over = {}, mostIn = (name) => (/\.(glb|png|jpe?g)$/i.test(name) ? MOST_MODEL : MOST_BIN);
 async function unpack(blob) {
   let entries;
   try { entries = await zipEntries(blob); } catch (e) { throw new Error(`This is not a zip that can be read: ${e.message}`); }
@@ -295,7 +298,8 @@ async function unpack(blob) {
   let total = 0, whole = true;
   for (const e of entries) {
     if (e.name.endsWith('/')) { whole = false; continue; }
-    if (e.size > MOST_BIN) { files[e.name] = over ??= new Uint8Array(MOST_BIN + 1); whole = false; continue; }
+    const most = mostIn(e.name);
+    if (e.size > most) { files[e.name] = over[most] ??= new Uint8Array(most + 1); whole = false; continue; }
     if ((total += e.size) > MOST_UNPACKED) throw new Error('This zip holds too much to be a mod.');
     if (e.name in files || e.method !== 0) whole = false;
     files[e.name] = await zipExtract(blob, e);

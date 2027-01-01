@@ -7,16 +7,15 @@ import { homeRepo } from './goggles.js';
 
 // The games that came with the goggles, as their own mod.json and covers have them (kestrel-gnd mods/).
 export const OWN = {
-  'ar-gates': { covers: ['cover.jpg'], help: "Race a course of gates recorded where you fly, with lap times. In the air, Down sends you back to gate 1." },
-  'sky-runner': { covers: ['cover.jpg'], help: "Rings without end along a gentle curve that stays near you. Three missed end the run. It cannot see trees, wires or people." },
+  'ar-gates': { covers: ['cover.jpg'], help: "Race a course of gates with lap times: your own, recorded where you fly, or one we make, EASY to HARD with loops. In the air, Down sends you back to gate 1. It cannot see trees, wires or people." },
   'popup-gates': { covers: ['cover.jpg'], help: "One gate at a time comes up ahead, for a few seconds. Gates in a row score more. It cannot see trees, wires or people." },
   'coin-run': { covers: ['cover.jpg'], help: "20 coins against the clock, in any order. In a Play Area they are spread over it; without one they are left where you fly. In the air, Down starts again, twice sets new ones. It cannot see trees, wires or people." },
-  'freestyle-playground': { covers: ['cover.jpg'], help: "A dive tower, a trick box that asks for a move, and a gate to loop over, in any order for one score. It cannot see trees, wires or people." },
+  'freestyle-playground': { covers: ['cover.jpg'], help: "A dive tower, a trick box that asks for a move, and a gate to loop over, in any order for one score. Its Level adds a chimney, a crane and more to fly through. It cannot see trees, wires or people." },
   'air-race': { covers: ['cover.jpg'], help: "12 gates in the air. Fly each as the drawing in it shows; the nearer, the more points. Its Race Level says how hard: banks, then steeper ones, then upside down and backward. It cannot see trees, wires or people." },
   'bando': { covers: ['cover.jpg'], help: "A building of light to fly into. Through the lit gap scores, more the sooner after the last; down the shaft from the roof scores most. Through a wall ends the chain. It cannot see trees, wires or people." },
   'snake': { covers: ['cover.jpg'], help: "Take the pellets. The way you flew stays behind you as a tail, longer with each one: fly into it and the run is over. Over or under it is fair. It cannot see trees, wires or people." },
   'worlds': { covers: ['cover.jpg', 'cover-world-1.jpg'], help: "A world in the air to fly in: an island with tunnels, or a canyon with a river. Its option World says which. They cannot see trees, wires or people." },
-  'lockdown': { covers: ['cover.jpg'], help: "Security machines come in waves. Stand in the air and turn to face them: the gun fires by itself, or with USER1 (its option Fire). One that takes aim is put off by a hit. Made for a room, without a GPS; larger with one. Leave the quad still for 2 s before you arm. It cannot see walls or people." },
+  'lockdown': { covers: ['cover.jpg'], help: "Security machines come in waves. Stand in the air and turn to face them: the gun fires by itself, or with USER1 (its option Fire); with Auto Aim it finds them too. One that takes aim is put off by a hit. Made for a room, without a GPS; larger with one. Leave the quad still for 2 s before you arm. It cannot see walls or people." },
 };
 
 const MOST = 60;   // mods whose pictures are kept, the last put on first
