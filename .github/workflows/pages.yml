@@ -55,6 +55,7 @@ jobs:
           python3 tools/package-p1-recovery.py --check
           python3 tools/package-p1-gnd-recovery.py --check
           python3 tools/package-fpvos-draco-air-recovery.py --check
+          python3 tools/package-fpvos-draco-lite-air-recovery.py --check
       - name: Browser integration (simulated devices)
         run: node test/browser-check.mjs
       - name: Browser integration (Map Editor, map servers faked)

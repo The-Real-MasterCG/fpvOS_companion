@@ -12,7 +12,7 @@ export const DRACO_RECOVERY_MANIFEST_SHA256 = 'cfefaf717d405dbd7969a14229a74faf1
 export const DRACO_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-air-updater/browser-v1/', import.meta.url);
 export const DRACO_AIR_RECOVERY_MANIFEST_SHA256 = 'e3ac1c44b83c89b5868ab9363926bc2981376cdf586eba6f03c370733d295e88';
 export const DRACO_LITE_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-lite-air-updater/browser-v1/', import.meta.url);
-export const DRACO_LITE_AIR_RECOVERY_MANIFEST_SHA256 = 'b8620d176cc4d6122bfe94fde6fec3cef153d9cd0f6f083609871b2d7d60f72a';
+export const DRACO_LITE_AIR_RECOVERY_MANIFEST_SHA256 = 'c250242e227cef9efb737913a90a7441d257f1a55a2427f7dcae5ad2419f3a32';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {
   const response = await fetcher(new URL(name, base), { signal, cache: 'no-store' });
   if (!response.ok) throw new Error(`Cannot load ${label} recovery ${name}: HTTP ${response.status}.`);

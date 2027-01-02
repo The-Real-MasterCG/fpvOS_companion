@@ -11,7 +11,8 @@
 // Factory calibration, the environment and U-Boot are never written.
 //
 // A stock unit enumerates as an Artosyn Sirius composite gadget (1d6b:0101,
-// the P1's own stock port, at 192.168.3.98), not on this service. Connect
+// the P1's own stock port, at 192.168.3.98, or .99 on the V2.1.0 LITE+), not
+// on this service. Connect
 // recognises that port and prepares the unit from the browser (the Sirius
 // reboot packet into the U-Boot download gadget, then the fpvOS RAM recovery
 // over WebHID - the same v2 bootloader the Draco family uses, whose stock
@@ -19,8 +20,9 @@
 // clean recovery, this profile installs from there. The desktop app first
 // tries fpvOS's installer over stock's USB network and SSH, as on the Draco
 // A2 Pro Air (stages/p1-ssh-bootstrap.js). Its stock is the LITE+
-// (HGLRC_AirTurbo_V2.0.0B02) and TURBO (HGLRC_TURBO_V2.0.0B01) builds, told
-// apart from the Pro Air's by the version, not the product.
+// (HGLRC_AirTurbo_V2.0.0B02, HGLRC_AirTurbo_V2.1.0B01) and TURBO
+// (HGLRC_TURBO_V2.0.0B01) builds, told apart from the P1 Air's and the Pro
+// Air's by the version, not the product (P1_SKY on 2.0.0, A1_SKY on V2.1.0).
 import { ASCENT_TRANSPORT, ASCENT_PROTOCOL, deviceModeOf } from '../transports/ascent.js';
 import { defineDevice, fpvosVersion } from './common.js';
 import { FPVOS_PREPARE, FPVOS_TRANSFER, FPVOS_INSTALL, FPVOS_REBOOT_VERIFY } from '../stages/fpvos.js';
@@ -69,8 +71,10 @@ export const FPVOS_DRACO_LITE_AIR = defineDevice({
       stockVersion: '2.1.2',
       // as normalBoot below: its recovery can take minutes to answer
       recoveryWait: 240000,
-      // its recovery's short name for it (59 characters for the whole line: preparationNamed)
-      calledBy: Object.freeze({ label: 'Draco Lite Air', name: 'HGLRC Draco Lite Air' }),
+      // its recovery's short name for it: "Draco Lite", as the whole line has
+      // to fit the 59 characters the receiver keeps beside "P1 ground unit"
+      // (preparationNamed)
+      calledBy: Object.freeze({ label: 'Draco Lite', name: 'HGLRC Draco Lite Air' }),
       ui: Object.freeze({ name: 'HGLRC Draco Lite Air', title: 'Stock HGLRC Draco Lite Air',
         confirm: 'This is an HGLRC Draco Lite Air, on its stock firmware (the LITE+ or TURBO build). fpvOS supports its SC231AI camera and the OS04J10 (A2) module; an IR (A1) camera is not supported yet: do not install it on a unit that has one.',
         ask: 'Prepare this unit in the browser and install fpvOS? Only for a unit with the SC231AI or the OS04J10 (A2) camera: the IR (A1) camera is not supported yet. Keep external power connected throughout. Nothing is written to flash yet; the bootloader is checked first, and stock stays in its bank.',
