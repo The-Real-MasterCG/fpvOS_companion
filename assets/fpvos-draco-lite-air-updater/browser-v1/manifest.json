@@ -8,12 +8,13 @@
   "build_config": "dracoliteair_source_defconfig, kernel with board/draco-lite-air/linux-recovery.fragment",
   "supported_stock_firmware": [
     "HGLRC_AirTurbo_V2.0.0B02",
+    "HGLRC_AirTurbo_V2.1.0B01",
     "HGLRC_TURBO_V2.0.0B01"
   ],
   "files": {
     "kernel.img": {
       "size": 4636672,
-      "sha256": "cd02b8778559c0b614b3cc8e9209419be51555130527ea59ba1a56057ff2744b",
+      "sha256": "a5e59c33c78bde88aceb2e3c81413d5c823d936ca67bcebd1b61df98a4de4e3e",
       "address": 608174080
     },
     "hglrc-draco-lite-air.dtb": {
@@ -22,8 +23,8 @@
       "address": 570949632
     },
     "recovery-initrd.img": {
-      "size": 2488,
-      "sha256": "96828d35c36f2727884f61a5ec698774673fab2025be8f2599959ac5bcda0b88",
+      "size": 2589,
+      "sha256": "4e554142cb209988a0f5fab88717b5ec2921c49fc454642526f79d178f3bdab0",
       "address": 637534208
     }
   },

@@ -75,13 +75,16 @@ esac
 rm -rf /run/fpvos-root /run/fpvos-update/boot.fwu /run/rootfs.gz
 # Whose stock is in flash. The P1 Air, the P1 ground units and the Draco A2 Pro
 # Air share a stock USB id and a bootloader, and nothing there says which is
-# connected: the user does, and this recovery may be on another of them. Stock's
-# version file names its product; its filesystem is LZ4, which this kernel does
-# not mount, but the name is in it as plain text: quoted for the air units (the
-# ground units' stock has a bare P1_SKY too), and P1_GND in ground stock only.
-# Nothing is written, and only another unit's name with none of this unit's
-# refuses: a stock that cannot be read, or names none of them, goes on as before.
-unit=A1_SKY
+# connected: the user does, and this recovery may be on another of them. This
+# unit's stock names its product differently by build: the LITE+ and the TURBO
+# say P1_SKY, the P1 Air's too, and the V2.1.0 LITE+ says A1_SKY, the Draco A2
+# Pro Air's too; either one is this unit's. Stock's version file names its
+# product; its filesystem is LZ4, which this kernel does not mount, but the name
+# is in it as plain text: quoted for the air units (the ground units' stock has a
+# bare P1_SKY too), and P1_GND in ground stock only. Nothing is written, and only
+# a ground stock with none of this unit's refuses: a stock that cannot be read,
+# or names none of them, goes on as before.
+own='Draco Lite Air'
 stock_product() {
     for name in userapp0 userapp1; do
         for part in /sys/class/mtd/mtd[0-9]*; do
@@ -90,7 +93,7 @@ stock_product() {
                 grep -a -o -F -m 1 -e '"P1_SKY' -e '"A1_SKY' -e 'P1_GND' | head -n 1 | tr -d '"')
             [ -z "$found" ] || echo "$found" >> /run/fpvos-stock-product
         done
-        ! grep -q -x "$unit" /run/fpvos-stock-product 2>/dev/null || break
+        grep -q -x -e P1_SKY -e A1_SKY /run/fpvos-stock-product 2>/dev/null && break
     done
     : > /run/fpvos-stock-read
 }
@@ -109,10 +112,10 @@ for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26
     sleep 1
 done
 [ -e /run/fpvos-stock-read ] || { kill "$reader" 2>/dev/null; echo 'Stock not read in time'; }
-if [ -s /run/fpvos-stock-product ] && ! grep -q -x "$unit" /run/fpvos-stock-product; then
-    # The line the page reads (transports/ascent.js wrongUnitOf), 59 characters
+if [ -s /run/fpvos-stock-product ] && ! grep -q -x -e P1_SKY -e A1_SKY /run/fpvos-stock-product; then
+    # The line the page reads (transports/ascent.js wrongUnitOf), 63 characters
     # at most, from the updater's helper: it refuses whatever touches flash.
-    wrong="wrong unit: flash is a $(called "$(head -n 1 /run/fpvos-stock-product)")'s, not a $(called "$unit")'s"
+    wrong="wrong unit: flash is a $(called "$(head -n 1 /run/fpvos-stock-product)")'s, not a $own's"
     echo "$wrong"
     echo "$wrong" > /run/fpvos-wrong-unit
     helper=/usr/libexec/fpvos-update-backend
