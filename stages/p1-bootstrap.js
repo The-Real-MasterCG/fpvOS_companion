@@ -8,7 +8,7 @@ export const P1_GND_RECOVERY_MANIFEST_SHA256 = 'fa119a61bb51c84f4df91fb848a0494e
 export const STEADYDIGITAL_RECOVERY_BASE = new URL('../assets/steadydigital-updater/browser-v1/', import.meta.url);
 export const STEADYDIGITAL_RECOVERY_MANIFEST_SHA256 = 'd5f8c4f6f07f3a135b6caab955ec4a5f179c302b83eec8a78300b73047b876d1';
 export const DRACO_RECOVERY_BASE = new URL('../assets/fpvos-draco-updater/browser-v1/', import.meta.url);
-export const DRACO_RECOVERY_MANIFEST_SHA256 = '9837c41e9d27bc5a088332c5af5997011335617c6b01d0dcba3d8514f84d0fc4';
+export const DRACO_RECOVERY_MANIFEST_SHA256 = '46f7c305d5c66687d146992e42ef8f247477c5a0737af159f6f3435a180e25e6';
 export const DRACO_AIR_RECOVERY_BASE = new URL('../assets/fpvos-draco-air-updater/browser-v1/', import.meta.url);
 export const DRACO_AIR_RECOVERY_MANIFEST_SHA256 = 'e3ac1c44b83c89b5868ab9363926bc2981376cdf586eba6f03c370733d295e88';
 async function fetchBytes(name, limit, fetcher, signal, base = P1_RECOVERY_BASE, label = 'P1') {
