@@ -18,7 +18,7 @@ const fetcher = async (url) => new Response(await fs.readFile(new URL(url)));
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const LITE = { at: '192.168.3.98', product: 'P1_SKY', version: 'HGLRC_AirTurbo_V2.0.0B02', secret: DRACO_LITE_AIR_SSH_SECRET };
 const LITE_TURBO = { ...LITE, version: 'HGLRC_TURBO_V2.0.0B01' };
-const LITE_V210 = { ...LITE, product: 'A1_SKY', version: 'HGLRC_AirTurbo_V2.1.0B01' };
+const LITE_V210 = { ...LITE, at: '192.168.3.99', product: 'A1_SKY', version: 'HGLRC_AirTurbo_V2.1.0B01' };
 const AIR = { at: '192.168.3.98', product: 'A1_SKY', version: 'SZ_AirPro_V2.0.0B02', secret: DRACO_AIR_SSH_SECRET };
 const P1 = { at: '192.168.3.99', product: 'P1_SKY', version: '2.1.2.rel', secret: P1_SSH_SECRET };
 const P1_OLD = { ...P1, at: '192.168.3.100', version: '1.0.44.rel' };
@@ -26,7 +26,7 @@ const GND = { at: '192.168.3.100', product: 'P1_GND_COMMON', version: '2.1.4.rel
 
 // An app with stock `unit` on USB. As the real one does (desktop/src/policy.rs),
 // it refuses a secret for any address that is not its own, before connecting.
-const ALLOWED = { [P1_SSH_SECRET]: ['192.168.3.99', '192.168.3.100'], [DRACO_AIR_SSH_SECRET]: ['192.168.3.98'], [DRACO_LITE_AIR_SSH_SECRET]: ['192.168.3.98'] };
+const ALLOWED = { [P1_SSH_SECRET]: ['192.168.3.99', '192.168.3.100'], [DRACO_AIR_SSH_SECRET]: ['192.168.3.98'], [DRACO_LITE_AIR_SSH_SECRET]: ['192.168.3.98', '192.168.3.99'] };
 function appWith(unit, { secrets = Object.keys(ALLOWED), ssh = 3 } = {}) {
   const calls = [];
   return { calls, secrets, modules: { net: 1, ssh }, ssh: { exec: async (req) => {
@@ -34,6 +34,8 @@ function appWith(unit, { secrets = Object.keys(ALLOWED), ssh = 3 } = {}) {
     const at = [req.link.remote, ...(req.link.others ?? [])].map((r) => r.join('.'));
     if (req.secret && !(secrets.includes(req.secret) && at.every((a) => ALLOWED[req.secret].includes(a)))) throw new Error(`The app's "${req.secret}" is not for that unit, address or user.`);
     if (!at.includes(unit?.at)) throw new Error(`no answer from ${at.join(' or ')}:22`);
+    // as the real app's network layer does: say which address the unit answered at
+    if (unit?.at) req.onEvent?.({ remote: unit.at.split('.').map(Number) });
     if (/reboot/.test(req.command)) return { exitStatus: 0, text: '' };
     const stock = `STOCK ${unit.product} ${unit.version} V1.0\n`;
     if (/not this unit's stock firmware/.test(req.command) && !req.command.includes(`"${unit.product}"`)) return { exitStatus: 3, text: `${stock}REFUSED: not this unit's stock firmware\n` };
@@ -52,15 +54,19 @@ test('its installer loads, matches its manifest, and is for its board and its th
   assert.equal(sha(a.binary.bytes), a.manifest.files['fpvos-update-draco-lite-air.xz'].sha256);
 });
 
-test('staged at 192.168.3.98 on the P1\'s USB id, with its own secret, and nowhere else', async () => {
+test('staged on the P1\'s USB id at its stock\'s own address, with its own secret, and nowhere else', async () => {
   for (const unit of [LITE, LITE_TURBO, LITE_V210]) {
     const app = appWith(unit);
     await stage(app, loadDracoLiteAirBootstrap, { secret: DRACO_LITE_AIR_SSH_SECRET });
     assert.equal(app.calls.length, 3);
-    for (const c of app.calls) {
-      assert.deepEqual([c.link.vendorId, c.link.productId, c.link.remote], [P1_STOCK_NET_USB.vendorId, P1_STOCK_NET_USB.productId, [192, 168, 3, 98]]);
-      assert.equal(c.secret, DRACO_LITE_AIR_SSH_SECRET);
+    // the read-only check goes to the board's first address, carrying the rest;
+    // the installer goes where the unit actually answered
+    assert.deepEqual(app.calls[0].link.remote, [192, 168, 3, 98]);
+    assert.deepEqual(app.calls[0].link.others ?? [], [[192, 168, 3, 99]]);
+    for (const c of app.calls.slice(1)) {
+      assert.deepEqual([c.link.vendorId, c.link.productId, c.link.remote], [P1_STOCK_NET_USB.vendorId, P1_STOCK_NET_USB.productId, unit.at.split('.').map(Number)]);
     }
+    for (const c of app.calls) assert.equal(c.secret, DRACO_LITE_AIR_SSH_SECRET);
   }
 });
 
@@ -132,7 +138,8 @@ test('its card says which camera it is for, and its recovery gets as long to com
 });
 
 test('elsewhere: only the same USB id\'s other addresses, with the secret of the unit there; none for units that share theirs', async () => {
-  assert.deepEqual(elsewhereOf('draco-lite-air'), [{ secret: P1_SSH_SECRET, remotes: [[192, 168, 3, 100], [192, 168, 3, 99]] }]);
+  // .99 is the V2.1.0 LITE+'s own address now, so it is no longer elsewhere
+  assert.deepEqual(elsewhereOf('draco-lite-air'), [{ secret: P1_SSH_SECRET, remotes: [[192, 168, 3, 100]] }]);
   assert.deepEqual(elsewhereOf('draco-air'), [{ secret: P1_SSH_SECRET, remotes: [[192, 168, 3, 100], [192, 168, 3, 99]] }]);
   assert.deepEqual([elsewhereOf('draco'), elsewhereOf('skyzone-steadydigital'), elsewhereOf('none')], [[], [], []]);
   // each profile's secret is its board's
@@ -144,6 +151,7 @@ test('elsewhere: only the same USB id\'s other addresses, with the secret of the
   assert.equal(wrongStockOf('p1-air', 'x', 'UNKNOWN'), null);
   assert.equal(wrongStockOf('draco-air', 'HGLRC_VRXPro_V2.0.0B07', 'A1_GND'), null, 'a unit of the other USB id');
   assert.equal(wrongStockOf('draco-lite-air', 'HGLRC_AirTurbo_V2.0.0B02', 'P1_SKY'), null);
+  assert.equal(wrongStockOf('draco-lite-air', 'HGLRC_AirTurbo_V2.1.0B01', 'A1_SKY'), null);
   assert.equal(wrongStockOf('draco-lite-air', 'HGLRC_TURBO_V2.0.0B01', 'P1_SKY'), null);
   assert.deepEqual(wrongStockOf('draco-lite-air', '2.1.2.rel', 'P1_SKY'), { is: 'P1 Air', chosen: 'Draco Lite Air', onStock: true });
   // the lite air says P1_SKY as the P1 Air's does, so the P1 Air's product

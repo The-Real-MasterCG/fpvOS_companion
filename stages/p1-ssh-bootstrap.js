@@ -91,13 +91,13 @@ export const P1_SSH_BOARDS = Object.freeze({
     remotes: Object.freeze([[192, 168, 3, 98]]) }),
   'draco-lite-air': Object.freeze({ name: 'Draco Lite Air', secret: DRACO_LITE_AIR_SSH_SECRET, base: new URL('../assets/fpvos-draco-lite-air-updater/bootstrap-v1/', import.meta.url),
     manifestSha256: '18a084e4e40776750917d071f4a797e3ed2f1ce8685d20e21bbb9394f1ef7c94', boardId: 1145123404, product: null,
-    // the Draco Lite Air's stock is the LITE+ (HGLRC_AirTurbo_V2.0.0B02 and
-    // V2.1.0B01) and TURBO (HGLRC_TURBO_V2.0.0B01) builds, at .98 like the Pro
-    // Air's; the V2.1.0 LITE+ says A1_SKY as the Pro Air's does, so the version
-    // tells the air units apart (stockIs wins over the product where both are
-    // present), and the product is null here
+    // the Draco Lite Air's stock is the LITE+ (HGLRC_AirTurbo_V2.0.0B02 at .98
+    // and V2.1.0B01 at .99) and TURBO (HGLRC_TURBO_V2.0.0B01) builds; the V2.1.0
+    // LITE+ says A1_SKY as the Pro Air's does, so the version tells the air
+    // units apart (stockIs wins over the product where both are present), and
+    // the product is null here
     stockIs: /^(HGLRC_AirTurbo|HGLRC_TURBO)/,
-    remotes: Object.freeze([[192, 168, 3, 98]]) }),
+    remotes: Object.freeze([[192, 168, 3, 98], [192, 168, 3, 99]]) }),
 });
 
 // The stock version the bootloader steps go by, once the check above has read

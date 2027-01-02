@@ -83,9 +83,10 @@ pub const SECRETS: &[SecretUse] = &[
     // the Draco A2 Pro Air's stock: the P1's USB id, its own address (.98),
     // the same Artosyn root password
     SecretUse { name: "hglrc-draco-air-stock-root", usb: (0x1d6b, 0x0101), remotes: &[[192, 168, 3, 98]], port: 22, user: "root" },
-    // the Draco Lite Air: the same USB id and address as the Pro Air's, told
-    // apart by its stock versions (HGLRC_AirTurbo_*/HGLRC_TURBO_*)
-    SecretUse { name: "hglrc-draco-lite-air-stock-root", usb: (0x1d6b, 0x0101), remotes: &[[192, 168, 3, 98]], port: 22, user: "root" },
+    // the Draco Lite Air: the P1's USB id, the LITE+ at .98 and the V2.1.0
+    // LITE+ at .99, told apart by their stock versions (HGLRC_AirTurbo_*/
+    // HGLRC_TURBO_*)
+    SecretUse { name: "hglrc-draco-lite-air-stock-root", usb: (0x1d6b, 0x0101), remotes: &[[192, 168, 3, 98], [192, 168, 3, 99]], port: 22, user: "root" },
 ];
 
 /// Whether the secret `name` may be the password of `user` at `remote`:`port`
@@ -196,10 +197,10 @@ mod tests {
         assert!(secret_use(da, (0x1d6b, 0x0101), [192, 168, 3, 100], 22, "root").is_err());
         assert!(secret_use(da, (0x1d6b, 0x0210), [192, 168, 3, 98], 22, "root").is_err());
         assert!(secret_use("hglrc-draco-stock-root", (0x1d6b, 0x0101), [192, 168, 3, 98], 22, "root").is_err());
-        // the Draco Lite Air's: the P1's USB id, its own address only
+        // the Draco Lite Air's: the P1's USB id, the LITE+'s .98 and the V2.1.0's .99
         let dl = "hglrc-draco-lite-air-stock-root";
         assert!(secret_use(dl, (0x1d6b, 0x0101), [192, 168, 3, 98], 22, "root").is_ok());
-        assert!(secret_use(dl, (0x1d6b, 0x0101), [192, 168, 3, 99], 22, "root").is_err());
+        assert!(secret_use(dl, (0x1d6b, 0x0101), [192, 168, 3, 99], 22, "root").is_ok());
         assert!(secret_use(dl, (0x1d6b, 0x0101), [192, 168, 3, 100], 22, "root").is_err());
         assert!(secret_use(dl, (0x1d6b, 0x0210), [192, 168, 3, 98], 22, "root").is_err());
         assert!(secret_use(dl, (0x1d6b, 0x0101), [192, 168, 3, 1], 22, "root").is_err());
