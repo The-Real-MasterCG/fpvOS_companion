@@ -4,7 +4,7 @@
   "board": "draco",
   "board_id": 1146241871,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "3d4b62ae827be94fda62a237d865251991381826",
+  "source_commit": "0c8d2492456ff4a2aee1cf26729ec9cdb6dba314",
   "release": "2027.1.beta1",
   "stock": {
     "product": null,
@@ -27,8 +27,8 @@
   },
   "files": {
     "fpvos-update-draco.xz": {
-      "size": 560452,
-      "sha256": "f0a64ac24dfe895ead076a85e709c44ad4e2589c2b38b7fef38f4fee7abbf4ea"
+      "size": 510976,
+      "sha256": "6ee81f1517e91397a4ebd0a23822d9cedc327555c6db98d17369dad9edcd1a93"
     },
     "bootstrap.sh": {
       "size": 897,
