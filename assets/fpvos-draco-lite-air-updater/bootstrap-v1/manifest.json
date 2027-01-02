@@ -4,7 +4,7 @@
   "board": "draco-lite-air",
   "board_id": 1145123404,
   "source": "https://github.com/gehee/fpvOS",
-  "source_commit": "5e44021c82b1760efd7dffcea971dc2c6413fbc3",
+  "source_commit": "bba0e26e600b2cb763e70bcf5ba7c7357aaf48b3",
   "stock": {
     "product": null,
     "versions": [
@@ -20,8 +20,8 @@
   },
   "files": {
     "fpvos-update-draco-lite-air.xz": {
-      "size": 487728,
-      "sha256": "123b67a226efeb70df7ea4227047c6c73d6ac3f5e438d02cb1ec0ca1eff69380"
+      "size": 487816,
+      "sha256": "6bdf2081ebc5c23517b12bfbaf77aa92265d7943ba5b5c4a7252a01929f474cd"
     },
     "bootstrap.sh": {
       "size": 897,
