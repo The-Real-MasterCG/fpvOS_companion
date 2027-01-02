@@ -85,10 +85,11 @@ export const P1_SSH_BOARDS = Object.freeze({
     // run.sh's in HGLRC's V1.0.0B02 and V2.0.0B03; .100 is their hotplug script's
     remotes: Object.freeze([[192, 168, 3, 99], [192, 168, 3, 100]]) }),
   'draco-air': Object.freeze({ name: 'Draco A2 Pro Air', secret: DRACO_AIR_SSH_SECRET, base: new URL('../assets/fpvos-draco-air-updater/bootstrap-v1/', import.meta.url),
-    manifestSha256: 'a624e55f75a5b480ce3604a52d13f8e02462489fcdd5244b1c1d49cddaa438d7', boardId: 1145123408, product: 'A1_SKY',
-    // the unit as purchased (SZ_AirPro_V2.0.0B02) and HGLRC's upgrade
-    // (HGLRC_AirPro_V2.0.0B07) both sit at .98, unlike the P1's .99/.100
-    remotes: Object.freeze([[192, 168, 3, 98]]) }),
+    manifestSha256: '31878d16862de62c3ed1691ab3ecdf2857ac14d49202d235b4bd01f84364bb6c', boardId: 1145123408, product: null,
+    stockIs: /^(SZ_AirPro|HGLRC_AirPro|KAP_V|HGL_AirPro)/,
+    // the unit as purchased (SZ_AirPro_V2.0.0B02) sits at .98; every other
+    // surveyed release configures usb0 at .99, so both addresses are asked
+    remotes: Object.freeze([[192, 168, 3, 98], [192, 168, 3, 99]]) }),
   'draco-lite-air': Object.freeze({ name: 'Draco Lite Air', secret: DRACO_LITE_AIR_SSH_SECRET, base: new URL('../assets/fpvos-draco-lite-air-updater/bootstrap-v1/', import.meta.url),
     manifestSha256: '404aa79a93360a1f330b3081012d4f8b674d7db4fbe98d902a6b074f5c94e52e', boardId: 1145123404, product: null,
     // the Draco Lite Air's stock is the LITE+ (HGLRC_AirTurbo_V2.0.0B02 at .98
