@@ -31,6 +31,14 @@ const STOCK = {
   sd: B('\x00{"product_version"\x04 "A1_GND"\x00\xf2: "SD10P_V2.0.0B03"\n}\x1f HGL'), hglrc: B('\x00 "A1_GND"\x00\xf2: "HGLRC_VRXPro_V2.0.0B07"\n}'),
   hgl: B('\x00 "A1_GND"\x00\xf2: "HGL_GndPro_V2.0.0B02"\n}'),
   old: B('\x00nothing that names it\x00'), empty: Buffer.alloc(300000, 0xff),
+  // HGLRC's V2.1.0 packages, as read in them (2027-01-01): LZ4 leaves neither
+  // the product nor the whole version as text - a setting's name is what names the unit
+  lite210: B('\xf0\x06fpvAirTurboC401HwVers\xf4\x1b\x00c\x1faRC_Air\xd5\x1e\x82_V2.1.0B\xa9r`"seque+f\x03iZoductX\x00\x00w\x1fQ1_SKY#\x00svendor'),
+  pro210: B('\x01\xd0fpvAirProLedF\x110\x07\x00O6\xf2\x04RC_AirPro_V2.1.0B043\x00@eque6}\x03ZoductV\x00\x00a6Q1_SKY#\x00s'),
+  // the Lite's 2.0.0 builds say P1_SKY, quoted (a bench unit's B02 was taken for a P1 Air by it);
+  // the rest of these two is as the version is written, not read from a unit
+  liteB02: B('\xf0\x06fpvAirTurboC401HwVers\x00oft(\x00 "HGLRC_AirTurbo_V2.0.0B02"\n\x00\xb7oductI\x00\xb2 "P1_SKY"\n}\xf4\x1f'),
+  turbo: B('\x00oft(\x00 "HGLRC_TURBO_V2.0.0B01"\n\x00\xb7oductI\x00\xb2 "P1_SKY"\n}\xf4\x1f'),
 };
 const run = (id, banks) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-check-'));
@@ -108,4 +116,36 @@ test('the other one\'s stock on either bank: refused by name; its own, both or n
   for (const [id, ...cases] of [['steadydigital', ['sd', 'empty'], ['empty', 'sd'], ['hglrc', 'sd']], ['fpvos-draco', ['hglrc', 'empty'], ['empty', 'hgl'], ['sd', 'hgl']],
     ...Object.keys(NAND).map((u) => [u, ['old', 'empty'], ['empty', 'empty'], ['gnd', 'empty'], []])])
     for (const banks of cases) assert.deepEqual(run(id, banks).clean, { status: 0, out: 'ran clean', err: '' }, `${id} on ${banks}`);
+});
+
+// The Draco Lite Air: its stock's product is the P1 Air's on its 2.0.0 builds
+// and the Draco A2 Pro Air's on V2.1.0, so its recovery goes by the names that
+// are its own (AirTurbo, TURBO) and refuses on another unit's.
+const LITE = 'fpvos-draco-lite-air';
+test('Draco Lite Air: its own check, in the image, under the name the page finds it by', () => {
+  assert.match(check(LITE), /^own='Draco Lite'$/m);
+  assert.doesNotMatch(check(LITE), /^unit=/m);
+  assert.ok(gunzipSync(asset(LITE, 'recovery-initrd.img').subarray(64)).includes(asset(LITE, 'recovery-init')), 'the image has another init');
+  assert.equal(preparationNamed('Draco Lite'), 'HGLRC Draco Lite Air');
+  assert.ok(preparationsForUsb(P1_STOCK_USB).map((c) => c.ui.name).includes(preparationNamed('Draco Lite')));
+});
+
+test('Draco Lite Air: another unit\'s stock on either bank is refused by name, in a line the receiver keeps whole', () => {
+  for (const [stock, is] of [['sky', 'P1 Air'], ['draco', 'Draco Air'], ['pro210', 'Draco Air'], ['gnd', 'P1 ground unit'], ['gnd1044', 'P1 ground unit']])
+    for (const banks of [[stock, 'empty'], ['empty', stock], [stock, stock], [stock, 'old']]) {
+      const r = run(LITE, banks), at = `on ${banks}`;
+      for (const op of ['clean', 'install', 'stock']) {
+        assert.equal(r[op].status, 1, `${at}: ${op}`); assert.equal(r[op].out, '', `${at}: ${op}`);
+        assert.deepEqual(wrongUnitOf(r[op].err), { is, chosen: 'Draco Lite' }, `${at}: ${op}: ${r[op].err}`);
+        assert.ok(r[op].err.length <= 59, r[op].err);   // the receiver keeps 59 characters
+      }
+    }
+});
+
+test('Draco Lite Air: each of its stock builds on either bank, beside anything, or a stock that says nothing: the updater as it was', () => {
+  for (const own of ['lite210', 'liteB02', 'turbo'])
+    for (const banks of [[own, 'empty'], ['empty', own], [own, own], [own, 'old'], ['sky', own], [own, 'pro210'], ['gnd', own]])
+      assert.deepEqual(run(LITE, banks).clean, { status: 0, out: 'ran clean', err: '' }, `on ${banks}`);
+  for (const banks of [['old', 'empty'], ['empty', 'empty'], ['old', 'old'], []])
+    assert.deepEqual(run(LITE, banks).clean, { status: 0, out: 'ran clean', err: '' }, `on ${banks}`);
 });

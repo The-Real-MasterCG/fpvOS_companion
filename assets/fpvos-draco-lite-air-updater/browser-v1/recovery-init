@@ -1,0 +1,149 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mkdir -m 700 /run/fpvos-update
+# Adopt the bootloader guard before verifying or unpacking the NAND bundle.
+[ ! -e /etc/fpvos-watchdog ] || watchdog -t 5 -T 60 /dev/watchdog
+
+# The main root at /newroot, and what is installed in its /etc.
+mount_root() {
+    if [ -b "$1" ]; then
+        # A squashfs root mounted where it lies in flash (the NAND helper made
+        # the block device and checked the bundle is the installed one), with
+        # a RAM overlay so the running system can still write anywhere. Both
+        # stay visible after switch_root at /rom and /overlay.
+        mkdir -p /lower /overlay &&
+        mount -t squashfs -o ro "$1" /lower &&
+        mount -t tmpfs -o mode=0755 tmpfs /overlay &&
+        mkdir /overlay/upper /overlay/work &&
+        mount -t overlay -o lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work overlay /newroot &&
+        mkdir -p /newroot/rom /newroot/overlay &&
+        mount --move /lower /newroot/rom &&
+        mount --move /overlay /newroot/overlay || return 1
+    else
+        # No separate gzip -t: the NAND helper checked each image's SHA-256, and
+        # pipefail makes a damaged root fail the unpack itself (one decompression
+        # instead of two on every boot).
+        mount -t tmpfs -o mode=0755 tmpfs /newroot &&
+        (set -o pipefail; cd /newroot && gzip -dc /run/rootfs.gz | cpio -idm) || return 1
+    fi
+    [ -x /newroot/sbin/init ] && [ -x /newroot/usr/sbin/fpvos-update-service ] || return 1
+    if [ -f /run/fpvos-root/installed-sha256 ]; then
+        cp /run/fpvos-root/installed-sha256 /newroot/etc/fpvos-installed-sha256
+    else
+        sha256sum /run/fpvos-update/boot.fwu | cut -d ' ' -f 1 > /newroot/etc/fpvos-installed-sha256
+    fi
+}
+
+# Browser RAM recovery override: NAND-root boot disabled so preparation
+# always enters USB clean recovery (a bank may hold installed fpvOS).
+if false; then
+    root_image=/run/fpvos-root/$(cat /etc/fpvos-recovery-root)
+    case "$root_image" in
+        *.squashfs) ;;
+        *.uboot) tail -c +65 "$root_image" > /run/rootfs.gz ;;
+        *.gz) mv "$root_image" /run/rootfs.gz ;;
+        *) exit 1 ;;
+    esac
+    if mount_root "$root_image"; then
+        : > /newroot/etc/fpvos-nand-boot
+        umount /sys
+        umount /proc
+        umount /run
+        umount /tmp
+        mount --move /dev /newroot/dev
+        exec switch_root -c /dev/console /newroot /sbin/init
+    fi
+    echo 'NAND root unpack failed; entering USB recovery'
+else
+    echo 'Clean request or invalid NAND root; entering USB recovery'
+fi
+umount /newroot/rom /newroot/overlay /newroot /lower /overlay 2>/dev/null || :
+# A root from flash that did not mount must not keep its bundle volume held
+# (its ubiblock and loop device), or this recovery refuses to install on that
+# bank. The P1 backends undo it; the helper refuses while a root is mounted.
+case "${root_image:-}" in
+    *.squashfs) /usr/sbin/ar9311-nandctl release || echo 'The root from flash is still held' ;;
+esac
+rm -rf /run/fpvos-root /run/fpvos-update/boot.fwu /run/rootfs.gz
+# Whose stock is in flash. The P1 Air, the P1 ground units, the Draco A2 Pro Air
+# and this unit share a stock USB id and a bootloader, and nothing there says
+# which is connected: the user does, and this recovery may be on another of them.
+# Stock's product does not tell this unit: its LITE+ and TURBO 2.0.0 builds say
+# P1_SKY, the P1 Air's, and its V2.1.0 says A1_SKY, the Pro Air's. Its filesystem
+# is LZ4, which this kernel does not mount, and what is plain text in it differs
+# by build: in HGLRC's V2.1.0 packages neither the product nor the whole version
+# is (read in A1_SKY_DRACO_LITE_PLUS_V2.1.0_20260924 and
+# A1_SKY_DRACO_PRO_V2.1.0_20261102, 2027-01-01). What is: AirTurbo in this
+# unit's (its settings' names, fpvAirTurbo..., and its version,
+# HGLRC_AirTurbo_...), AirPro in the Pro Air's, and neither in BETAFPV's P1
+# packages. TURBO is the TURBO build's version (HGLRC_TURBO_...), not looked for
+# in a unit yet. So: this unit's own name in either bank goes on; else another
+# unit's name refuses - AirPro or a quoted A1_SKY the Pro Air, P1_GND a ground
+# unit (its stock has a bare P1_SKY too), a quoted P1_SKY the P1 Air. Nothing is
+# written, and a stock that cannot be read, or names none of them, goes on as
+# before.
+own='Draco Lite'
+stock_names() {
+    for name in userapp0 userapp1; do
+        for part in /sys/class/mtd/mtd[0-9]*; do
+            [ "$(cat "$part/name" 2>/dev/null)" = "$name" ] || continue
+            tr -s '\000\377' '\n\n' < "/dev/${part##*/}" 2>/dev/null |
+                grep -a -o -F -e AirTurbo -e TURBO -e AirPro -e '"A1_SKY' -e P1_GND -e '"P1_SKY' |
+                tr -d '"' | sed 's/^TURBO$/AirTurbo/' >> /run/fpvos-stock-names
+        done
+        ! grep -q -x AirTurbo /run/fpvos-stock-names 2>/dev/null || break
+    done
+    : > /run/fpvos-stock-read
+}
+# The other unit the names found say it is, the surest name first.
+other() {
+    for name in AirPro A1_SKY P1_GND P1_SKY; do
+        grep -q -x "$name" /run/fpvos-stock-names || continue
+        case "$name" in
+            AirPro|A1_SKY) echo 'Draco Air' ;;
+            P1_GND) echo 'P1 ground unit' ;;
+            P1_SKY) echo 'P1 Air' ;;
+        esac
+        return
+    done
+}
+stock_names &
+reader=$!
+# At most 30 seconds: the page waits for this recovery on USB.
+for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+    [ ! -e /run/fpvos-stock-read ] || break
+    sleep 1
+done
+if [ ! -e /run/fpvos-stock-read ]; then
+    # (what was read by then may be the other bank's alone: it says nothing)
+    kill "$reader" 2>/dev/null
+    echo 'Stock not read in time'
+elif [ -s /run/fpvos-stock-names ] && ! grep -q -x AirTurbo /run/fpvos-stock-names; then
+    # The line the page reads (transports/ascent.js wrongUnitOf), 59 characters
+    # at most (the receiver keeps no more: hence Draco Lite, not the whole
+    # name), from the updater's helper: it refuses whatever touches flash.
+    wrong="wrong unit: flash is a $(other)'s, not a $own's"
+    echo "$wrong"
+    echo "$wrong" > /run/fpvos-wrong-unit
+    helper=/usr/libexec/fpvos-update-backend
+    mv "$helper" "$helper.unit" &&
+    cat > "$helper" <<'EOF'
+#!/bin/sh
+case "${1:-}" in
+    bridge|normal|reboot) exec /usr/libexec/fpvos-update-backend.unit "$@" ;;
+esac
+cat /run/fpvos-wrong-unit >&2
+exit 1
+EOF
+    chmod 755 "$helper"
+fi
+: > /run/fpvos-clean-boot
+exec /sbin/init

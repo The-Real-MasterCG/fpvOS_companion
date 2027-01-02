@@ -53,6 +53,11 @@ export const DRACO_SSH_SECRET = 'hglrc-draco-stock-root';
 // the Draco A2 Pro Air's stock is on the P1's USB id but at its own address
 // (.98): its own SecretUse in desktop/src/policy.rs, the same password pool
 export const DRACO_AIR_SSH_SECRET = 'hglrc-draco-air-stock-root';
+// the Draco Lite Air's stock is on the same USB id and address (.98) with the
+// same password pool; its own SecretUse in desktop/src/policy.rs, and its own
+// stock versions (HGLRC_AirTurbo_*/HGLRC_TURBO_*), which is how Connect tells
+// the two air units apart on one wire
+export const DRACO_LITE_AIR_SSH_SECRET = 'hglrc-draco-lite-air-stock-root';
 
 // Each board's installer: its pinned manifest, the stock product it is for,
 // where stock is on USB (P1_STOCK_NET_USB unless it says) and the app's secret
@@ -84,6 +89,15 @@ export const P1_SSH_BOARDS = Object.freeze({
     // the unit as purchased (SZ_AirPro_V2.0.0B02) and HGLRC's upgrade
     // (HGLRC_AirPro_V2.0.0B07) both sit at .98, unlike the P1's .99/.100
     remotes: Object.freeze([[192, 168, 3, 98]]) }),
+  'draco-lite-air': Object.freeze({ name: 'Draco Lite Air', secret: DRACO_LITE_AIR_SSH_SECRET, base: new URL('../assets/fpvos-draco-lite-air-updater/bootstrap-v1/', import.meta.url),
+    manifestSha256: '404aa79a93360a1f330b3081012d4f8b674d7db4fbe98d902a6b074f5c94e52e', boardId: 1145123404, product: null,
+    // the Draco Lite Air's stock is the LITE+ (HGLRC_AirTurbo_V2.0.0B02 at .98
+    // and V2.1.0B01 at .99) and TURBO (HGLRC_TURBO_V2.0.0B01) builds; the V2.1.0
+    // LITE+ says A1_SKY as the Pro Air's does, so the version tells the air
+    // units apart (stockIs wins over the product where both are present), and
+    // the product is null here
+    stockIs: /^(HGLRC_AirTurbo|HGLRC_TURBO)/,
+    remotes: Object.freeze([[192, 168, 3, 98], [192, 168, 3, 99]]) }),
 });
 
 // The stock version the bootloader steps go by, once the check above has read
@@ -148,6 +162,7 @@ export const loadP1AirBootstrap = (options) => loadP1Bootstrap('p1-air', options
 export const loadSteadyDigitalBootstrap = (options) => loadP1Bootstrap('skyzone-steadydigital', options);
 export const loadDracoBootstrap = (options) => loadP1Bootstrap('draco', options);
 export const loadDracoAirBootstrap = (options) => loadP1Bootstrap('draco-air', options);
+export const loadDracoLiteAirBootstrap = (options) => loadP1Bootstrap('draco-lite-air', options);
 
 // The unit whose stock this version is, when it is not `board`'s but another
 // one's on the same USB id: { is, chosen, onStock } (transports/ascent.js wrongUnitText).

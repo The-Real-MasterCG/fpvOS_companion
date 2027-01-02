@@ -101,6 +101,11 @@ export const DRACO_RAM_FILES = Object.freeze({ 'kernel.img': [0x24400000, 629145
 // the DTB file name differs.
 export const DRACO_AIR_RAM_FILES = Object.freeze({ 'kernel.img': [0x24400000, 6291456],
   'hglrc-draco-pro-air.dtb': [0x22080000, 65536], 'recovery-initrd.img': [0x26000000, 65536] });
+// The Draco Lite Air: the same RAM destinations and the same v2 Artosyn
+// bootloader (its stock U-Boot is the Draco family's own v2 loader); only the
+// DTB file name differs.
+export const DRACO_LITE_AIR_RAM_FILES = Object.freeze({ 'kernel.img': [0x24400000, 6291456],
+  'hglrc-draco-lite-air.dtb': [0x22080000, 65536], 'recovery-initrd.img': [0x26000000, 65536] });
 const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 export const sha256 = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((n) => n.toString(16).padStart(2, '0')).join('');
 function cancelled(signal, label = 'P1') { if (signal?.aborted) throw new Error(`Preparation cancelled. Power-cycle the ${label} before reconnecting.`); }
@@ -187,6 +192,7 @@ export const enterDracoBootloader = (port, options) => enterStockBootloader(port
 // The Draco A2 Pro Air's stock is on the P1's own Sirius port (1d6b:0101),
 // with the same reboot packet and the same v2 bootloader as the Draco GND's.
 export const enterDracoAirBootloader = (port, options) => enterStockBootloader(port, P1_STOCK_USB, 'Draco Air', options);
+export const enterDracoLiteAirBootloader = (port, options) => enterStockBootloader(port, P1_STOCK_USB, 'Draco Lite Air', options);
 export function p1Frame(kind, body, first = 4) {
   if (![4, 5, 6].includes(kind) || body.length > 960) throw new Error('Invalid P1 RAM command.');
   const p = new Uint8Array(48 + body.length), v = new DataView(p.buffer);

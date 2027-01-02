@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "version": "browser-v1",
+  "board": "draco-lite-air",
+  "board_id": 1145123404,
+  "source": "https://github.com/gehee/fpvOS",
+  "source_commit": "5e44021c82b1760efd7dffcea971dc2c6413fbc3",
+  "build_config": "dracoliteair_source_defconfig, kernel with board/draco-lite-air/linux-recovery.fragment",
+  "supported_stock_firmware": [
+    "HGLRC_AirTurbo_V2.0.0B02",
+    "HGLRC_AirTurbo_V2.1.0B01",
+    "HGLRC_TURBO_V2.0.0B01"
+  ],
+  "files": {
+    "kernel.img": {
+      "size": 4636672,
+      "sha256": "a5e59c33c78bde88aceb2e3c81413d5c823d936ca67bcebd1b61df98a4de4e3e",
+      "address": 608174080
+    },
+    "hglrc-draco-lite-air.dtb": {
+      "size": 11453,
+      "sha256": "d6230cb9c5204c3c796ce40197121ddb4ab63e26cd53a3369bdc494e981e3fcf",
+      "address": 570949632
+    },
+    "recovery-initrd.img": {
+      "size": 2900,
+      "sha256": "3ea18a94d2a69b1d88df7fd7226313a15ff4bc901171d0639964431bfd9b8861",
+      "address": 637534208
+    }
+  },
+  "bootloaders": {
+    "v2": {
+      "fingerprints": [
+        {
+          "address": 803757016,
+          "size": 64,
+          "sha256": "3f059998c3d1b2f6088ef74287b05398519601401bacc14515d73c91c856eaee"
+        },
+        {
+          "address": 803757472,
+          "size": 64,
+          "sha256": "fb5c0b1747f7e78003f92bba2591dd13b1437cf81a4d2c0b68f52d7fbd394065"
+        },
+        {
+          "address": 803623384,
+          "size": 64,
+          "sha256": "d5e7caa635ba5af4b785d0e665f8ddeccadd6c2f7e3afaa483725954a328992e"
+        },
+        {
+          "address": 803753888,
+          "size": 64,
+          "sha256": "fa1863401a64e73cb609ac67db1e64163a8998c6d83c7672557afcec67709910"
+        }
+      ]
+    }
+  }
+}
